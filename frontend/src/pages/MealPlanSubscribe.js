@@ -102,9 +102,11 @@ export default function MealPlanSubscribe() {
     setUseWallet(false);
   };
 
+  const walletBalance = Number(wallet.balance || 0);
+  const walletDebt = walletBalance < 0 ? Math.abs(walletBalance) : 0;
   const totalCost = subscribeFor ? Number(subscribeFor.customer_price_per_day) * subscribeFor.total_days : 0;
-  const walletToUse = subscribeFor && useWallet ? Math.min(Number(wallet.balance), totalCost) : 0;
-  const payNow = Number((totalCost - walletToUse).toFixed(2));
+  const walletToUse = subscribeFor && useWallet && walletBalance > 0 ? Math.min(walletBalance, totalCost) : 0;
+  const payNow = Number((totalCost + walletDebt - walletToUse).toFixed(2));
 
   const doSubscribe = async () => {
     const { name, email, phone, phase, pis_id, building, floor, department } = employeeForm;
@@ -507,11 +509,19 @@ export default function MealPlanSubscribe() {
                 setFormErrors({ ...formErrors, department: false });
               }} />
 
-            {Number(wallet.balance) > 0 && (
+            {walletDebt > 0 && (
+              <div style={{ ...s.walletSection, background: '#ffebee', border: '1px solid #ffcdd2' }}>
+                <p style={{ margin: 0, fontSize: '13px', color: '#c62828', fontWeight: '600' }}>
+                  ⚠️ Pending wallet dues: ₹{walletDebt.toFixed(2)} will be added to clear your negative balance.
+                </p>
+              </div>
+            )}
+
+            {walletBalance > 0 && (
               <div style={s.walletSection}>
                 <label style={s.walletCheckboxRow}>
                   <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
-                  Use wallet balance (₹{Number(wallet.balance).toFixed(2)} available)
+                  Use wallet balance (₹{walletBalance.toFixed(2)} available)
                 </label>
                 {useWallet && <p style={s.walletNote}>₹{walletToUse.toFixed(2)} will be deducted from your wallet.</p>}
               </div>
@@ -519,6 +529,11 @@ export default function MealPlanSubscribe() {
 
             <div style={s.breakdown}>
               <div style={s.breakdownRow}><span>Plan cost</span><span>₹{totalCost.toFixed(2)}</span></div>
+              {walletDebt > 0 && (
+                <div style={{ ...s.breakdownRow, color: '#e53935' }}>
+                  <span>Pending wallet dues</span><span>+₹{walletDebt.toFixed(2)}</span>
+                </div>
+              )}
               {walletToUse > 0 && <div style={s.breakdownRow}><span>Wallet used</span><span>-₹{walletToUse.toFixed(2)}</span></div>}
               <div style={{ ...s.breakdownRow, ...s.breakdownTotal }}><span>Pay now</span><span>₹{payNow.toFixed(2)}</span></div>
             </div>
