@@ -236,4 +236,15 @@ module.exports = {
       razorpay_signature: z.string().trim().min(1).max(300),
     }),
   },
+  adjustWallet: {
+    params: idParam,
+    body: z.object({
+      amount: z.coerce
+        .number()
+        .finite()
+        .refine((v) => v !== 0, 'Amount must be non-zero')
+        .refine((v) => Math.abs(v) <= 100000, 'Amount exceeds limit'),
+      reason: z.string().trim().min(1, 'Reason is required').max(200),
+    }),
+  },
 };

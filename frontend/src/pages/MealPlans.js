@@ -186,6 +186,8 @@ export default function MealPlans() {
   const [wallets, setWallets] = useState([]);
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletFilter, setWalletFilter] = useState('all');
+  const [adjustWalletForm, setAdjustWalletForm] = useState(null);
+  const [adjustingWallet, setAdjustingWallet] = useState(false);
 
   // Floors tab
   const [floors, setFloors] = useState([]);
@@ -605,6 +607,49 @@ export default function MealPlans() {
     return true;
   });
 
+  const openAdjustWallet = (w) => {
+    const currentBalance = Number(w.balance);
+    setAdjustWalletForm({
+      user_id: w.user_id,
+      customer_name: w.customer_name,
+      customer_email: w.customer_email,
+      currentBalance,
+      amount: currentBalance < 0 ? Math.abs(currentBalance).toFixed(2) : '',
+      reason: currentBalance < 0 ? 'Clear negative wallet balance' : '',
+    });
+  };
+
+  const saveWalletAdjustment = async (e) => {
+    e.preventDefault();
+    const numAmount = Number(adjustWalletForm.amount);
+    if (!Number.isFinite(numAmount) || numAmount === 0) {
+      return toast.error('Enter a non-zero amount (positive to credit, negative to debit)');
+    }
+    if (!adjustWalletForm.reason.trim()) {
+      return toast.error('Please provide a reason');
+    }
+    setAdjustingWallet(true);
+    try {
+      const res = await API.post(`/meal-plans/admin/wallets/${adjustWalletForm.user_id}/adjust`, {
+        amount: numAmount,
+        reason: adjustWalletForm.reason.trim(),
+      });
+      setWallets((prev) =>
+        prev.map((w) =>
+          w.user_id === adjustWalletForm.user_id
+            ? { ...w, balance: res.data.balance, updated_at: res.data.updated_at }
+            : w
+        )
+      );
+      toast.success(`Wallet updated to ₹${Number(res.data.balance).toFixed(2)}`);
+      setAdjustWalletForm(null);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not adjust wallet');
+    } finally {
+      setAdjustingWallet(false);
+    }
+  };
+
   return (
     <div style={s.container}>
       <div style={s.header}>
@@ -881,6 +926,7 @@ export default function MealPlans() {
                       <th style={s.th}>Customer</th>
                       <th style={s.th}>Email</th>
                       <th style={s.th}>Wallet Balance</th>
+                      <th style={s.th}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -892,6 +938,11 @@ export default function MealPlans() {
                           <span style={{ color: Number(w.balance) < 0 ? '#e53935' : '#2e7d32', fontWeight: 'bold' }}>
                             ₹{Number(w.balance).toFixed(2)}
                           </span>
+                        </td>
+                        <td style={s.td}>
+                          <button style={s.editBtn} onClick={() => openAdjustWallet(w)}>
+                            {Number(w.balance) < 0 ? 'Clear / Adjust' : 'Adjust'}
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -1079,6 +1130,51 @@ export default function MealPlans() {
           </div>
         )}
       </div>
+
+      {adjustWalletForm && (
+        <div style={s.modal}>
+          <div style={{ ...s.modalContent, maxWidth: '420px' }}>
+            <h2 style={s.formTitle}>Adjust Wallet Balance</h2>
+            <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#001B48' }}>
+              <strong>{adjustWalletForm.customer_name}</strong> ({adjustWalletForm.customer_email})<br />
+              Current Balance:{' '}
+              <strong style={{ color: adjustWalletForm.currentBalance < 0 ? '#e53935' : '#2e7d32' }}>
+                ₹{adjustWalletForm.currentBalance.toFixed(2)}
+              </strong>
+            </p>
+            <form onSubmit={saveWalletAdjustment}>
+              <label style={s.fieldLabel}>Amount (₹) — positive to credit, negative to debit</label>
+              <input
+                style={s.input}
+                type="number"
+                step="0.01"
+                placeholder="e.g. 50 or -20"
+                value={adjustWalletForm.amount}
+                onChange={(e) => setAdjustWalletForm({ ...adjustWalletForm, amount: e.target.value })}
+                required
+              />
+
+              <label style={s.fieldLabel}>Reason</label>
+              <input
+                style={s.input}
+                placeholder="e.g. Reverse no-show penalty / Cash top-up"
+                value={adjustWalletForm.reason}
+                onChange={(e) => setAdjustWalletForm({ ...adjustWalletForm, reason: e.target.value })}
+                required
+              />
+
+              <div style={s.modalActions}>
+                <button type="button" style={s.cancelBtn} onClick={() => setAdjustWalletForm(null)} disabled={adjustingWallet}>
+                  Cancel
+                </button>
+                <button type="submit" style={{ ...s.saveBtn, opacity: adjustingWallet ? 0.6 : 1 }} disabled={adjustingWallet}>
+                  {adjustingWallet ? 'Saving...' : 'Apply Adjustment'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {floorForm && (
         <div style={s.modal}>

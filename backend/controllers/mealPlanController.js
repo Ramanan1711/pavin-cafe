@@ -618,6 +618,56 @@ exports.getWalletOverview = async (_req, res) => {
   }
 };
 
+// POST /api/meal-plans/admin/wallets/:id/adjust — admin only.
+exports.adjustWallet = async (req, res) => {
+  const userId = req.params.id;
+  const amount = Number(Number(req.body.amount).toFixed(2));
+  const { reason } = req.body;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const userRes = await client.query('SELECT id, name FROM users WHERE id = $1', [userId]);
+    if (userRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    await client.query(
+      'INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING',
+      [userId]
+    );
+    await client.query('SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE', [userId]);
+
+    const updatedRes = await client.query(
+      'UPDATE meal_plan_wallet SET balance = balance + $1, updated_at = NOW() WHERE user_id = $2 RETURNING balance, updated_at',
+      [amount, userId]
+    );
+
+    const txType = amount > 0 ? 'credit_adjustment' : 'debit_adjustment';
+    await client.query(
+      `INSERT INTO meal_plan_wallet_transactions (user_id, amount, type, reason)
+       VALUES ($1, $2, $3, $4)`,
+      [userId, amount, txType, `${reason} (by admin #${req.user.id})`]
+    );
+
+    await client.query('COMMIT');
+    res.json({
+      user_id: Number(userId),
+      balance: Number(updatedRes.rows[0].balance),
+      updated_at: updatedRes.rows[0].updated_at,
+      amount,
+      type: txType,
+    });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('adjustWallet error:', err.message);
+    res.status(500).json({ message: 'Could not adjust wallet balance' });
+  } finally {
+    client.release();
+  }
+};
+
 // ---------------------------------------------------------------------------
 // Phase 2: customer-facing subscribe/pay/track flow.
 // ---------------------------------------------------------------------------
