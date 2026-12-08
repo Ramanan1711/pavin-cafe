@@ -23,11 +23,15 @@ async function main() {
   async function getRazorpayStatus(orderId) {
     try {
       const payments = await razorpay.orders.fetchPayments(orderId);
-      if (!payments.items || payments.items.length === 0) return 'no_payment';
-      return payments.items[0].status;
+      if (!payments.items || payments.items.length === 0) return { status: 'no_payment', payment: null };
+      const captured = payments.items.find((p) => p.status === 'captured');
+      if (captured) return { status: 'captured', payment: captured };
+      const pending = payments.items.find((p) => p.status === 'authorized' || p.status === 'created');
+      if (pending) return { status: 'in_progress', payment: pending };
+      return { status: payments.items[0].status, payment: payments.items[0] };
     } catch (err) {
       console.error(`[RZP] Error fetching order ${orderId}:`, err.message);
-      return 'error';
+      return { status: 'error', payment: null };
     }
   }
 
@@ -37,7 +41,7 @@ async function main() {
   try {
     const { rows: subscriptions } = await client.query(`
       SELECT s.id, s.user_id, s.subscriber_name, s.email, s.meal_plan_id,
-             s.payment_status, s.status, s.amount_paid, s.razorpay_order_id,
+             s.payment_status, s.status, s.amount_paid, s.razorpay_order_id, s.created_at,
              COALESCE(w.balance, 0) as wallet_balance
       FROM meal_plan_subscriptions s
       LEFT JOIN meal_plan_wallet w ON w.user_id = s.user_id
@@ -45,7 +49,14 @@ async function main() {
       WHERE s.razorpay_order_id IS NOT NULL
         AND (
           s.payment_status = 'pending'
-          OR (s.payment_status = 'paid' AND COALESCE(w.balance, 0) = 0)
+          OR (
+            s.payment_status = 'paid'
+            AND s.amount_paid > 0
+            AND NOT EXISTS (
+              SELECT 1 FROM meal_plan_wallet_transactions tx
+              WHERE tx.subscription_id = s.id AND tx.type = 'credit_subscription'
+            )
+          )
         )
       ORDER BY s.id
     `);
@@ -59,24 +70,30 @@ async function main() {
     let activated = 0, deleted = 0, errors = 0, skipped = 0;
 
     for (const sub of subscriptions) {
-      const rzpStatus = await getRazorpayStatus(sub.razorpay_order_id);
+      const { status: rzpStatus, payment } = await getRazorpayStatus(sub.razorpay_order_id);
       console.log(`[CHECK] ID=${sub.id} name="${sub.subscriber_name}" db=${sub.payment_status} rzp=${rzpStatus} wallet=Rs${sub.wallet_balance}`);
 
       if (rzpStatus === 'captured') {
         try {
           await client.query('BEGIN');
-          await client.query(`UPDATE meal_plan_subscriptions SET payment_status = 'paid', status = 'active' WHERE id = $1`, [sub.id]);
+          await client.query('SELECT id FROM meal_plan_subscriptions WHERE id = $1 FOR UPDATE', [sub.id]);
           await client.query(
-            `INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, $2)
-             ON CONFLICT (user_id) DO UPDATE SET balance = meal_plan_wallet.balance + $2
-             WHERE meal_plan_wallet.balance < $2`,
-            [sub.user_id, sub.amount_paid]
+            `UPDATE meal_plan_subscriptions
+             SET payment_status = 'paid', status = 'active',
+                 razorpay_payment_id = COALESCE(razorpay_payment_id, $2)
+             WHERE id = $1`,
+            [sub.id, payment?.id || null]
           );
           const { rows: existingTx } = await client.query(
             `SELECT id FROM meal_plan_wallet_transactions WHERE subscription_id = $1 AND type = 'credit_subscription'`,
             [sub.id]
           );
-          if (existingTx.length === 0) {
+          if (existingTx.length === 0 && Number(sub.amount_paid) > 0) {
+            await client.query(
+              `INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, $2)
+               ON CONFLICT (user_id) DO UPDATE SET balance = meal_plan_wallet.balance + $2, updated_at = NOW()`,
+              [sub.user_id, sub.amount_paid]
+            );
             await client.query(
               `INSERT INTO meal_plan_wallet_transactions (user_id, subscription_id, amount, type, reason, created_at)
                VALUES ($1, $2, $3, 'credit_subscription', 'Plan subscription payment - auto sync', NOW())`,
@@ -91,9 +108,10 @@ async function main() {
           console.error(`  ERROR activating ID=${sub.id}:`, err.message);
           errors++;
         }
-      } else if (rzpStatus === 'failed' || rzpStatus === 'no_payment') {
-        if (Number(sub.wallet_balance) > 0) {
-          console.log(`  SKIPPED ID=${sub.id} "${sub.subscriber_name}" wallet has Rs${sub.wallet_balance}`);
+      } else if ((rzpStatus === 'failed' || rzpStatus === 'no_payment') && sub.payment_status === 'pending') {
+        const ageMs = Date.now() - new Date(sub.created_at).getTime();
+        if (ageMs < 30 * 60 * 1000) {
+          console.log(`  SKIPPED ID=${sub.id} "${sub.subscriber_name}" checkout still within 30m grace period`);
           skipped++;
           continue;
         }
@@ -101,7 +119,7 @@ async function main() {
           await client.query('BEGIN');
           await client.query(`DELETE FROM meal_plan_wallet_transactions WHERE subscription_id = $1`, [sub.id]);
           await client.query(`DELETE FROM meal_plan_days WHERE subscription_id = $1`, [sub.id]);
-          await client.query(`DELETE FROM meal_plan_subscriptions WHERE id = $1`, [sub.id]);
+          await client.query(`DELETE FROM meal_plan_subscriptions WHERE id = $1 AND payment_status = 'pending'`, [sub.id]);
           await client.query('COMMIT');
           console.log(`  DELETED ID=${sub.id} "${sub.subscriber_name}" (rzp=${rzpStatus})`);
           deleted++;
