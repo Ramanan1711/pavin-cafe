@@ -83,7 +83,7 @@ export default function MealPlanSubscribe() {
     setOptingOut(true);
     try {
       await API.post(`/meal-plans/days/${dayId}/opt-out`);
-      toast.success("Opted out of tomorrow's meal. Wallet credited.");
+      toast.success('Opted out of meal. Your wallet balance stays intact.');
       loadTodayMeal();
       loadWallet();
     } catch (err) {
@@ -283,6 +283,22 @@ export default function MealPlanSubscribe() {
                         </div>
                       );
                     }
+                    if (m.status === 'pending' && m.can_opt_out) {
+                      return (
+                        <div style={s.mealCardPending}>
+                          <p style={s.mealCardHeading}>Today's meal — Opt out before 6:00 AM</p>
+                          <p style={s.mealCardPlan}>{m.plan_name}</p>
+                          <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
+                          <button
+                            style={{ ...s.optOutBtn, opacity: optingOut ? 0.6 : 1 }}
+                            disabled={optingOut}
+                            onClick={() => doOptOut(m.id)}
+                          >
+                            {optingOut ? 'Opting out...' : "⏭️ Opt Out Today's Meal"}
+                          </button>
+                        </div>
+                      );
+                    }
                     if (m.status === 'pending' && m.insufficient_balance) {
                       return (
                         <div style={s.mealCardNoShow}>
@@ -328,11 +344,9 @@ export default function MealPlanSubscribe() {
                   (() => {
                     const m = todayMeal.tomorrow;
                     if (m.status === 'pending' && m.can_opt_out) {
-                      const sub = mySubs.find((s) => s.id === m.subscription_id);
-                      const credit = sub ? Number(sub.customer_price_per_day).toFixed(0) : null;
                       return (
                         <div style={s.mealCardPending}>
-                          <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 9:00 PM</p>
+                          <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 6:00 AM</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                           <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
                           <button
@@ -340,7 +354,7 @@ export default function MealPlanSubscribe() {
                             disabled={optingOut}
                             onClick={() => doOptOut(m.id)}
                           >
-                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Tomorrow's Meal${credit ? ` (+₹${credit} to wallet)` : ''}`}
+                            {optingOut ? 'Opting out...' : "⏭️ Opt Out Tomorrow's Meal"}
                           </button>
                         </div>
                       );
