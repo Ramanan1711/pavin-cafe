@@ -1280,15 +1280,15 @@ exports.confirmTomorrowMeals = async () => {
     const result = await pool.query(
       `UPDATE meal_plan_days d
        SET status = 'confirmed'
-       FROM meal_plan_subscriptions s, meal_plans mp, meal_plan_wallet w
+       FROM meal_plan_subscriptions s
+       JOIN meal_plans mp ON mp.id = s.meal_plan_id
+       LEFT JOIN meal_plan_wallet w ON w.user_id = s.user_id
        WHERE d.subscription_id = s.id
-         AND d.meal_plan_id = mp.id
-         AND w.user_id = d.user_id
-         AND d.date <= $1::date
+         AND d.date = $1::date
          AND d.status = 'pending'
          AND s.payment_status = 'paid'
          AND s.status = 'active'
-         AND w.balance >= mp.customer_price_per_day
+         AND COALESCE(w.balance, 0) >= mp.customer_price_per_day
        RETURNING d.id`,
       [today]
     );
@@ -1305,10 +1305,14 @@ exports.applyNoShowPenalties = async () => {
     await client.query('BEGIN');
     const today = todayIST();
     const rows = await client.query(
-      `SELECT d.id, d.user_id, d.date::text AS date, mp.penalty_amount
+      `SELECT d.id, d.user_id, d.date::text AS date, mp.penalty_amount, mp.customer_price_per_day
        FROM meal_plan_days d
+       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
        JOIN meal_plans mp ON mp.id = d.meal_plan_id
-       WHERE d.date <= $1::date AND d.status = 'confirmed'
+       WHERE d.date <= $1::date
+         AND d.status = 'confirmed'
+         AND s.payment_status = 'paid'
+         AND s.status = 'active'
        FOR UPDATE OF d`,
       [today]
     );
@@ -1321,15 +1325,24 @@ exports.applyNoShowPenalties = async () => {
           'INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING',
           [row.user_id]
         );
-        await client.query(
-          'UPDATE meal_plan_wallet SET balance = balance - $1, updated_at = NOW() WHERE user_id = $2',
-          [penalty, row.user_id]
+        const walletRes = await client.query(
+          'SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE',
+          [row.user_id]
         );
-        await client.query(
-          `INSERT INTO meal_plan_wallet_transactions (user_id, amount, type, reason, meal_plan_day_id)
-           VALUES ($1, $2, 'debit_penalty', $3, $4)`,
-          [row.user_id, -penalty, `No-show penalty for ${row.date}`, row.id]
-        );
+        const currentBalance = Number(walletRes.rows[0]?.balance || 0);
+        // Do not charge a no-show penalty if the user already lacked enough balance
+        // to collect the meal (prevents compounding negative-balance debt).
+        if (currentBalance >= Number(row.customer_price_per_day)) {
+          await client.query(
+            'UPDATE meal_plan_wallet SET balance = balance - $1, updated_at = NOW() WHERE user_id = $2',
+            [penalty, row.user_id]
+          );
+          await client.query(
+            `INSERT INTO meal_plan_wallet_transactions (user_id, amount, type, reason, meal_plan_day_id)
+             VALUES ($1, $2, 'debit_penalty', $3, $4)`,
+            [row.user_id, -penalty, `No-show penalty for ${row.date}`, row.id]
+          );
+        }
       }
     }
 
