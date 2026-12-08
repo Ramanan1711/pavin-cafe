@@ -391,7 +391,7 @@ exports.getReportSummary = async (req, res) => {
     const subsRes = await pool.query(
       `SELECT COUNT(*)::int AS total_subscribers, COALESCE(SUM(amount_paid), 0) AS total_paid
        FROM meal_plan_subscriptions
-       WHERE meal_plan_id = $1 AND status != 'cancelled'`,
+       WHERE meal_plan_id = $1 AND payment_status = 'paid' AND status != 'cancelled'`,
       [id]
     );
     const { total_subscribers, total_paid } = subsRes.rows[0];
@@ -429,7 +429,7 @@ exports.getReportEmployeeWise = async (req, res) => {
       `SELECT s.id AS subscription_id, s.pis_id, u.name AS employee_name
        FROM meal_plan_subscriptions s
        JOIN users u ON u.id = s.user_id
-       WHERE s.meal_plan_id = $1 AND s.status != 'cancelled'
+       WHERE s.meal_plan_id = $1 AND s.payment_status = 'paid' AND s.status != 'cancelled'
        ORDER BY u.name ASC`,
       [id]
     );
@@ -472,14 +472,17 @@ exports.getReportDayWise = async (req, res) => {
     const plan = planRes.rows[0];
 
     const countsRes = await pool.query(
-      `SELECT date::text AS date,
+      `SELECT d.date::text AS date,
               COUNT(*)::int AS total,
-              COUNT(*) FILTER (WHERE status = 'collected')::int AS collected,
-              COUNT(*) FILTER (WHERE status = 'opted_out')::int AS opted_out,
-              COUNT(*) FILTER (WHERE status = 'no_show')::int AS no_show
-       FROM meal_plan_days
-       WHERE meal_plan_id = $1
-       GROUP BY date`,
+              COUNT(*) FILTER (WHERE d.status = 'collected')::int AS collected,
+              COUNT(*) FILTER (WHERE d.status = 'opted_out')::int AS opted_out,
+              COUNT(*) FILTER (WHERE d.status = 'no_show')::int AS no_show
+       FROM meal_plan_days d
+       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
+       WHERE d.meal_plan_id = $1
+         AND s.payment_status = 'paid'
+         AND s.status != 'cancelled'
+       GROUP BY d.date`,
       [id]
     );
     const countsByDate = {};
@@ -515,7 +518,8 @@ exports.getReportSummaryAll = async (_req, res) => {
               COUNT(s.id)::int AS total_subscribers,
               COALESCE(SUM(s.amount_paid), 0) AS total_paid
        FROM meal_plans mp
-       LEFT JOIN meal_plan_subscriptions s ON s.meal_plan_id = mp.id AND s.status != 'cancelled'
+       LEFT JOIN meal_plan_subscriptions s
+         ON s.meal_plan_id = mp.id AND s.payment_status = 'paid' AND s.status != 'cancelled'
        GROUP BY mp.id, mp.name, mp.customer_price_per_day, mp.employee_subsidy_per_day, mp.total_days
        ORDER BY mp.created_at DESC`
     );
@@ -567,7 +571,7 @@ exports.getReportEmployeeWiseAll = async (_req, res) => {
        JOIN users u ON u.id = s.user_id
        JOIN meal_plans mp ON mp.id = s.meal_plan_id
        LEFT JOIN meal_plan_days d ON d.subscription_id = s.id
-       WHERE s.status != 'cancelled'
+       WHERE s.payment_status = 'paid' AND s.status != 'cancelled'
        GROUP BY s.id, s.pis_id, u.name, mp.name
        ORDER BY u.name ASC`
     );
@@ -591,7 +595,8 @@ exports.getReportDayWiseAll = async (_req, res) => {
               COUNT(*) FILTER (WHERE d.status = 'no_show')::int AS no_show,
               COALESCE(SUM(mp.employee_subsidy_per_day) FILTER (WHERE d.status = 'collected'), 0) AS employer_amount
        FROM meal_plan_days d
-       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id AND s.status != 'cancelled'
+       JOIN meal_plan_subscriptions s
+         ON s.id = d.subscription_id AND s.payment_status = 'paid' AND s.status != 'cancelled'
        JOIN meal_plans mp ON mp.id = d.meal_plan_id
        GROUP BY d.date
        ORDER BY d.date ASC`

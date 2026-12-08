@@ -247,21 +247,26 @@ exports.getMealPlanReport = async (req, res) => {
            COUNT(*) FILTER (WHERE s.status = 'completed') AS completed_subscriptions
          FROM meal_plan_subscriptions s
          JOIN meal_plans mp ON mp.id = s.meal_plan_id
-         WHERE DATE(s.created_at AT TIME ZONE 'Asia/Kolkata') BETWEEN $1 AND $2`,
+         WHERE s.payment_status = 'paid'
+           AND s.status != 'cancelled'
+           AND DATE(s.created_at AT TIME ZONE 'Asia/Kolkata') BETWEEN $1 AND $2`,
         [from, to]
       ),
       pool.query(
         `SELECT
-           date::text AS date,
-           COUNT(*) FILTER (WHERE status = 'confirmed') AS confirmed_count,
-           COUNT(*) FILTER (WHERE status = 'collected') AS collected_count,
-           COUNT(*) FILTER (WHERE status = 'opted_out') AS opted_out_count,
-           COUNT(*) FILTER (WHERE status = 'no_show') AS no_show_count,
-           COUNT(*) FILTER (WHERE status = 'pending') AS pending_count
-         FROM meal_plan_days
-         WHERE date BETWEEN $1::date AND $2::date
-         GROUP BY date
-         ORDER BY date DESC`,
+           d.date::text AS date,
+           COUNT(*) FILTER (WHERE d.status = 'confirmed') AS confirmed_count,
+           COUNT(*) FILTER (WHERE d.status = 'collected') AS collected_count,
+           COUNT(*) FILTER (WHERE d.status = 'opted_out') AS opted_out_count,
+           COUNT(*) FILTER (WHERE d.status = 'no_show') AS no_show_count,
+           COUNT(*) FILTER (WHERE d.status = 'pending') AS pending_count
+         FROM meal_plan_days d
+         JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
+         WHERE d.date BETWEEN $1::date AND $2::date
+           AND s.payment_status = 'paid'
+           AND s.status != 'cancelled'
+         GROUP BY d.date
+         ORDER BY d.date DESC`,
         [from, to]
       ),
       // customer_price_per_day/penalty_amount live on meal_plans, not on
@@ -276,8 +281,11 @@ exports.getMealPlanReport = async (req, res) => {
            COUNT(*) FILTER (WHERE d.status = 'no_show') AS total_noshow,
            COALESCE(SUM(mp.penalty_amount) FILTER (WHERE d.status = 'no_show'), 0) AS total_penalty_charged
          FROM meal_plan_days d
+         JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
          JOIN meal_plans mp ON mp.id = d.meal_plan_id
-         WHERE d.date BETWEEN $1::date AND $2::date`,
+         WHERE d.date BETWEEN $1::date AND $2::date
+           AND s.payment_status = 'paid'
+           AND s.status != 'cancelled'`,
         [from, to]
       ),
       pool.query(
@@ -288,17 +296,21 @@ exports.getMealPlanReport = async (req, res) => {
              COALESCE(SUM(mp2.employee_subsidy_per_day * s.total_days), 0) AS total_employee_subsidy
            FROM meal_plan_subscriptions s
            JOIN meal_plans mp2 ON mp2.id = s.meal_plan_id
+           WHERE s.payment_status = 'paid' AND s.status != 'cancelled'
            GROUP BY s.meal_plan_id
          ),
          day_agg AS (
-           SELECT meal_plan_id,
-             COUNT(*) FILTER (WHERE status = 'collected') AS collected_count,
-             COUNT(*) FILTER (WHERE status = 'opted_out') AS opted_out_count,
-             COUNT(*) FILTER (WHERE status = 'no_show') AS no_show_count,
-             COUNT(*) FILTER (WHERE status = 'pending') AS pending_count
-           FROM meal_plan_days
-           WHERE date BETWEEN $1::date AND $2::date
-           GROUP BY meal_plan_id
+           SELECT d.meal_plan_id,
+             COUNT(*) FILTER (WHERE d.status = 'collected') AS collected_count,
+             COUNT(*) FILTER (WHERE d.status = 'opted_out') AS opted_out_count,
+             COUNT(*) FILTER (WHERE d.status = 'no_show') AS no_show_count,
+             COUNT(*) FILTER (WHERE d.status = 'pending') AS pending_count
+           FROM meal_plan_days d
+           JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
+           WHERE d.date BETWEEN $1::date AND $2::date
+             AND s.payment_status = 'paid'
+             AND s.status != 'cancelled'
+           GROUP BY d.meal_plan_id
          )
          SELECT
            mp.id AS plan_id,
