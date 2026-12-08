@@ -15,7 +15,13 @@ const isTypingTarget = (el) =>
 
 export default function MealPlanKitchen() {
   const navigate = useNavigate();
-  const role = JSON.parse(localStorage.getItem('user') || '{}').role;
+  const role = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || '{}').role;
+    } catch {
+      return undefined;
+    }
+  })();
 
   const [stats, setStats] = useState({ collected_today: 0, confirmed_today: 0, total_today: 0 });
   const [scanLoading, setScanLoading] = useState(false);
