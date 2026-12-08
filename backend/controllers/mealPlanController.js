@@ -1020,31 +1020,43 @@ exports.getTodayMeal = async (req, res) => {
 
     const result = await pool.query(
       `SELECT d.id, d.date::text AS date, d.status, d.qr_token,
-              d.subscription_id, mp.name AS plan_name
+              d.subscription_id, mp.name AS plan_name, mp.customer_price_per_day,
+              COALESCE(w.balance, 0) AS wallet_balance
        FROM meal_plan_days d
+       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
        JOIN meal_plans mp ON mp.id = d.meal_plan_id
-       WHERE d.user_id = $1 AND d.date IN ($2::date, $3::date)
+       LEFT JOIN meal_plan_wallet w ON w.user_id = d.user_id
+       WHERE d.user_id = $1
+         AND d.date IN ($2::date, $3::date)
+         AND s.payment_status = 'paid'
+         AND s.status = 'active'
        ORDER BY d.date ASC`,
       [userId, today, tomorrow]
     );
 
     const beforeCutoff = nowHHMM_IST() < OPT_OUT_CUTOFF;
-    const shape = (row) =>
-      !row
-        ? null
-        : {
-            id: row.id,
-            date: row.date,
-            status: row.status,
-            plan_name: row.plan_name,
-            subscription_id: row.subscription_id,
-            // Only hand out the token once the day is actually confirmed —
-            // nothing to scan before then.
-            qr_token: row.status === 'confirmed' || row.status === 'collected' ? row.qr_token : null,
-            can_opt_out:
-              row.status === 'pending' &&
-              (row.date === today ? beforeCutoff : row.date === tomorrow && inTomorrowOptOutWindow(row.date)),
-          };
+    const shape = (row) => {
+      if (!row) return null;
+      const walletBalance = Number(row.wallet_balance || 0);
+      const pricePerDay = Number(row.customer_price_per_day || 0);
+      const hasSufficientBalance = walletBalance >= pricePerDay;
+      return {
+        id: row.id,
+        date: row.date,
+        status: row.status,
+        plan_name: row.plan_name,
+        subscription_id: row.subscription_id,
+        wallet_balance: walletBalance,
+        price_per_day: pricePerDay,
+        insufficient_balance: !hasSufficientBalance,
+        // Only hand out the token when confirmed with sufficient wallet balance
+        // (or already collected) — never expose a scannable QR on 0/negative balance.
+        qr_token: (row.status === 'confirmed' && hasSufficientBalance) || row.status === 'collected' ? row.qr_token : null,
+        can_opt_out:
+          row.status === 'pending' &&
+          (row.date === today ? beforeCutoff : row.date === tomorrow && inTomorrowOptOutWindow(row.date)),
+      };
+    };
 
     res.json({
       today: shape(result.rows.find((r) => r.date === today)),
@@ -1127,9 +1139,13 @@ exports.getMealDayQR = async (req, res) => {
   const userId = req.user.id;
   try {
     const result = await pool.query(
-      `SELECT d.id, d.date::text AS date, d.status, d.qr_token, d.subscription_id, u.name AS customer_name
+      `SELECT d.id, d.date::text AS date, d.status, d.qr_token, d.subscription_id,
+              u.name AS customer_name, mp.customer_price_per_day,
+              COALESCE(w.balance, 0) AS wallet_balance
        FROM meal_plan_days d
        JOIN users u ON u.id = d.user_id
+       JOIN meal_plans mp ON mp.id = d.meal_plan_id
+       LEFT JOIN meal_plan_wallet w ON w.user_id = d.user_id
        WHERE d.id = $1 AND d.user_id = $2`,
       [id, userId]
     );
@@ -1137,6 +1153,9 @@ exports.getMealDayQR = async (req, res) => {
     if (!day) return res.status(404).json({ message: 'Meal day not found' });
     if (day.status !== 'confirmed' && day.status !== 'collected') {
       return res.status(409).json({ message: 'QR code is only available for a confirmed meal' });
+    }
+    if (day.status === 'confirmed' && Number(day.wallet_balance) < Number(day.customer_price_per_day)) {
+      return res.status(402).json({ message: 'Insufficient wallet balance to generate QR code' });
     }
     res.json({
       token: day.qr_token,
@@ -1184,9 +1203,9 @@ exports.scanMealDay = async (req, res) => {
       });
     }
 
-    // Block collection if wallet balance is below the per-day cost
+    // Lock wallet row before checking balance so concurrent scans/penalties cannot race
     const walletCheck = await client.query(
-      'SELECT balance FROM meal_plan_wallet WHERE user_id = $1',
+      'SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE',
       [day.user_id]
     );
     const currentBalance = walletCheck.rows.length ? Number(walletCheck.rows[0].balance) : 0;
@@ -1261,11 +1280,15 @@ exports.confirmTomorrowMeals = async () => {
     const result = await pool.query(
       `UPDATE meal_plan_days d
        SET status = 'confirmed'
-       FROM meal_plan_subscriptions s
+       FROM meal_plan_subscriptions s, meal_plans mp, meal_plan_wallet w
        WHERE d.subscription_id = s.id
+         AND d.meal_plan_id = mp.id
+         AND w.user_id = d.user_id
          AND d.date <= $1::date
          AND d.status = 'pending'
          AND s.payment_status = 'paid'
+         AND s.status = 'active'
+         AND w.balance >= mp.customer_price_per_day
        RETURNING d.id`,
       [today]
     );

@@ -254,6 +254,17 @@ export default function MealPlanSubscribe() {
                   (() => {
                     const m = todayMeal.today;
                     if (m.status === 'confirmed') {
+                      if (m.insufficient_balance || !m.qr_token) {
+                        return (
+                          <div style={s.mealCardNoShow}>
+                            <p style={s.mealCardHeading}>⚠️ Insufficient wallet balance</p>
+                            <p style={s.mealCardPlan}>{m.plan_name}</p>
+                            <p style={s.mealCardDate}>
+                              Wallet balance: ₹{Number(m.wallet_balance ?? wallet.balance).toFixed(2)} (requires ₹{Number(m.price_per_day || 0).toFixed(2)}). Please clear your balance to generate a QR code.
+                            </p>
+                          </div>
+                        );
+                      }
                       return (
                         <div style={s.mealCardConfirmed}>
                           <p style={s.mealCardHeading}>✅ Today's meal confirmed — Show QR to collect</p>
@@ -262,6 +273,17 @@ export default function MealPlanSubscribe() {
                           </div>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                           <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
+                        </div>
+                      );
+                    }
+                    if (m.status === 'pending' && m.insufficient_balance) {
+                      return (
+                        <div style={s.mealCardNoShow}>
+                          <p style={s.mealCardHeading}>⚠️ Insufficient wallet balance for today's meal</p>
+                          <p style={s.mealCardPlan}>{m.plan_name}</p>
+                          <p style={s.mealCardDate}>
+                            Wallet balance: ₹{Number(m.wallet_balance ?? wallet.balance).toFixed(2)} (requires ₹{Number(m.price_per_day || 0).toFixed(2)}). QR code is disabled until balance is topped up.
+                          </p>
                         </div>
                       );
                     }
