@@ -23,13 +23,30 @@ import Profile from './pages/Profile';
 import TVDisplay from './pages/TVDisplay';
 import './index.css';
 
+const getStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem('user') || '{}');
+  } catch {
+    return {};
+  }
+};
+
 const PrivateRoute = ({ children }) => {
   const token = localStorage.getItem('token');
   return token ? children : <Navigate to="/login" />;
 };
 
+const StaffRoute = ({ children }) => {
+  const token = localStorage.getItem('token');
+  if (!token) return <Navigate to="/login" />;
+  const user = getStoredUser();
+  return user.role === 'kitchen' || user.role === 'admin' ? children : <Navigate to="/menu" />;
+};
+
 const AdminRoute = ({ children }) => {
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const token = localStorage.getItem('token');
+  if (!token) return <Navigate to="/login" />;
+  const user = getStoredUser();
   return user.role === 'admin' ? children : <Navigate to="/menu" />;
 };
 
@@ -54,7 +71,7 @@ function App() {
         <Route path="/slots" element={<AdminRoute><SlotManagement /></AdminRoute>} />
         <Route path="/meal-plan-subscribe" element={<PrivateRoute><MealPlanSubscribe /></PrivateRoute>} />
         <Route path="/meal-plans" element={<AdminRoute><MealPlans /></AdminRoute>} />
-        <Route path="/meal-plan-kitchen" element={<PrivateRoute><MealPlanKitchen /></PrivateRoute>} />
+        <Route path="/meal-plan-kitchen" element={<StaffRoute><MealPlanKitchen /></StaffRoute>} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
         <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
