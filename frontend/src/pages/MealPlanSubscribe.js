@@ -103,9 +103,14 @@ export default function MealPlanSubscribe() {
   };
 
   const walletBalance = Number(wallet.balance || 0);
+  const availableWalletBalance =
+    wallet.available_balance !== undefined && wallet.available_balance !== null
+      ? Number(wallet.available_balance)
+      : Math.max(walletBalance, 0);
   const walletDebt = walletBalance < 0 ? Math.abs(walletBalance) : 0;
   const totalCost = subscribeFor ? Number(subscribeFor.customer_price_per_day) * subscribeFor.total_days : 0;
-  const walletToUse = subscribeFor && useWallet && walletBalance > 0 ? Math.min(walletBalance, totalCost) : 0;
+  const walletToUse =
+    subscribeFor && useWallet && availableWalletBalance > 0 ? Math.min(availableWalletBalance, totalCost) : 0;
   const payNow = Number((totalCost + walletDebt - walletToUse).toFixed(2));
 
   const doSubscribe = async () => {
@@ -517,14 +522,19 @@ export default function MealPlanSubscribe() {
               </div>
             )}
 
-            {walletBalance > 0 && (
+            {availableWalletBalance > 0 && (
               <div style={s.walletSection}>
                 <label style={s.walletCheckboxRow}>
                   <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
-                  Use wallet balance (₹{walletBalance.toFixed(2)} available)
+                  Use wallet balance (₹{availableWalletBalance.toFixed(2)} available)
                 </label>
                 {useWallet && <p style={s.walletNote}>₹{walletToUse.toFixed(2)} will be deducted from your wallet.</p>}
               </div>
+            )}
+            {walletBalance > 0 && availableWalletBalance < walletBalance && (
+              <p style={{ fontSize: '12px', color: '#018ABE', marginTop: '6px' }}>
+                ₹{(walletBalance - availableWalletBalance).toFixed(2)} of your wallet is reserved for active meal plan(s).
+              </p>
             )}
 
             <div style={s.breakdown}>

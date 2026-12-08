@@ -963,12 +963,30 @@ exports.getMyWallet = async (req, res) => {
   const userId = req.user.id;
   try {
     const walletRes = await pool.query('SELECT balance, updated_at FROM meal_plan_wallet WHERE user_id = $1', [userId]);
+    const obligatedRes = await pool.query(
+      `SELECT COALESCE(SUM(mp.customer_price_per_day * cnt.remaining), 0) AS obligated
+       FROM (
+         SELECT s.id, s.meal_plan_id, COUNT(d.id) AS remaining
+         FROM meal_plan_subscriptions s
+         JOIN meal_plan_days d ON d.subscription_id = s.id
+         WHERE s.user_id = $1 AND s.status = 'active' AND s.payment_status = 'paid'
+           AND d.status NOT IN ('collected', 'opted_out', 'no_show')
+         GROUP BY s.id, s.meal_plan_id
+       ) cnt
+       JOIN meal_plans mp ON mp.id = cnt.meal_plan_id`,
+      [userId]
+    );
     const txRes = await pool.query(
       `SELECT id, amount, type, reason, created_at FROM meal_plan_wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC`,
       [userId]
     );
+    const balance = walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0;
+    const obligated = Number(obligatedRes.rows[0].obligated);
+    const available_balance = Math.max(balance - obligated, 0);
     res.json({
-      balance: walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0,
+      balance,
+      obligated,
+      available_balance,
       transactions: txRes.rows,
     });
   } catch (err) {
