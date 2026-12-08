@@ -928,6 +928,17 @@ exports.verifyMealPlanPayment = async (req, res) => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [userId]);
+
+      const lockedSub = await client.query(
+        'SELECT id FROM meal_plan_subscriptions WHERE id = $1 AND user_id = $2 FOR UPDATE',
+        [id, userId]
+      );
+      if (lockedSub.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ message: 'Subscription not found' });
+      }
+
       const updated = await client.query(
         `UPDATE meal_plan_subscriptions
          SET payment_status = 'paid', status = 'active', razorpay_payment_id = $1
@@ -942,6 +953,7 @@ exports.verifyMealPlanPayment = async (req, res) => {
           'INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING',
           [userId]
         );
+        await client.query('SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE', [userId]);
         await client.query(
           'UPDATE meal_plan_wallet SET balance = balance + $1, updated_at = NOW() WHERE user_id = $2',
           [subscription.amount_paid, userId]
