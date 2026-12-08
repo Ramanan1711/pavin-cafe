@@ -128,7 +128,10 @@ export default function MealPlanSubscribe() {
       ? Number(wallet.available_balance)
       : Math.max(walletBalance, 0);
   const walletDebt = walletBalance < 0 ? Math.abs(walletBalance) : 0;
-  const totalCost = subscribeFor ? Number(subscribeFor.customer_price_per_day) * subscribeFor.total_days : 0;
+  const billableDays = subscribeFor
+    ? (subscribeFor.remaining_days !== undefined ? Number(subscribeFor.remaining_days) : Number(subscribeFor.total_days))
+    : 0;
+  const totalCost = subscribeFor ? Number(subscribeFor.customer_price_per_day) * billableDays : 0;
   const walletToUse =
     subscribeFor && useWallet && availableWalletBalance > 0 ? Math.min(availableWalletBalance, totalCost) : 0;
   const payNow = Number((totalCost + walletDebt - walletToUse).toFixed(2));
@@ -578,7 +581,12 @@ export default function MealPlanSubscribe() {
             )}
 
             <div style={s.breakdown}>
-              <div style={s.breakdownRow}><span>Plan cost</span><span>₹{totalCost.toFixed(2)}</span></div>
+              <div style={s.breakdownRow}>
+                <span>
+                  Plan cost{subscribeFor && billableDays < Number(subscribeFor.total_days) ? ` (${billableDays} remaining days)` : ''}
+                </span>
+                <span>₹{totalCost.toFixed(2)}</span>
+              </div>
               {walletDebt > 0 && (
                 <div style={{ ...s.breakdownRow, color: '#e53935' }}>
                   <span>Pending wallet dues</span><span>+₹{walletDebt.toFixed(2)}</span>

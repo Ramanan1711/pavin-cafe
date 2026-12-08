@@ -694,7 +694,14 @@ exports.getAvailablePlans = async (req, res) => {
        ORDER BY mp.start_date ASC`,
       [userId]
     );
-    res.json(result.rows);
+    const today = todayIST();
+    const plans = result.rows.map((row) => ({
+      ...row,
+      remaining_days: Array.isArray(row.meal_days)
+        ? row.meal_days.filter((d) => String(d).slice(0, 10) >= today).length
+        : row.total_days,
+    }));
+    res.json(plans);
   } catch (err) {
     console.error('getAvailablePlans error:', err.message);
     res.status(500).json({ message: 'Could not load available meal plans' });
@@ -781,7 +788,18 @@ exports.subscribeMealPlan = async (req, res) => {
       return res.status(409).json({ message: 'You already have an active meal plan for these dates' });
     }
 
-    const totalAmount = Number(plan.customer_price_per_day) * plan.total_days;
+    const today = todayIST();
+    const remainingRes = await client.query(
+      'SELECT COUNT(*)::int AS cnt FROM unnest($1::date[]) AS d WHERE d >= $2::date',
+      [plan.meal_days, today]
+    );
+    const subscribedDays = remainingRes.rows[0].cnt;
+    if (subscribedDays <= 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ message: 'All meal days for this plan have already passed' });
+    }
+
+    const totalAmount = Number(plan.customer_price_per_day) * subscribedDays;
 
     const walletRes = await client.query('SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE', [userId]);
     const walletBalance = walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0;
@@ -836,7 +854,7 @@ exports.subscribeMealPlan = async (req, res) => {
       [
         userId, id, pis_id, building, floor, department,
         name, email, phone, phase,
-        plan.total_days, totalAmount.toFixed(2), requestedWalletUse.toFixed(2), amountPaid.toFixed(2),
+        subscribedDays, totalAmount.toFixed(2), requestedWalletUse.toFixed(2), amountPaid.toFixed(2),
         fullyCoveredByWallet ? 'paid' : 'pending',
         fullyCoveredByWallet ? 'active' : 'pending',
       ]
@@ -848,7 +866,6 @@ exports.subscribeMealPlan = async (req, res) => {
     // before today are marked opted_out so they never trigger retroactive
     // confirmations or no-show penalties; today after 06:00 IST starts confirmed
     // so mid-day subscribers can immediately get a QR once paid.
-    const today = todayIST();
     const afterCutoff = nowHHMM_IST() >= OPT_OUT_CUTOFF;
     await client.query(
       `INSERT INTO meal_plan_days (subscription_id, user_id, meal_plan_id, date, status)
