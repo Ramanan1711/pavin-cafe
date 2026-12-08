@@ -1,0 +1,3 @@
+ALTER TABLE meal_plans
+ADD COLUMN IF NOT EXISTS subscription_start TIMESTAMPTZ,
+ADD COLUMN IF NOT EXISTS subscription_end TIMESTAMPTZ;

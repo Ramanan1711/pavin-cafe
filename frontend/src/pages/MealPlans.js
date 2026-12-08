@@ -1,0 +1,1264 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import API from '../api';
+import toast from 'react-hot-toast';
+
+// ---------------------------------------------------------------------------
+// Date helpers
+// ---------------------------------------------------------------------------
+// Local Y-M-D, not toISOString() — that converts to UTC, which silently
+// shifts the date back a day once the local zone is ahead of UTC (IST is
+// +5:30: local midnight on the 2nd is still the 1st in UTC).
+const toYMD = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+const dateRange = (start, end) => {
+  if (!start || !end) return [];
+  const startD = new Date(`${start}T00:00:00`);
+  const endD = new Date(`${end}T00:00:00`);
+  if (Number.isNaN(startD.getTime()) || Number.isNaN(endD.getTime()) || startD > endD) return [];
+  const result = [];
+  const cur = new Date(startD);
+  while (cur <= endD) {
+    result.push(toYMD(cur));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return result;
+};
+const isWeekend = (dateStr) => {
+  const day = new Date(`${dateStr}T00:00:00`).getDay();
+  return day === 0 || day === 6;
+};
+const chipLabel = (dateStr) => {
+  const d = new Date(`${dateStr}T00:00:00`);
+  return {
+    date: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+    weekday: d.toLocaleDateString('en-IN', { weekday: 'short' }),
+  };
+};
+const fmtReportDate = (dateStr) => {
+  const d = new Date(`${dateStr}T00:00:00`);
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+// A <input type="datetime-local"> value ("2026-10-20T09:00") is wall-clock
+// with no timezone of its own — this admin tool operates in IST, so that's
+// what it means. Appending the IST offset explicitly before it reaches the
+// backend removes all ambiguity (same reasoning as toYMD above, just for a
+// date+time together) rather than letting Postgres guess a server timezone.
+const localToISTOffset = (localValue) => {
+  if (!localValue) return null;
+  const withSeconds = localValue.length === 16 ? `${localValue}:00` : localValue;
+  return `${withSeconds}+05:30`;
+};
+
+// The reverse, for pre-filling the Edit form: an API-returned UTC instant
+// becomes the IST wall-clock value a datetime-local input expects. Reads
+// IST components directly off the Date rather than trusting the viewing
+// browser's own timezone, since the value is always meant as IST.
+const isoToLocalIST = (isoValue) => {
+  if (!isoValue) return '';
+  const d = new Date(isoValue);
+  if (Number.isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(d);
+  const get = (type) => parts.find((p) => p.type === type)?.value;
+  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+};
+
+// Table display: "DD Mon YYYY, HH:MM" in IST.
+const formatWindowDateTime = (isoValue) => {
+  if (!isoValue) return null;
+  const d = new Date(isoValue);
+  if (Number.isNaN(d.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(d);
+  const get = (type) => parts.find((p) => p.type === type)?.value;
+  return `${get('day')} ${get('month')} ${get('year')}, ${get('hour')}:${get('minute')}`;
+};
+
+// ---------------------------------------------------------------------------
+// Reusable calendar day-chip selector. Manages its own selection state but
+// reports every change up via onChange; the diffing in the effect below
+// means it behaves correctly both on a fresh Create form (every weekday in
+// a newly-picked range gets auto-selected) and when editing an existing
+// plan (changing the date range keeps whatever was already selected that's
+// still in range, and only auto-adds genuinely new weekdays — it doesn't
+// silently wipe out manual toggles just because the range moved slightly).
+// ---------------------------------------------------------------------------
+function MealDayPicker({ startDate, endDate, initialSelectedDays, onChange, pricePerDay }) {
+  const [allDays, setAllDays] = useState(() => dateRange(startDate, endDate));
+  const [selectedDays, setSelectedDays] = useState(() => initialSelectedDays || []);
+  const prevAllDaysRef = useRef(allDays);
+
+  useEffect(() => {
+    const days = dateRange(startDate, endDate);
+    const prevSet = new Set(prevAllDaysRef.current);
+    setAllDays(days);
+    setSelectedDays((prev) => {
+      const keep = prev.filter((d) => days.includes(d));
+      const added = days.filter((d) => !prevSet.has(d) && !isWeekend(d));
+      return Array.from(new Set([...keep, ...added])).sort();
+    });
+    prevAllDaysRef.current = days;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startDate, endDate]);
+
+  useEffect(() => {
+    onChange(selectedDays);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDays]);
+
+  const toggleDay = (day) => {
+    setSelectedDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort()));
+  };
+
+  if (allDays.length === 0) {
+    return <p style={s.dayHint}>Pick a start and end date to choose meal days.</p>;
+  }
+
+  return (
+    <div>
+      <div style={s.dayChips}>
+        {allDays.map((day) => {
+          const selected = selectedDays.includes(day);
+          const weekend = isWeekend(day);
+          const label = chipLabel(day);
+          return (
+            <button
+              type="button"
+              key={day}
+              onClick={() => toggleDay(day)}
+              style={{
+                ...s.dayChip,
+                ...(selected ? s.dayChipSelected : s.dayChipDeselected),
+                ...(weekend ? s.dayChipWeekend : {}),
+              }}
+            >
+              <span style={s.dayChipDate}>{label.date}</span>
+              <span style={s.dayChipWeekday}>{label.weekday}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p style={s.dayCount}>
+        {selectedDays.length} days selected → Customer pays ₹{(selectedDays.length * Number(pricePerDay || 0)).toFixed(0)}
+      </p>
+    </div>
+  );
+}
+
+const emptyForm = {
+  name: '', start_date: '', end_date: '',
+  customer_price_per_day: '', employee_subsidy_per_day: '',
+  penalty_amount: '', cutoff_time: '21:00', description: '',
+  subscription_start: '', subscription_end: '',
+};
+
+export default function MealPlans() {
+  const [tab, setTab] = useState('active');
+  const [plans, setPlans] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+
+  // Create tab
+  const [form, setForm] = useState(emptyForm);
+  const [createSelectedDays, setCreateSelectedDays] = useState([]);
+  const [creating, setCreating] = useState(false);
+
+  // Edit modal
+  const [editForm, setEditForm] = useState(null);
+  const [editSelectedDays, setEditSelectedDays] = useState([]);
+  const [saving, setSaving] = useState(false);
+
+  // Subscribers tab
+  const [subsData, setSubsData] = useState(null);
+  const [subsLoading, setSubsLoading] = useState(false);
+
+  // Wallet Overview tab
+  const [wallets, setWallets] = useState([]);
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [walletFilter, setWalletFilter] = useState('all');
+
+  // Floors tab
+  const [floors, setFloors] = useState([]);
+  const [floorsLoading, setFloorsLoading] = useState(false);
+  const [floorForm, setFloorForm] = useState(null);
+  const [savingFloor, setSavingFloor] = useState(false);
+
+  // Reports tab
+  const [reportPlanId, setReportPlanId] = useState('');
+  const [reportSubTab, setReportSubTab] = useState('summary');
+  const [report1Data, setReport1Data] = useState(null);
+  const [report2Data, setReport2Data] = useState(null);
+  const [report3Data, setReport3Data] = useState(null);
+  const [reportLoading, setReportLoading] = useState(false);
+
+  const loadPlans = useCallback(() => {
+    setLoading(true);
+    API.get('/meal-plans').then((res) => setPlans(res.data)).finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => { loadPlans(); }, [loadPlans]);
+
+  // Hides everything but #print-area while a report print is in progress,
+  // so the print dialog only ever shows the report table, not the whole page.
+  useEffect(() => {
+    const style = document.createElement('style');
+    style.id = 'print-report-style';
+    style.innerHTML = `
+      @media print {
+        body > *:not(#print-area) { display: none !important; }
+        #print-area { display: block !important; }
+      }
+    `;
+    document.head.appendChild(style);
+    return () => { document.head.removeChild(style); };
+  }, []);
+
+  const loadWallets = useCallback(() => {
+    setWalletLoading(true);
+    API.get('/meal-plans/admin/wallet-overview').then((res) => setWallets(res.data)).finally(() => setWalletLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'wallet') loadWallets();
+  }, [tab, loadWallets]);
+
+  const loadFloors = useCallback(() => {
+    setFloorsLoading(true);
+    API.get('/meal-plans/floors/all').then((res) => setFloors(res.data)).finally(() => setFloorsLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'floors') loadFloors();
+  }, [tab, loadFloors]);
+
+  const loadReport = useCallback(() => {
+    if (!reportPlanId) return;
+    setReportLoading(true);
+    API.get(`/meal-plans/${reportPlanId}/report/${reportSubTab}`)
+      .then((res) => {
+        if (reportSubTab === 'summary') setReport1Data(res.data);
+        else if (reportSubTab === 'employee-wise') setReport2Data(res.data);
+        else setReport3Data(res.data);
+      })
+      .catch(() => toast.error('Could not load report'))
+      .finally(() => setReportLoading(false));
+  }, [reportPlanId, reportSubTab]);
+
+  useEffect(() => {
+    if (tab === 'reports') loadReport();
+  }, [tab, loadReport]);
+
+  const escapeHtml = (val) => String(val ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const printReport = (reportType) => {
+    let title = '';
+    let headerRow = [];
+    let rows = [];
+
+    if (reportType === 'summary' && report1Data) {
+      title = `${report1Data.plan_name} — Summary Report`;
+      rows = [
+        ['Meal Plan Name', report1Data.plan_name],
+        ['Total Subscribers', report1Data.total_subscribers],
+        ['Total Amount / Head', `₹${Number(report1Data.total_amount_per_head).toFixed(0)}`],
+        ['Employer Contribution / Head', `₹${Number(report1Data.employer_contribution_per_head).toFixed(0)}`],
+        ['Employee Payable / Day', `₹${Number(report1Data.employee_payable_per_day).toFixed(0)}`],
+        ['Total Paid by Employer', `₹${Number(report1Data.total_paid_by_employer).toFixed(0)}`],
+        ['Total Paid by All Users', `₹${Number(report1Data.total_paid_by_all_users).toFixed(0)}`],
+      ];
+    } else if (reportType === 'employee' && report2Data) {
+      title = `${report2Data.plan_name} — Employee-wise Report`;
+      headerRow = ['Employee Name', 'Employee ID', ...report2Data.meal_days.map((d) => chipLabel(d).date)];
+      rows = report2Data.employees.map((emp) => [
+        emp.name,
+        emp.employee_id,
+        ...report2Data.meal_days.map((d) => {
+          const status = emp.days[d];
+          return status === 'collected' ? 'C' : status === 'no_show' ? 'N' : status === 'opted_out' ? 'O' : '–';
+        }),
+      ]);
+    } else if (reportType === 'day' && report3Data) {
+      title = `${report3Data.plan_name} — Day-wise Report`;
+      headerRow = ['Date', 'Total', 'Collected', 'Opted Out', 'No Show', 'Employer Amount'];
+      rows = report3Data.days.map((d) => [
+        fmtReportDate(d.date), d.total, d.collected, d.opted_out, d.no_show, `₹${Number(d.employer_amount).toFixed(0)}`,
+      ]);
+    } else {
+      return;
+    }
+
+    const headHtml = headerRow.length
+      ? `<thead><tr>${headerRow.map((h) => `<th style="border:1px solid #333;padding:6px 10px;text-align:left;">${escapeHtml(h)}</th>`).join('')}</tr></thead>`
+      : '';
+    const bodyHtml = `<tbody>${rows.map((row) =>
+      `<tr>${row.map((cell) => `<td style="border:1px solid #333;padding:6px 10px;">${escapeHtml(cell)}</td>`).join('')}</tr>`
+    ).join('')}</tbody>`;
+
+    const printArea = document.createElement('div');
+    printArea.id = 'print-area';
+    printArea.style.background = 'white';
+    printArea.style.color = 'black';
+    printArea.style.padding = '20px';
+    printArea.innerHTML = `
+      <h2 style="margin:0 0 14px;">${escapeHtml(title)}</h2>
+      <table style="border-collapse:collapse;width:100%;font-size:13px;">${headHtml}${bodyHtml}</table>
+    `;
+
+    document.body.appendChild(printArea);
+    window.print();
+    document.body.removeChild(printArea);
+  };
+
+
+  const exportReportExcel = (reportType) => {
+    let filename = '';
+    let headers = [];
+    let rows = [];
+
+    if (reportType === 'summary' && report1Data) {
+      filename = report1Data.plan_name.replace(/\s+/g, '_') + '_Summary_Report.csv';
+      rows = [
+        ['Meal Plan Name', report1Data.plan_name],
+        ['Total Subscribers', report1Data.total_subscribers],
+        ['Total Amount / Head', String(Number(report1Data.total_amount_per_head).toFixed(0))],
+        ['Employer Contribution / Head', String(Number(report1Data.employer_contribution_per_head).toFixed(0))],
+        ['Employee Payable / Day', String(Number(report1Data.employee_payable_per_day).toFixed(0))],
+        ['Total Paid by Employer', String(Number(report1Data.total_paid_by_employer).toFixed(0))],
+        ['Total Paid by All Users', String(Number(report1Data.total_paid_by_all_users).toFixed(0))],
+      ];
+    } else if (reportType === 'employee' && report2Data) {
+      filename = report2Data.plan_name.replace(/\s+/g, '_') + '_Employee_Report.csv';
+      headers = ['Employee Name', 'Employee ID', ...report2Data.meal_days.map((d) => chipLabel(d).date)];
+      rows = report2Data.employees.map((emp) => [
+        emp.name, emp.employee_id,
+        ...report2Data.meal_days.map((d) => {
+          const status = emp.days[d];
+          return status === 'collected' ? 'C' : status === 'no_show' ? 'N' : status === 'opted_out' ? 'O' : '-';
+        }),
+      ]);
+    } else if (reportType === 'day' && report3Data) {
+      filename = report3Data.plan_name.replace(/\s+/g, '_') + '_Day_Report.csv';
+      headers = ['Date', 'Total', 'Collected', 'Opted Out', 'No Show', 'Employer Amount'];
+      rows = report3Data.days.map((d) => [
+        fmtReportDate(d.date), d.total, d.collected, d.opted_out, d.no_show, String(Number(d.employer_amount).toFixed(0)),
+      ]);
+    } else { return; }
+
+    const allRows = headers.length ? [headers, ...rows] : rows;
+    const csv = allRows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const openAddFloor = () => setFloorForm({ id: null, name: '', sort_order: 0, is_active: true });
+  const openEditFloor = (floor) => setFloorForm({ id: floor.id, name: floor.name, sort_order: floor.sort_order, is_active: floor.is_active });
+
+  const saveFloor = async (e) => {
+    e.preventDefault();
+    setSavingFloor(true);
+    try {
+      if (floorForm.id) {
+        await API.put(`/meal-plans/floors/${floorForm.id}`, {
+          name: floorForm.name, is_active: floorForm.is_active, sort_order: Number(floorForm.sort_order) || 0,
+        });
+        toast.success('Floor updated');
+      } else {
+        await API.post('/meal-plans/floors', { name: floorForm.name, sort_order: Number(floorForm.sort_order) || 0 });
+        toast.success('Floor added');
+      }
+      setFloorForm(null);
+      loadFloors();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not save floor');
+    } finally {
+      setSavingFloor(false);
+    }
+  };
+
+  const toggleFloorActive = async (floor) => {
+    try {
+      await API.put(`/meal-plans/floors/${floor.id}`, { name: floor.name, is_active: !floor.is_active, sort_order: floor.sort_order });
+      toast.success(floor.is_active ? 'Floor deactivated' : 'Floor activated');
+      loadFloors();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update floor');
+    }
+  };
+
+  const deleteFloor = async (floor) => {
+    if (floor.in_use) return;
+    if (!window.confirm(`Delete "${floor.name}"? This cannot be undone.`)) return;
+    try {
+      await API.delete(`/meal-plans/floors/${floor.id}`);
+      toast.success('Floor deleted');
+      loadFloors();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not delete floor');
+    }
+  };
+
+  const createPlan = async (e) => {
+    e.preventDefault();
+    if (createSelectedDays.length === 0) return toast.error('Select at least one meal day');
+    setCreating(true);
+    try {
+      await API.post('/meal-plans', {
+        name: form.name,
+        start_date: form.start_date,
+        end_date: form.end_date,
+        meal_days: createSelectedDays,
+        customer_price_per_day: form.customer_price_per_day,
+        employee_subsidy_per_day: form.employee_subsidy_per_day,
+        penalty_amount: form.penalty_amount || 0,
+        cutoff_time: form.cutoff_time,
+        description: form.description,
+        subscription_start: localToISTOffset(form.subscription_start),
+        subscription_end: localToISTOffset(form.subscription_end),
+      });
+      toast.success('Meal plan created');
+      setForm(emptyForm);
+      setCreateSelectedDays([]);
+      setTab('active');
+      loadPlans();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not create plan');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const openEdit = (plan) => {
+    if (plan.subscriber_count > 0) return;
+    setEditForm({
+      id: plan.id,
+      name: plan.name,
+      start_date: plan.start_date,
+      end_date: plan.end_date,
+      customer_price_per_day: plan.customer_price_per_day,
+      employee_subsidy_per_day: plan.employee_subsidy_per_day,
+      penalty_amount: plan.penalty_amount,
+      cutoff_time: (plan.cutoff_time || '21:00:00').slice(0, 5),
+      description: plan.description || '',
+      subscription_start: isoToLocalIST(plan.subscription_start),
+      subscription_end: isoToLocalIST(plan.subscription_end),
+    });
+    setEditSelectedDays(plan.meal_days || []);
+  };
+
+  const saveEdit = async (e) => {
+    e.preventDefault();
+    if (editSelectedDays.length === 0) return toast.error('Select at least one meal day');
+    setSaving(true);
+    try {
+      const res = await API.put(`/meal-plans/${editForm.id}`, {
+        name: editForm.name,
+        start_date: editForm.start_date,
+        end_date: editForm.end_date,
+        meal_days: editSelectedDays,
+        customer_price_per_day: editForm.customer_price_per_day,
+        employee_subsidy_per_day: editForm.employee_subsidy_per_day,
+        penalty_amount: editForm.penalty_amount || 0,
+        cutoff_time: editForm.cutoff_time,
+        description: editForm.description,
+        subscription_start: localToISTOffset(editForm.subscription_start),
+        subscription_end: localToISTOffset(editForm.subscription_end),
+      });
+      setPlans(plans.map((p) => (p.id === editForm.id ? { ...p, ...res.data } : p)));
+      toast.success('Meal plan updated');
+      setEditForm(null);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update plan');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleActive = async (plan) => {
+    try {
+      const res = await API.patch(`/meal-plans/${plan.id}/toggle`);
+      setPlans(plans.map((p) => (p.id === plan.id ? { ...p, ...res.data } : p)));
+      toast.success(res.data.is_active ? 'Plan activated' : 'Plan deactivated');
+    } catch {
+      toast.error('Could not update plan');
+    }
+  };
+
+  const deletePlan = async (plan) => {
+    if (plan.subscriber_count > 0) return;
+    if (!window.confirm(`Delete "${plan.name}"? This cannot be undone.`)) return;
+    try {
+      await API.delete(`/meal-plans/${plan.id}`);
+      setPlans(plans.filter((p) => p.id !== plan.id));
+      toast.success('Plan deleted');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not delete plan');
+    }
+  };
+
+  const downloadSubscribersPDF = () => {
+    if (!subsData) return;
+    const printWindow = window.open('', '_blank');
+    const rows = subsData.subscriptions.map((sub, i) => `
+      <tr style="background:${i % 2 === 0 ? '#f9f9f9' : '#fff'}">
+        <td>${escapeHtml(sub.subscriber_name || sub.customer_name || '-')}</td>
+        <td>${escapeHtml(sub.email || '-')}</td>
+        <td>${escapeHtml(sub.phone || '-')}</td>
+        <td>${escapeHtml(sub.pis_id || '-')}</td>
+        <td>${escapeHtml(sub.phase || '-')}</td>
+        <td>${escapeHtml(sub.department || '-')}</td>
+        <td>${escapeHtml([sub.building, sub.floor].filter(Boolean).join(' / ') || '-')}</td>
+        <td>${sub.total_days}</td>
+        <td>₹${Number(sub.amount_paid).toFixed(0)}</td>
+        <td style="color:${Number(sub.wallet_balance) < 0 ? '#e53935' : '#2e7d32'}">₹${Number(sub.wallet_balance).toFixed(2)}</td>
+        <td>${escapeHtml(sub.status)}</td>
+      </tr>`).join('');
+    printWindow.document.write(`
+      <html><head><title>${escapeHtml(subsData.plan.name)} — Subscribers</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 20px; font-size: 12px; }
+        h2 { color: #02457A; }
+        .summary { margin-bottom: 16px; color: #555; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #02457A; color: white; padding: 8px; text-align: left; }
+        td { padding: 7px 8px; border-bottom: 1px solid #eee; }
+        @media print { body { padding: 0; } }
+      </style></head>
+      <body>
+        <h2>${escapeHtml(subsData.plan.name)} — Subscribers</h2>
+        <div class="summary">
+          Total Subscribers: <b>${subsData.summary.total_subscribers}</b> &nbsp;|&nbsp;
+          Total Revenue: <b>₹${subsData.summary.total_revenue.toFixed(0)}</b> &nbsp;|&nbsp;
+          Total Employee Subsidy: <b>₹${subsData.summary.total_employee_subsidy.toFixed(0)}</b>
+        </div>
+        <table>
+          <thead><tr>
+            <th>Name</th><th>Email</th><th>Phone</th><th>PIS ID</th><th>Phase</th>
+            <th>Department</th><th>Building / Floor</th><th>Days</th>
+            <th>Amount Paid</th><th>Wallet Balance</th><th>Status</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </body></html>`);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => { printWindow.print(); printWindow.close(); }, 500);
+  };
+
+  const downloadSubscribersExcel = () => {
+    if (!subsData) return;
+    const headers = ['Name','Email','Phone','PIS ID','Phase','Department','Building / Floor','Days','Amount Paid','Wallet Balance','Status'];
+    const rows = subsData.subscriptions.map(sub => [
+      sub.subscriber_name || sub.customer_name || '',
+      sub.email || '',
+      sub.phone || '',
+      sub.pis_id || '',
+      sub.phase || '',
+      sub.department || '',
+      [sub.building, sub.floor].filter(Boolean).join(' / '),
+      sub.total_days,
+      Number(sub.amount_paid).toFixed(0),
+      Number(sub.wallet_balance).toFixed(2),
+      sub.status,
+    ]);
+    const csvContent = [headers, ...rows]
+      .map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${subsData.plan.name.replace(/\s+/g, '_')}_subscribers.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const viewSubscribers = async (plan) => {
+    setTab('subscribers');
+    setSubsLoading(true);
+    setSubsData(null);
+    try {
+      const res = await API.get(`/meal-plans/${plan.id}/subscriptions`);
+      setSubsData(res.data);
+    } catch {
+      toast.error('Could not load subscribers');
+    } finally {
+      setSubsLoading(false);
+    }
+  };
+
+  const filteredWallets = wallets.filter((w) => {
+    if (walletFilter === 'positive') return Number(w.balance) > 0;
+    if (walletFilter === 'negative') return Number(w.balance) < 0;
+    return true;
+  });
+
+  return (
+    <div style={s.container}>
+      <div style={s.header}>
+        <h1 style={s.headerTitle}>🍽️ Meal Plans</h1>
+        <div style={s.headerRight}>
+          <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
+        </div>
+      </div>
+
+      <div style={s.tabs}>
+        <button style={tab === 'active' ? s.tabActive : s.tab} onClick={() => setTab('active')}>Active Plans</button>
+        <button style={tab === 'create' ? s.tabActive : s.tab} onClick={() => setTab('create')}>Create Plan</button>
+        <button style={tab === 'subscribers' ? s.tabActive : s.tab} onClick={() => setTab('subscribers')}>Subscribers</button>
+        <button style={tab === 'wallet' ? s.tabActive : s.tab} onClick={() => setTab('wallet')}>Wallet Overview</button>
+        <button style={tab === 'floors' ? s.tabActive : s.tab} onClick={() => setTab('floors')}>Floors</button>
+        <button style={tab === 'reports' ? s.tabActive : s.tab} onClick={() => setTab('reports')}>Reports</button>
+      </div>
+
+      <div style={s.body}>
+        {tab === 'active' && (
+          loading ? <p style={s.loadingText}>Loading meal plans...</p> : (
+            plans.length === 0 ? (
+              <div style={s.empty}><p style={s.emptyText}>No meal plans yet. Create one to get started.</p></div>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={s.table}>
+                  <thead>
+                    <tr style={s.tableHeader}>
+                      <th style={s.th}>Plan Name</th>
+                      <th style={s.th}>Date Range</th>
+                      <th style={s.th}>Days</th>
+                      <th style={s.th}>Customer ₹/day</th>
+                      <th style={s.th}>Employee ₹/day</th>
+                      <th style={s.th}>Penalty</th>
+                      <th style={s.th}>Subscription Window</th>
+                      <th style={s.th}>Subscribers</th>
+                      <th style={s.th}>Status</th>
+                      <th style={s.th}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plans.map((p) => (
+                      <tr key={p.id} style={s.tr}>
+                        <td style={s.td}><strong>{p.name}</strong></td>
+                        <td style={s.td}>{p.start_date} → {p.end_date}</td>
+                        <td style={s.td}>{p.total_days}</td>
+                        <td style={s.td}>₹{Number(p.customer_price_per_day).toFixed(0)}</td>
+                        <td style={s.td}>₹{Number(p.employee_subsidy_per_day).toFixed(0)}</td>
+                        <td style={s.td}>₹{Number(p.penalty_amount).toFixed(0)}</td>
+                        <td style={s.td}>
+                          {p.subscription_start || p.subscription_end ? (
+                            <span>
+                              {formatWindowDateTime(p.subscription_start) || 'No start'} → {formatWindowDateTime(p.subscription_end) || 'No end'}
+                            </span>
+                          ) : (
+                            <span style={s.openBadge}>Open</span>
+                          )}
+                        </td>
+                        <td style={s.td}><span style={s.subBadge}>{p.subscriber_count}</span></td>
+                        <td style={s.td}>
+                          <span style={{ ...s.badge, background: p.is_active ? '#4caf50' : '#9e9e9e' }}>
+                            {p.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td style={s.td}>
+                          <div style={s.actionRow}>
+                            <button
+                              style={{ ...s.smallBtn, ...(p.subscriber_count > 0 ? s.smallBtnDisabled : {}) }}
+                              disabled={p.subscriber_count > 0}
+                              title={p.subscriber_count > 0 ? 'Cannot edit a plan with subscribers' : ''}
+                              onClick={() => openEdit(p)}
+                            >
+                              Edit
+                            </button>
+                            <button style={s.smallBtn} onClick={() => toggleActive(p)}>
+                              {p.is_active ? 'Deactivate' : 'Activate'}
+                            </button>
+                            <button
+                              style={{ ...s.smallBtnDanger, ...(p.subscriber_count > 0 ? s.smallBtnDisabled : {}) }}
+                              disabled={p.subscriber_count > 0}
+                              title={p.subscriber_count > 0 ? 'Cannot delete a plan with subscribers' : ''}
+                              onClick={() => deletePlan(p)}
+                            >
+                              Delete
+                            </button>
+                            <button style={s.smallBtnView} onClick={() => viewSubscribers(p)}>View Subscribers</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )
+        )}
+
+        {tab === 'create' && (
+          <form style={s.form} onSubmit={createPlan}>
+            <h2 style={s.formTitle}>Create New Meal Plan</h2>
+
+            <label style={s.fieldLabel}>Plan Name</label>
+            <input style={s.input} placeholder="e.g. October Lunch Plan" value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+
+            <div style={s.row2}>
+              <div style={{ flex: 1 }}>
+                <label style={s.fieldLabel}>Start Date</label>
+                <input style={s.input} type="date" value={form.start_date}
+                  onChange={(e) => setForm({ ...form, start_date: e.target.value })} required />
+              </div>
+              <div style={{ flex: 1 }}>
+                <label style={s.fieldLabel}>End Date</label>
+                <input style={s.input} type="date" value={form.end_date} min={form.start_date || undefined}
+                  onChange={(e) => setForm({ ...form, end_date: e.target.value })} required />
+              </div>
+            </div>
+
+            <label style={s.fieldLabel}>Meal Days</label>
+            <MealDayPicker
+              startDate={form.start_date}
+              endDate={form.end_date}
+              initialSelectedDays={[]}
+              onChange={setCreateSelectedDays}
+              pricePerDay={form.customer_price_per_day}
+            />
+
+            <div style={s.row2}>
+              <div style={{ flex: 1 }}>
+                <label style={s.fieldLabel}>Customer Price / Day (₹)</label>
+                <input style={s.input} type="number" min="0" step="0.01" value={form.customer_price_per_day}
+                  onChange={(e) => setForm({ ...form, customer_price_per_day: e.target.value })} required />
+              </div>
+              <div style={{ flex: 1 }}>
+                <label style={s.fieldLabel}>Employee Subsidy / Day (₹)</label>
+                <input style={s.input} type="number" min="0" step="0.01" value={form.employee_subsidy_per_day}
+                  onChange={(e) => setForm({ ...form, employee_subsidy_per_day: e.target.value })} required />
+              </div>
+            </div>
+
+            <div style={s.totalBox}>
+              Total price: {createSelectedDays.length} days × ₹{Number(form.customer_price_per_day || 0).toFixed(0)}
+              {' = '}
+              <strong>₹{(createSelectedDays.length * Number(form.customer_price_per_day || 0)).toFixed(0)}</strong>
+              {' (what the customer pays)'}
+            </div>
+
+            <div style={s.row2}>
+              <div style={{ flex: 1 }}>
+                <label style={s.fieldLabel}>Penalty Amount (₹)</label>
+                <input style={s.input} type="number" min="0" step="0.01" value={form.penalty_amount}
+                  onChange={(e) => setForm({ ...form, penalty_amount: e.target.value })} placeholder="0" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <label style={s.fieldLabel}>Daily Cutoff Time</label>
+                <input style={s.input} type="time" value={form.cutoff_time}
+                  onChange={(e) => setForm({ ...form, cutoff_time: e.target.value })} required />
+              </div>
+            </div>
+
+            <label style={s.fieldLabel}>Description</label>
+            <textarea style={{ ...s.input, minHeight: '70px', resize: 'vertical' }} value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })} />
+
+            <div style={s.row2}>
+              <div style={{ flex: 1 }}>
+                <label style={s.fieldLabel}>Subscription Window Start</label>
+                <input style={s.input} type="datetime-local" value={form.subscription_start}
+                  onChange={(e) => setForm({ ...form, subscription_start: e.target.value })} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <label style={s.fieldLabel}>Subscription Window End</label>
+                <input style={s.input} type="datetime-local" value={form.subscription_end}
+                  onChange={(e) => setForm({ ...form, subscription_end: e.target.value })} />
+              </div>
+            </div>
+            <p style={s.windowHint}>Customers can only subscribe during this window.</p>
+
+            <button style={{ ...s.submitBtn, opacity: creating ? 0.6 : 1 }} type="submit" disabled={creating}>
+              {creating ? 'Creating...' : 'Create Meal Plan'}
+            </button>
+          </form>
+        )}
+
+        {tab === 'subscribers' && (
+          subsLoading ? <p style={s.loadingText}>Loading subscribers...</p> : (
+            !subsData ? (
+              <div style={s.empty}>
+                <p style={s.emptyText}>Select a plan from "Active Plans" and click "View Subscribers".</p>
+              </div>
+            ) : (
+              <div>
+                <h2 style={s.formTitle}>{subsData.plan.name} — Subscribers</h2>
+                <div style={s.summaryBar}>
+                  <span>Total Subscribers: <b>{subsData.summary.total_subscribers}</b></span>
+                  <span>Total Revenue: <b>₹{subsData.summary.total_revenue.toFixed(0)}</b></span>
+                  <span>Total Employee Subsidy: <b>₹{subsData.summary.total_employee_subsidy.toFixed(0)}</b></span>
+                </div>
+                {subsData.subscriptions.length === 0 ? (
+                  <div style={s.empty}><p style={s.emptyText}>No subscribers yet for this plan.</p></div>
+                ) : (
+                  <div>
+                    <div style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
+                      <button onClick={downloadSubscribersPDF} style={{ ...s.smallBtn, background: '#e53935', color: '#fff', borderColor: '#e53935' }}>⬇ Download PDF</button>
+                      <button onClick={downloadSubscribersExcel} style={{ ...s.smallBtn, background: '#2e7d32', color: '#fff', borderColor: '#2e7d32' }}>⬇ Download Excel</button>
+                    </div>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={s.table}>
+                      <thead>
+                        <tr style={s.tableHeader}>
+                          <th style={s.th}>Employee</th>
+                          <th style={s.th}>Name</th>
+                          <th style={s.th}>Email</th>
+                          <th style={s.th}>Phone</th>
+                          <th style={s.th}>Phase</th>
+                          <th style={s.th}>PIS ID</th>
+                          <th style={s.th}>Department</th>
+                          <th style={s.th}>Building / Floor</th>
+                          <th style={s.th}>Days</th>
+                          <th style={s.th}>Amount Paid</th>
+                          <th style={s.th}>Wallet Balance</th>
+                          <th style={s.th}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {subsData.subscriptions.map((sub) => (
+                          <tr key={sub.id} style={s.tr}>
+                            <td style={s.td}>{sub.customer_name}</td>
+                            <td style={s.td}>{sub.subscriber_name || '-'}</td>
+                            <td style={s.td}>{sub.email || '-'}</td>
+                            <td style={s.td}>{sub.phone || '-'}</td>
+                            <td style={s.td}>{sub.phase || '-'}</td>
+                            <td style={s.td}>{sub.pis_id || '-'}</td>
+                            <td style={s.td}>{sub.department || '-'}</td>
+                            <td style={s.td}>{[sub.building, sub.floor].filter(Boolean).join(' / ') || '-'}</td>
+                            <td style={s.td}>{sub.total_days}</td>
+                            <td style={s.td}>₹{Number(sub.amount_paid).toFixed(0)}</td>
+                            <td style={s.td}>
+                              <span style={{ color: Number(sub.wallet_balance) < 0 ? '#e53935' : '#2e7d32', fontWeight: 'bold' }}>
+                                ₹{Number(sub.wallet_balance).toFixed(2)}
+                              </span>
+                            </td>
+                            <td style={s.td}>
+                              <span style={{ ...s.badge, background: sub.status === 'active' ? '#4caf50' : sub.status === 'cancelled' ? '#e53935' : '#9e9e9e' }}>
+                                {sub.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  </div>
+                )}
+              </div>
+            )
+          )
+        )}
+
+        {tab === 'wallet' && (
+          walletLoading ? <p style={s.loadingText}>Loading wallet balances...</p> : (
+            <div>
+              <div style={s.filterBar}>
+                <button style={walletFilter === 'all' ? s.filterBtnActive : s.filterBtn} onClick={() => setWalletFilter('all')}>All</button>
+                <button style={walletFilter === 'positive' ? s.filterBtnActive : s.filterBtn} onClick={() => setWalletFilter('positive')}>Positive</button>
+                <button style={walletFilter === 'negative' ? s.filterBtnActive : s.filterBtn} onClick={() => setWalletFilter('negative')}>Negative</button>
+              </div>
+              {filteredWallets.length === 0 ? (
+                <div style={s.empty}><p style={s.emptyText}>No wallet balances to show.</p></div>
+              ) : (
+                <table style={s.table}>
+                  <thead>
+                    <tr style={s.tableHeader}>
+                      <th style={s.th}>Customer</th>
+                      <th style={s.th}>Email</th>
+                      <th style={s.th}>Wallet Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredWallets.map((w) => (
+                      <tr key={w.user_id} style={s.tr}>
+                        <td style={s.td}>{w.customer_name}</td>
+                        <td style={s.td}>{w.customer_email}</td>
+                        <td style={s.td}>
+                          <span style={{ color: Number(w.balance) < 0 ? '#e53935' : '#2e7d32', fontWeight: 'bold' }}>
+                            ₹{Number(w.balance).toFixed(2)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )
+        )}
+
+        {tab === 'floors' && (
+          <div>
+            <div style={s.floorsHeader}>
+              <h2 style={s.formTitle}>Meal Plan Floors</h2>
+              <button style={s.submitBtnSmall} onClick={openAddFloor}>+ Add Floor</button>
+            </div>
+            {floorsLoading ? <p style={s.loadingText}>Loading floors...</p> : (
+              floors.length === 0 ? (
+                <div style={s.empty}><p style={s.emptyText}>No floors yet. Add one to get started.</p></div>
+              ) : (
+                <table style={s.table}>
+                  <thead>
+                    <tr style={s.tableHeader}>
+                      <th style={s.th}>Name</th>
+                      <th style={s.th}>Status</th>
+                      <th style={s.th}>Sort Order</th>
+                      <th style={s.th}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {floors.map((f) => (
+                      <tr key={f.id} style={s.tr}>
+                        <td style={s.td}><strong>{f.name}</strong></td>
+                        <td style={s.td}>
+                          <span style={{ ...s.badge, background: f.is_active ? '#4caf50' : '#9e9e9e' }}>
+                            {f.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td style={s.td}>{f.sort_order}</td>
+                        <td style={s.td}>
+                          <div style={s.actionRow}>
+                            <button style={s.smallBtn} onClick={() => openEditFloor(f)}>Edit</button>
+                            <button style={s.smallBtn} onClick={() => toggleFloorActive(f)}>
+                              {f.is_active ? 'Deactivate' : 'Activate'}
+                            </button>
+                            <button
+                              style={{ ...s.smallBtnDanger, ...(f.in_use ? s.smallBtnDisabled : {}) }}
+                              disabled={f.in_use}
+                              title={f.in_use ? 'Cannot delete a floor with subscriptions' : ''}
+                              onClick={() => deleteFloor(f)}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )
+            )}
+          </div>
+        )}
+        {tab === 'reports' && (
+          <div>
+            <div style={s.reportControls}>
+              <select style={{ ...s.input, maxWidth: '320px' }} value={reportPlanId} onChange={(e) => setReportPlanId(e.target.value)}>
+                <option value="">Select a plan...</option>
+                {plans.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {reportPlanId && (
+              <>
+                <div style={s.filterBar}>
+                  <button style={reportSubTab === 'summary' ? s.filterBtnActive : s.filterBtn} onClick={() => setReportSubTab('summary')}>Summary</button>
+                  <button style={reportSubTab === 'employee-wise' ? s.filterBtnActive : s.filterBtn} onClick={() => setReportSubTab('employee-wise')}>Employee-wise</button>
+                  <button style={reportSubTab === 'day-wise' ? s.filterBtnActive : s.filterBtn} onClick={() => setReportSubTab('day-wise')}>Day-wise</button>
+                </div>
+
+                {reportLoading ? <p style={s.loadingText}>Loading report...</p> : (
+                  <>
+                    {reportSubTab === 'summary' && report1Data && (
+                      <div style={s.summaryCard}>
+                        <h2 style={s.formTitle}>{report1Data.plan_name} — Plan Summary</h2>
+                        <div style={s.summaryGrid}>
+                          <div style={s.summaryItem}><span style={s.summaryLabel}>Total Subscribers</span><span style={s.summaryValue}>{report1Data.total_subscribers}</span></div>
+                          <div style={s.summaryItem}><span style={s.summaryLabel}>Total Amount / Head</span><span style={s.summaryValue}>₹{Number(report1Data.total_amount_per_head).toFixed(0)}</span></div>
+                          <div style={s.summaryItem}><span style={s.summaryLabel}>Employer Contribution / Head</span><span style={s.summaryValue}>₹{Number(report1Data.employer_contribution_per_head).toFixed(0)}</span></div>
+                          <div style={s.summaryItem}><span style={s.summaryLabel}>Employee Payable / Day</span><span style={s.summaryValue}>₹{Number(report1Data.employee_payable_per_day).toFixed(0)}</span></div>
+                          <div style={s.summaryItem}><span style={s.summaryLabel}>Total Paid by Employer</span><span style={s.summaryValue}>₹{Number(report1Data.total_paid_by_employer).toFixed(0)}</span></div>
+                          <div style={s.summaryItem}><span style={s.summaryLabel}>Total Paid by All Users</span><span style={s.summaryValue}>₹{Number(report1Data.total_paid_by_all_users).toFixed(0)}</span></div>
+                        </div>
+                        <button style={s.submitBtnSmall} onClick={() => printReport('summary')}>Download PDF</button>
+                        <button style={{ ...s.submitBtnSmall, background: '#2e7d32', marginLeft: 8 }} onClick={() => exportReportExcel('summary')}>Download Excel</button>
+                      </div>
+                    )}
+
+                    {reportSubTab === 'employee-wise' && report2Data && (
+                      <div>
+                        <div style={s.floorsHeader}>
+                          <h2 style={s.formTitle}>{report2Data.plan_name} — Employee-wise Day Status</h2>
+                          <button style={s.submitBtnSmall} onClick={() => printReport('employee')}>Download PDF</button>
+                          <button style={{ ...s.submitBtnSmall, background: '#2e7d32', marginLeft: 8 }} onClick={() => exportReportExcel('employee')}>Download Excel</button>
+                        </div>
+                        {report2Data.employees.length === 0 ? (
+                          <div style={s.empty}><p style={s.emptyText}>No subscribers for this plan.</p></div>
+                        ) : (
+                          <div style={{ overflowX: 'auto' }}>
+                            <table style={s.table}>
+                              <thead>
+                                <tr style={s.tableHeader}>
+                                  <th style={s.th}>Employee Name</th>
+                                  <th style={s.th}>Employee ID</th>
+                                  {report2Data.meal_days.map((d) => (
+                                    <th key={d} style={{ ...s.th, width: '40px', textAlign: 'center' }}>{chipLabel(d).date}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {report2Data.employees.map((emp) => (
+                                  <tr key={emp.employee_id} style={s.tr}>
+                                    <td style={s.td}>{emp.name}</td>
+                                    <td style={s.td}>{emp.employee_id}</td>
+                                    {report2Data.meal_days.map((d) => {
+                                      const status = emp.days[d];
+                                      const letter = status === 'collected' ? 'C' : status === 'no_show' ? 'N' : status === 'opted_out' ? 'O' : '–';
+                                      const bg = status === 'collected' ? '#4caf50' : status === 'no_show' ? '#e53935' : status === 'opted_out' ? '#9e9e9e' : '#D6EBEE';
+                                      const color = status ? 'white' : '#97CADB';
+                                      return (
+                                        <td key={d} style={{ ...s.td, textAlign: 'center', width: '40px' }}>
+                                          <span style={{ ...s.dayPill, background: bg, color }}>{letter}</span>
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {reportSubTab === 'day-wise' && report3Data && (
+                      <div>
+                        <div style={s.floorsHeader}>
+                          <h2 style={s.formTitle}>{report3Data.plan_name} — Day-wise Report</h2>
+                          <button style={s.submitBtnSmall} onClick={() => printReport('day')}>
+                            Download PDF
+                          </button>
+                        </div>
+                        <table style={s.table}>
+                          <thead>
+                            <tr style={s.tableHeader}>
+                              <th style={s.th}>Day</th>
+                              <th style={s.th}>Total Quantity</th>
+                              <th style={s.th}>Collected</th>
+                              <th style={s.th}>Opted Out</th>
+                              <th style={s.th}>No Show</th>
+                              <th style={s.th}>Employer Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {report3Data.days.map((d) => (
+                              <tr key={d.date} style={s.tr}>
+                                <td style={s.td}>{fmtReportDate(d.date)}</td>
+                                <td style={s.td}>{d.total}</td>
+                                <td style={s.td}>{d.collected}</td>
+                                <td style={s.td}>{d.opted_out}</td>
+                                <td style={s.td}>{d.no_show}</td>
+                                <td style={s.td}>₹{Number(d.employer_amount).toFixed(0)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {floorForm && (
+        <div style={s.modal}>
+          <div style={{ ...s.modalContent, maxWidth: '420px' }}>
+            <h2 style={s.formTitle}>{floorForm.id ? 'Edit Floor' : 'Add Floor'}</h2>
+            <form onSubmit={saveFloor}>
+              <label style={s.fieldLabel}>Floor Name</label>
+              <input style={s.input} value={floorForm.name}
+                onChange={(e) => setFloorForm({ ...floorForm, name: e.target.value })} required />
+
+              <label style={s.fieldLabel}>Sort Order</label>
+              <input style={s.input} type="number" value={floorForm.sort_order}
+                onChange={(e) => setFloorForm({ ...floorForm, sort_order: e.target.value })} />
+
+              <div style={s.modalActions}>
+                <button type="button" style={s.cancelBtn} onClick={() => setFloorForm(null)} disabled={savingFloor}>Cancel</button>
+                <button type="submit" style={{ ...s.saveBtn, opacity: savingFloor ? 0.6 : 1 }} disabled={savingFloor}>
+                  {savingFloor ? 'Saving...' : 'Save'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editForm && (
+        <div style={s.modal}>
+          <div style={s.modalContent}>
+            <h2 style={s.formTitle}>Edit Meal Plan</h2>
+            <form onSubmit={saveEdit}>
+              <label style={s.fieldLabel}>Plan Name</label>
+              <input style={s.input} value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required />
+
+              <div style={s.row2}>
+                <div style={{ flex: 1 }}>
+                  <label style={s.fieldLabel}>Start Date</label>
+                  <input style={s.input} type="date" value={editForm.start_date}
+                    onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value })} required />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={s.fieldLabel}>End Date</label>
+                  <input style={s.input} type="date" value={editForm.end_date} min={editForm.start_date || undefined}
+                    onChange={(e) => setEditForm({ ...editForm, end_date: e.target.value })} required />
+                </div>
+              </div>
+
+              <label style={s.fieldLabel}>Meal Days</label>
+              <MealDayPicker
+                startDate={editForm.start_date}
+                endDate={editForm.end_date}
+                initialSelectedDays={editSelectedDays}
+                onChange={setEditSelectedDays}
+                pricePerDay={editForm.customer_price_per_day}
+              />
+
+              <div style={s.row2}>
+                <div style={{ flex: 1 }}>
+                  <label style={s.fieldLabel}>Customer Price / Day (₹)</label>
+                  <input style={s.input} type="number" min="0" step="0.01" value={editForm.customer_price_per_day}
+                    onChange={(e) => setEditForm({ ...editForm, customer_price_per_day: e.target.value })} required />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={s.fieldLabel}>Employee Subsidy / Day (₹)</label>
+                  <input style={s.input} type="number" min="0" step="0.01" value={editForm.employee_subsidy_per_day}
+                    onChange={(e) => setEditForm({ ...editForm, employee_subsidy_per_day: e.target.value })} required />
+                </div>
+              </div>
+
+              <div style={s.row2}>
+                <div style={{ flex: 1 }}>
+                  <label style={s.fieldLabel}>Penalty Amount (₹)</label>
+                  <input style={s.input} type="number" min="0" step="0.01" value={editForm.penalty_amount}
+                    onChange={(e) => setEditForm({ ...editForm, penalty_amount: e.target.value })} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={s.fieldLabel}>Daily Cutoff Time</label>
+                  <input style={s.input} type="time" value={editForm.cutoff_time}
+                    onChange={(e) => setEditForm({ ...editForm, cutoff_time: e.target.value })} required />
+                </div>
+              </div>
+
+              <label style={s.fieldLabel}>Description</label>
+              <textarea style={{ ...s.input, minHeight: '70px', resize: 'vertical' }} value={editForm.description}
+                onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} />
+
+              <div style={s.row2}>
+                <div style={{ flex: 1 }}>
+                  <label style={s.fieldLabel}>Subscription Window Start</label>
+                  <input style={s.input} type="datetime-local" value={editForm.subscription_start}
+                    onChange={(e) => setEditForm({ ...editForm, subscription_start: e.target.value })} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={s.fieldLabel}>Subscription Window End</label>
+                  <input style={s.input} type="datetime-local" value={editForm.subscription_end}
+                    onChange={(e) => setEditForm({ ...editForm, subscription_end: e.target.value })} />
+                </div>
+              </div>
+              <p style={s.windowHint}>Customers can only subscribe during this window.</p>
+
+              <div style={s.modalActions}>
+                <button type="button" style={s.cancelBtn} onClick={() => setEditForm(null)} disabled={saving}>Cancel</button>
+                <button type="submit" style={{ ...s.saveBtn, opacity: saving ? 0.6 : 1 }} disabled={saving}>
+                  {saving ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const s = {
+  container: { minHeight: '100vh', background: '#D6EBEE' },
+  header: { background: '#001B48', padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
+  headerTitle: { fontSize: '22px', color: 'white', fontWeight: 'bold' },
+  headerRight: { display: 'flex', gap: '10px' },
+  backBtn: { padding: '8px 16px', background: 'rgba(255,255,255,0.15)', color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer' },
+  tabs: { background: 'white', padding: '0 24px', display: 'flex', gap: '4px', borderBottom: '1px solid #D6EBEE' },
+  tab: { padding: '16px 20px', border: 'none', background: 'none', color: '#018ABE', fontSize: '15px', cursor: 'pointer' },
+  tabActive: { padding: '16px 20px', border: 'none', background: 'none', color: '#02457A', fontSize: '15px', fontWeight: 'bold', borderBottom: '3px solid #02457A', cursor: 'pointer' },
+  body: { padding: '24px', maxWidth: '1200px', margin: '0 auto' },
+  loadingText: { textAlign: 'center', color: '#5B6B70', padding: '40px' },
+  empty: { textAlign: 'center', padding: '60px', background: 'white', borderRadius: '12px' },
+  emptyText: { color: '#97CADB', fontSize: '16px' },
+
+  table: { width: '100%', borderCollapse: 'collapse', background: 'white', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
+  tableHeader: { background: '#02457A' },
+  th: { padding: '14px 16px', textAlign: 'left', color: 'white', fontWeight: 'bold', fontSize: '13px', whiteSpace: 'nowrap' },
+  tr: { borderBottom: '1px solid #D6EBEE' },
+  td: { padding: '14px 16px', fontSize: '13px', color: '#001B48', whiteSpace: 'nowrap' },
+  badge: { padding: '4px 10px', borderRadius: '20px', color: 'white', fontSize: '12px', fontWeight: 'bold' },
+  subBadge: { background: '#D6EBEE', color: '#02457A', padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 'bold' },
+  openBadge: { color: '#2e7d32', fontWeight: 'bold' },
+  actionRow: { display: 'flex', gap: '6px', flexWrap: 'wrap' },
+  smallBtn: { padding: '6px 10px', background: '#018ABE', color: 'white', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' },
+  smallBtnDanger: { padding: '6px 10px', background: '#e53935', color: 'white', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' },
+  smallBtnView: { padding: '6px 10px', background: '#001B48', color: 'white', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' },
+  smallBtnDisabled: { opacity: 0.4, cursor: 'not-allowed' },
+
+  form: { background: 'white', padding: '28px', borderRadius: '12px', maxWidth: '640px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
+  formTitle: { fontSize: '20px', fontWeight: 'bold', color: '#001B48', marginBottom: '18px' },
+  fieldLabel: { display: 'block', fontSize: '13px', fontWeight: 'bold', color: '#02457A', margin: '14px 0 6px' },
+  input: { width: '100%', padding: '11px', border: '1.5px solid #D6EBEE', borderRadius: '8px', fontSize: '15px', color: '#001B48', boxSizing: 'border-box', fontFamily: 'inherit' },
+  row2: { display: 'flex', gap: '16px' },
+  totalBox: { marginTop: '16px', padding: '12px 14px', background: '#D6EBEE', borderRadius: '8px', color: '#001B48', fontSize: '14px' },
+  windowHint: { fontSize: '12px', color: '#97CADB', margin: '6px 0 0' },
+  submitBtn: { width: '100%', padding: '13px', background: '#02457A', color: 'white', border: 'none', borderRadius: '8px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', marginTop: '20px' },
+  submitBtnSmall: { padding: '9px 16px', background: '#02457A', color: 'white', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
+  floorsHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' },
+
+  dayHint: { color: '#97CADB', fontSize: '13px', margin: '4px 0 0' },
+  dayChips: { display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' },
+  dayChip: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '58px', height: '48px', borderRadius: '10px', border: '2px solid transparent', cursor: 'pointer', fontFamily: 'inherit' },
+  dayChipSelected: { background: '#02457A', color: 'white' },
+  dayChipDeselected: { background: '#f0f6f8', color: '#001B48' },
+  dayChipWeekend: { borderColor: '#ff9800' },
+  dayChipDate: { fontSize: '12px', fontWeight: 'bold', lineHeight: 1.3 },
+  dayChipWeekday: { fontSize: '10px', opacity: 0.85, lineHeight: 1.3 },
+  dayCount: { fontSize: '13px', color: '#02457A', fontWeight: '600', marginTop: '10px' },
+
+  summaryBar: { display: 'flex', gap: '24px', flexWrap: 'wrap', background: 'white', padding: '14px 18px', borderRadius: '10px', marginBottom: '16px', color: '#001B48', fontSize: '14px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
+
+  filterBar: { display: 'flex', gap: '8px', marginBottom: '16px' },
+  filterBtn: { padding: '7px 16px', background: 'white', border: '1px solid #D6EBEE', color: '#02457A', borderRadius: '20px', fontSize: '13px', cursor: 'pointer' },
+  filterBtnActive: { padding: '7px 16px', background: '#02457A', border: '1px solid #02457A', color: 'white', borderRadius: '20px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
+
+  reportControls: { marginBottom: '16px' },
+  summaryCard: { background: 'white', borderRadius: '14px', padding: '24px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
+  summaryGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', margin: '16px 0 20px' },
+  summaryItem: { display: 'flex', flexDirection: 'column', gap: '4px', background: '#D6EBEE', borderRadius: '10px', padding: '14px 16px' },
+  summaryLabel: { fontSize: '12px', color: '#02457A', fontWeight: 'bold', textTransform: 'uppercase' },
+  summaryValue: { fontSize: '22px', color: '#001B48', fontWeight: 'bold' },
+  dayPill: { display: 'inline-block', width: '24px', height: '24px', lineHeight: '24px', borderRadius: '50%', fontSize: '12px', fontWeight: 'bold' },
+
+  modal: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '20px' },
+  modalContent: { background: 'white', borderRadius: '16px', padding: '28px', width: '100%', maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto' },
+  modalActions: { display: 'flex', gap: '10px', marginTop: '22px' },
+  cancelBtn: { flex: 1, padding: '12px', background: '#D6EBEE', color: '#02457A', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' },
+  saveBtn: { flex: 1, padding: '12px', background: '#02457A', color: 'white', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' },
+};

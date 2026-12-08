@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cafeteria</string>
+    <string name="title_activity_main">Cafeteria</string>
+    <string name="package_name">com.cafeteria.app</string>
+    <string name="custom_url_scheme">com.cafeteria.app</string>
+</resources>

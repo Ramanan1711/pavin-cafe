@@ -1,0 +1,29 @@
+const express = require('express');
+const router = express.Router();
+const auth = require('../middleware/auth');
+const { requireStaff, requireRole, requireAdmin } = require('../middleware/auth');
+const { validate } = require('../middleware/validate');
+const schemas = require('../validators/schemas');
+const orderController = require('../controllers/orderController');
+const reportController = require('../controllers/reportController');
+
+router.post('/', auth, validate(schemas.placeOrder), orderController.placeOrder);
+router.get('/my', auth, orderController.getMyOrders);
+router.post('/:id/cancel', auth, requireRole('customer'), validate(schemas.idParam), orderController.cancelOrder);
+
+router.get('/all', auth, requireStaff, orderController.getAllOrders);
+router.get('/kot', auth, requireStaff, orderController.getKOT);
+router.post('/clear-kot', auth, requireRole('admin', 'kitchen', 'tv'), orderController.clearKOT);
+router.patch('/:id/status', auth, requireStaff, validate(schemas.orderStatus), orderController.updateOrderStatus);
+router.get('/scan/:token', auth, requireStaff, validate(schemas.scanToken), orderController.scanOrder);
+router.patch('/:id/deliver', auth, requireStaff, validate(schemas.idParam), orderController.markDelivered);
+
+router.get('/reports/daily', auth, requireAdmin, validate(schemas.dailyReport), reportController.dailyReport);
+router.get('/reports/weekly', auth, requireAdmin, validate(schemas.weeklyReport), reportController.weeklyReport);
+router.get('/reports/monthly', auth, requireAdmin, validate(schemas.monthlyReport), reportController.monthlyReport);
+router.get('/reports/items', auth, requireAdmin, validate(schemas.itemsReport), reportController.itemsReport);
+router.get('/reports/meal-plans', auth, requireAdmin, validate(schemas.mealPlanReport), reportController.getMealPlanReport);
+
+router.get('/:id/details', auth, validate(schemas.idParam), orderController.getOrderDetails);
+
+module.exports = router;
