@@ -58,26 +58,40 @@ export default function MealPlanSubscribe() {
 
   const loadAvailable = useCallback(() => {
     setLoading(true);
-    API.get('/meal-plans/available').then((res) => setPlans(res.data)).finally(() => setLoading(false));
+    API.get('/meal-plans/available')
+      .then((res) => setPlans(res.data))
+      .catch(() => toast.error('Could not load meal plans'))
+      .finally(() => setLoading(false));
   }, []);
 
   const loadWallet = useCallback(() => {
-    API.get('/meal-plans/my-wallet').then((res) => setWallet(res.data));
+    API.get('/meal-plans/my-wallet')
+      .then((res) => setWallet(res.data))
+      .catch(() => toast.error('Could not load wallet'));
   }, []);
 
   const loadMySubs = useCallback(() => {
     setSubsLoading(true);
-    API.get('/meal-plans/my-subscriptions').then((res) => setMySubs(res.data.subscriptions)).finally(() => setSubsLoading(false));
+    API.get('/meal-plans/my-subscriptions')
+      .then((res) => setMySubs(res.data.subscriptions))
+      .catch(() => toast.error('Could not load your subscriptions'))
+      .finally(() => setSubsLoading(false));
   }, []);
 
   const loadTodayMeal = useCallback(() => {
     setTodayMealLoading(true);
-    API.get('/meal-plans/today-meal').then((res) => setTodayMeal(res.data)).finally(() => setTodayMealLoading(false));
+    API.get('/meal-plans/today-meal')
+      .then((res) => setTodayMeal(res.data))
+      .catch(() => toast.error("Could not load today's meal"))
+      .finally(() => setTodayMealLoading(false));
   }, []);
 
   useEffect(() => { loadAvailable(); loadWallet(); }, [loadAvailable, loadWallet]);
   useEffect(() => { API.get('/meal-plans/floors').then((res) => setFloors(res.data)).catch(() => {}); }, []);
-  useEffect(() => { if (tab === 'my-plans') { loadMySubs(); loadTodayMeal(); } }, [tab, loadMySubs, loadTodayMeal]);
+  useEffect(() => {
+    if (tab === 'my-plans') { loadMySubs(); loadTodayMeal(); loadWallet(); }
+    if (tab === 'wallet') { loadWallet(); }
+  }, [tab, loadMySubs, loadTodayMeal, loadWallet]);
 
   const doOptOut = async (dayId) => {
     setOptingOut(true);
