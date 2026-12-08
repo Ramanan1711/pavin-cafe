@@ -16,7 +16,7 @@ export default function Billing() {
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     if (!user.role) navigate('/login');
     fetchMenu();
-  }, []);
+  }, [navigate]);
 
   const fetchMenu = async () => {
     const res = await API.get('/menu');

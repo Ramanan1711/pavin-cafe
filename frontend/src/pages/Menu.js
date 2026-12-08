@@ -187,7 +187,6 @@ export default function Menu() {
     }
   };
 
-  const logout = () => { localStorage.clear(); navigate('/login'); };
   const filteredByMeal = menuItems.filter(item => mealGroupOf(item.category) === activeMeal);
   const categories = [...new Set(filteredByMeal.map(item => item.category))];
   const activeMealStatus = mealStatus[activeMeal.toLowerCase()];
