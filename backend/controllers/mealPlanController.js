@@ -329,18 +329,26 @@ exports.manualAddSubscriber = async (req, res) => {
       );
     }
 
-    const walletBalance = remainingDates.length * pricePerDay;
-    await client.query(
+    const creditAmount = remainingDates.length * pricePerDay;
+    const walletRes = await client.query(
       `INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, $2)
-       ON CONFLICT (user_id) DO UPDATE SET balance = $2, updated_at = NOW()`,
-      [user.id, walletBalance.toFixed(2)]
+       ON CONFLICT (user_id) DO UPDATE SET balance = meal_plan_wallet.balance + $2, updated_at = NOW()
+       RETURNING balance`,
+      [user.id, creditAmount.toFixed(2)]
     );
+    if (creditAmount > 0) {
+      await client.query(
+        `INSERT INTO meal_plan_wallet_transactions (user_id, amount, type, reason, subscription_id)
+         VALUES ($1, $2, 'credit_subscription', $3, $4)`,
+        [user.id, creditAmount.toFixed(2), `Manual meal plan subscription #${subscriptionId}`, subscriptionId]
+      );
+    }
 
     await client.query('COMMIT');
     res.status(201).json({
       subscription_id: subscriptionId,
       user_name: user.name,
-      wallet_balance: walletBalance,
+      wallet_balance: Number(walletRes.rows[0].balance),
     });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
