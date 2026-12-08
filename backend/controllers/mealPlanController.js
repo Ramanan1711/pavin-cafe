@@ -760,19 +760,16 @@ exports.subscribeMealPlan = async (req, res) => {
       await client.query('DELETE FROM meal_plan_subscriptions WHERE id = $1', [existing.rows[0].id]);
     }
 
-    // Block subscription if customer already has an active plan overlapping these dates
-    const planDays = plan.meal_days; // array of date strings
-    const firstDay = planDays[0];
-    const lastDay = planDays[planDays.length - 1];
+    // Block subscription if customer already has an active plan overlapping these exact dates
     const overlapCheck = await client.query(
       `SELECT s.id FROM meal_plan_subscriptions s
        JOIN meal_plan_days d ON d.subscription_id = s.id
        WHERE s.user_id = $1
          AND s.status = 'active'
          AND s.payment_status = 'paid'
-         AND d.date BETWEEN $2 AND $3
+         AND d.date = ANY($2::date[])
        LIMIT 1`,
-      [userId, firstDay, lastDay]
+      [userId, plan.meal_days]
     );
     if (overlapCheck.rows.length > 0) {
       await client.query('ROLLBACK');
