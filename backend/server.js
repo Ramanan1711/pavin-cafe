@@ -93,80 +93,100 @@ app.use('/api/meal-plans', mealPlanRoutes);
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-// Midnight IST reset - timezone matters here.
-cron.schedule('0 0 * * *', () => {
-  console.log('Running midnight quantity reset...');
-  midnightReset();
-}, { timezone: 'Asia/Kolkata' });
+// In PM2 cluster mode, only worker 0 should run scheduled jobs so crons don't
+// execute twice simultaneously across instances. (When running standalone via
+// `node server.js`, NODE_APP_INSTANCE is undefined, so crons still run.)
+const isPrimaryCronWorker =
+  !process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0';
 
-// Live-menu window check, every minute. (The tick interval is timezone-agnostic;
-// IST handling lives inside checkLiveMenuTiming.) A simple guard prevents
-// overlapping runs if one ever takes longer than 60s.
-let liveCheckRunning = false;
-cron.schedule('* * * * *', async () => {
-  if (liveCheckRunning) return;
-  liveCheckRunning = true;
-  try {
-    await checkLiveMenuTiming();
-  } finally {
-    liveCheckRunning = false;
-  }
-});
+if (isPrimaryCronWorker) {
+  // Midnight IST reset - timezone matters here.
+  cron.schedule('0 0 * * *', () => {
+    console.log('Running midnight quantity reset...');
+    Promise.resolve(midnightReset()).catch((err) =>
+      console.error('midnightReset cron error:', err)
+    );
+  }, { timezone: 'Asia/Kolkata' });
 
-// Auto-cancel orders left in 'pending' payment for 30+ minutes (tab closed
-// mid-checkout, app killed before Razorpay resolved either way), restoring
-// any stock they'd reserved. A guard prevents overlapping runs if one ever
-// takes longer than 15 minutes.
-let abandonedCancelRunning = false;
-cron.schedule('*/15 * * * *', async () => {
-  if (abandonedCancelRunning) return;
-  abandonedCancelRunning = true;
-  try {
-    const count = await cancelAbandonedOrders();
-    if (count > 0) console.log(`Auto-cancelled ${count} abandoned order(s)`);
-  } finally {
-    abandonedCancelRunning = false;
-  }
-});
+  // Live-menu window check, every minute. (The tick interval is timezone-agnostic;
+  // IST handling lives inside checkLiveMenuTiming.) A simple guard prevents
+  // overlapping runs if one ever takes longer than 60s.
+  let liveCheckRunning = false;
+  cron.schedule('* * * * *', async () => {
+    if (liveCheckRunning) return;
+    liveCheckRunning = true;
+    try {
+      await checkLiveMenuTiming();
+    } catch (err) {
+      console.error('checkLiveMenuTiming cron error:', err);
+    } finally {
+      liveCheckRunning = false;
+    }
+  });
 
-// Meal plan lifecycle crons — expressed directly in IST via the timezone
-// option (same as the midnight quantity reset above), not converted to UTC
-// by hand: the brief given for these specified "21:00 IST" as a 6-field UTC
-// cron string with an hour field of 30, which isn't a valid hour and would
-// fail node-cron's own validation — writing the IST time directly sidesteps
-// that conversion entirely rather than trying to get the arithmetic right.
-let confirmMealsRunning = false;
-cron.schedule('0 6 * * *', async () => {
-  if (confirmMealsRunning) return;
-  confirmMealsRunning = true;
-  try {
-    await confirmTomorrowMeals();
-  } finally {
-    confirmMealsRunning = false;
-  }
-}, { timezone: 'Asia/Kolkata' });
+  // Auto-cancel orders left in 'pending' payment for 30+ minutes (tab closed
+  // mid-checkout, app killed before Razorpay resolved either way), restoring
+  // any stock they'd reserved. A guard prevents overlapping runs if one ever
+  // takes longer than 15 minutes.
+  let abandonedCancelRunning = false;
+  cron.schedule('*/15 * * * *', async () => {
+    if (abandonedCancelRunning) return;
+    abandonedCancelRunning = true;
+    try {
+      const count = await cancelAbandonedOrders();
+      if (count > 0) console.log(`Auto-cancelled ${count} abandoned order(s)`);
+    } catch (err) {
+      console.error('cancelAbandonedOrders cron error:', err);
+    } finally {
+      abandonedCancelRunning = false;
+    }
+  });
 
-let noShowRunning = false;
-cron.schedule('59 23 * * *', async () => {
-  if (noShowRunning) return;
-  noShowRunning = true;
-  try {
-    await applyNoShowPenalties();
-  } finally {
-    noShowRunning = false;
-  }
-}, { timezone: 'Asia/Kolkata' });
+  // Meal plan lifecycle crons — expressed directly in IST via the timezone
+  // option (same as the midnight quantity reset above), not converted to UTC
+  // by hand: the brief given for these specified "21:00 IST" as a 6-field UTC
+  // cron string with an hour field of 30, which isn't a valid hour and would
+  // fail node-cron's own validation — writing the IST time directly sidesteps
+  // that conversion entirely rather than trying to get the arithmetic right.
+  let confirmMealsRunning = false;
+  cron.schedule('0 6 * * *', async () => {
+    if (confirmMealsRunning) return;
+    confirmMealsRunning = true;
+    try {
+      await confirmTomorrowMeals();
+    } catch (err) {
+      console.error('confirmTomorrowMeals cron error:', err);
+    } finally {
+      confirmMealsRunning = false;
+    }
+  }, { timezone: 'Asia/Kolkata' });
 
-let completeSubsRunning = false;
-cron.schedule('1 0 * * *', async () => {
-  if (completeSubsRunning) return;
-  completeSubsRunning = true;
-  try {
-    await completeFinishedSubscriptions();
-  } finally {
-    completeSubsRunning = false;
-  }
-}, { timezone: 'Asia/Kolkata' });
+  let noShowRunning = false;
+  cron.schedule('59 23 * * *', async () => {
+    if (noShowRunning) return;
+    noShowRunning = true;
+    try {
+      await applyNoShowPenalties();
+    } catch (err) {
+      console.error('applyNoShowPenalties cron error:', err);
+    } finally {
+      noShowRunning = false;
+    }
+  }, { timezone: 'Asia/Kolkata' });
+
+  let completeSubsRunning = false;
+  cron.schedule('1 0 * * *', async () => {
+    if (completeSubsRunning) return;
+    completeSubsRunning = true;
+    try {
+      await completeFinishedSubscriptions();
+    } catch (err) {
+      console.error('completeFinishedSubscriptions cron error:', err);
+    } finally {
+      completeSubsRunning = false;
+    }
+  }, { timezone: 'Asia/Kolkata' });
+}
 
 // Static web frontend (optional). Never serve source maps.
 const buildDir = path.join(__dirname, '../frontend/build');
