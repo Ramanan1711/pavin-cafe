@@ -158,10 +158,12 @@ export default function MealPlanSubscribe() {
       }
 
       if (!window.Razorpay) {
+        setSubscribing(false);
         toast.error('Payment gateway not loaded. Please refresh and try again.');
         return;
       }
       const { razorpay, subscription } = res.data;
+      let paymentHandled = false;
       const options = {
         key: razorpay.key_id,
         amount: razorpay.amount,
@@ -170,6 +172,7 @@ export default function MealPlanSubscribe() {
         description: `Meal Plan: ${subscribeFor.name}`,
         order_id: razorpay.razorpay_order_id,
         handler: async (response) => {
+          paymentHandled = true;
           try {
             await API.post(`/meal-plans/subscriptions/${subscription.id}/verify-payment`, {
               razorpay_order_id: response.razorpay_order_id,
@@ -182,15 +185,17 @@ export default function MealPlanSubscribe() {
             loadWallet();
           } catch {
             toast.error('Payment received but verification failed. Please contact support.');
+          } finally {
+            setSubscribing(false);
           }
         },
         modal: {
           ondismiss: async () => {
-            // Mirrors Menu.js's own ondismiss: give verifyPayment a moment in
-            // case this fired after a genuinely successful payment, rather
-            // than assuming cancellation outright.
+            // Give handler a moment in case ondismiss fires right as payment completes.
             await new Promise((resolve) => setTimeout(resolve, 3000));
+            if (paymentHandled) return;
             toast.error('Payment cancelled. You can try subscribing again.');
+            setSubscribing(false);
             loadAvailable();
           },
         },
@@ -199,12 +204,13 @@ export default function MealPlanSubscribe() {
       };
       const rzp = new window.Razorpay(options);
       rzp.on('payment.failed', () => {
+        paymentHandled = true;
         toast.error('Payment failed. Please try again.');
+        setSubscribing(false);
       });
       rzp.open();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not subscribe');
-    } finally {
       setSubscribing(false);
     }
   };
