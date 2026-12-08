@@ -15,14 +15,39 @@ async function main() {
     ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
   });
 
-  const razorpay = new Razorpay({
-    key_id: process.env.RAZORPAY_LIVE_KEY_ID,
-    key_secret: process.env.RAZORPAY_LIVE_KEY_SECRET
-  });
+  const razorpayClients = [];
+  if (process.env.RAZORPAY_LIVE_KEY_ID && process.env.RAZORPAY_LIVE_KEY_SECRET) {
+    razorpayClients.push(
+      new Razorpay({
+        key_id: process.env.RAZORPAY_LIVE_KEY_ID,
+        key_secret: process.env.RAZORPAY_LIVE_KEY_SECRET,
+      })
+    );
+  }
+  if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) {
+    razorpayClients.push(
+      new Razorpay({
+        key_id: process.env.RAZORPAY_KEY_ID,
+        key_secret: process.env.RAZORPAY_KEY_SECRET,
+      })
+    );
+  }
+
+  async function fetchPaymentsAnyMode(orderId) {
+    let lastErr = null;
+    for (const rzp of razorpayClients) {
+      try {
+        return await rzp.orders.fetchPayments(orderId);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('No Razorpay keys configured');
+  }
 
   async function getRazorpayStatus(orderId) {
     try {
-      const payments = await razorpay.orders.fetchPayments(orderId);
+      const payments = await fetchPaymentsAnyMode(orderId);
       if (!payments.items || payments.items.length === 0) return { status: 'no_payment', payment: null };
       const captured = payments.items.find((p) => p.status === 'captured');
       if (captured) return { status: 'captured', payment: captured };
