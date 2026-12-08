@@ -792,12 +792,22 @@ exports.subscribeMealPlan = async (req, res) => {
     const subscription = subRes.rows[0];
 
     // Reserve the calendar — same spirit as stock reservation on a regular
-    // order: happens at creation, not after payment confirms. One bulk
-    // insert via unnest instead of a round trip per day.
+    // order: happens at creation, not after payment confirms. Past dates
+    // before today are marked opted_out so they never trigger retroactive
+    // confirmations or no-show penalties; today after 06:00 IST starts confirmed
+    // so mid-day subscribers can immediately get a QR once paid.
+    const today = todayIST();
+    const afterCutoff = nowHHMM_IST() >= OPT_OUT_CUTOFF;
     await client.query(
-      `INSERT INTO meal_plan_days (subscription_id, user_id, meal_plan_id, date)
-       SELECT $1, $2, $3, d FROM unnest($4::date[]) AS d`,
-      [subscription.id, userId, id, plan.meal_days]
+      `INSERT INTO meal_plan_days (subscription_id, user_id, meal_plan_id, date, status)
+       SELECT $1, $2, $3, d,
+              CASE
+                WHEN d < $5::date THEN 'opted_out'
+                WHEN d = $5::date AND $6::boolean THEN 'confirmed'
+                ELSE 'pending'
+              END
+       FROM unnest($4::date[]) AS d`,
+      [subscription.id, userId, id, plan.meal_days, today, afterCutoff]
     );
 
     let razorpay = null;
@@ -1106,8 +1116,10 @@ exports.optOutMealDay = async (req, res) => {
     const dayRes = await client.query(
       `SELECT d.id, d.date::text AS date, d.status, mp.customer_price_per_day
        FROM meal_plan_days d
+       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
        JOIN meal_plans mp ON mp.id = d.meal_plan_id
        WHERE d.id = $1 AND d.user_id = $2
+         AND s.payment_status = 'paid' AND s.status = 'active'
        FOR UPDATE OF d`,
       [id, userId]
     );
