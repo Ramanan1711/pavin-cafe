@@ -53,6 +53,9 @@ export default function MealPlanSubscribe() {
   const [todayMealLoading, setTodayMealLoading] = useState(true);
   const [optingOut, setOptingOut] = useState(false);
 
+  const [rechargeAmount, setRechargeAmount] = useState('200');
+  const [recharging, setRecharging] = useState(false);
+
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem('user') || '{}');
 
@@ -90,6 +93,67 @@ export default function MealPlanSubscribe() {
       toast.error(err.response?.data?.message || 'Could not opt out');
     } finally {
       setOptingOut(false);
+    }
+  };
+
+  const doRecharge = async (e) => {
+    e?.preventDefault();
+    const numAmount = Number(rechargeAmount);
+    if (!Number.isFinite(numAmount) || numAmount < 1 || numAmount > 50000) {
+      return toast.error('Enter a valid amount between ₹1 and ₹50,000');
+    }
+    if (!window.Razorpay) {
+      return toast.error('Payment gateway not loaded. Please refresh and try again.');
+    }
+    setRecharging(true);
+    let paymentHandled = false;
+    try {
+      const res = await API.post('/meal-plans/my-wallet/recharge', { amount: numAmount });
+      const { razorpay_order_id, amount, currency, key_id } = res.data;
+      const options = {
+        key: key_id,
+        amount,
+        currency,
+        name: 'Pavin Cafeteria',
+        description: `Wallet Recharge: ₹${numAmount.toFixed(2)}`,
+        order_id: razorpay_order_id,
+        handler: async (response) => {
+          paymentHandled = true;
+          try {
+            const verifyRes = await API.post('/meal-plans/my-wallet/verify-recharge', {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            toast.success(`Wallet recharged! New balance: ₹${Number(verifyRes.data.balance).toFixed(2)}`);
+            loadWallet();
+          } catch {
+            toast.error('Payment received but verification failed. Please contact support.');
+          } finally {
+            setRecharging(false);
+          }
+        },
+        modal: {
+          ondismiss: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+            if (paymentHandled) return;
+            toast.error('Recharge cancelled');
+            setRecharging(false);
+          },
+        },
+        prefill: { name: user.name, email: user.email },
+        theme: { color: '#02457A' },
+      };
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', () => {
+        paymentHandled = true;
+        toast.error('Recharge payment failed. Please try again.');
+        setRecharging(false);
+      });
+      rzp.open();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not start recharge');
+      setRecharging(false);
     }
   };
 
@@ -409,10 +473,55 @@ export default function MealPlanSubscribe() {
               </p>
               {Number(wallet.available_balance) !== Number(wallet.balance) && (
                 <p style={s.walletAvailableNote}>
-                  ₹{Number(wallet.available_balance || 0).toFixed(2)} available for a new plan — the rest is reserved for your other active plan's remaining days
+                  ₹{Number(wallet.available_balance || 0).toFixed(2)} available for a new plan or menu order — the rest is reserved for your other active plan's remaining days
                 </p>
               )}
             </div>
+
+            <form onSubmit={doRecharge} style={{ ...s.planCard, borderLeftColor: '#4caf50', marginBottom: '20px' }}>
+              <h3 style={{ ...s.planName, marginBottom: '10px' }}>💳 Recharge Wallet</h3>
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
+                {[100, 200, 500].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setRechargeAmount(String(amt))}
+                    style={{
+                      flex: 1,
+                      padding: '8px',
+                      borderRadius: '8px',
+                      border: '1.5px solid #02457A',
+                      background: Number(rechargeAmount) === amt ? '#02457A' : 'white',
+                      color: Number(rechargeAmount) === amt ? 'white' : '#02457A',
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    +₹{amt}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="number"
+                  min="1"
+                  max="50000"
+                  step="1"
+                  value={rechargeAmount}
+                  onChange={(e) => setRechargeAmount(e.target.value)}
+                  placeholder="Amount (₹)"
+                  style={{ ...s.input, flex: 1 }}
+                  required
+                />
+                <button
+                  type="submit"
+                  disabled={recharging}
+                  style={{ ...s.payBtn, flex: 1, opacity: recharging ? 0.6 : 1 }}
+                >
+                  {recharging ? 'Processing...' : `Recharge ₹${Number(rechargeAmount || 0).toFixed(0)}`}
+                </button>
+              </div>
+            </form>
             <h2 style={s.sectionTitle}>Transaction History</h2>
             {(!wallet.transactions || wallet.transactions.length === 0) ? (
               <div style={s.empty}><p style={s.emptyText}>No wallet transactions yet.</p></div>

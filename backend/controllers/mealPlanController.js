@@ -956,6 +956,8 @@ exports.getMySubscriptions = async (req, res) => {
   }
 };
 
+exports.getObligatedBalance = getObligatedBalance;
+
 // GET /api/meal-plans/my-wallet — auth, customer.
 exports.getMyWallet = async (req, res) => {
   const userId = req.user.id;
@@ -975,6 +977,101 @@ exports.getMyWallet = async (req, res) => {
   } catch (err) {
     console.error('getMyWallet error:', err.message);
     res.status(500).json({ message: 'Could not load your wallet' });
+  }
+};
+
+// POST /api/meal-plans/my-wallet/recharge — auth, customer.
+exports.rechargeWallet = async (req, res) => {
+  const userId = req.user.id;
+  const amount = Number(Number(req.body.amount).toFixed(2));
+  try {
+    const rzp = getRazorpayInstance(req);
+    const rzpOrder = await rzp.instance.orders.create({
+      amount: Math.round(amount * 100),
+      currency: 'INR',
+      receipt: `wallet_topup_${userId}_${Date.now()}`,
+      notes: { user_id: String(userId), type: 'wallet_recharge' },
+    });
+    res.status(201).json({
+      razorpay_order_id: rzpOrder.id,
+      amount: rzpOrder.amount,
+      currency: rzpOrder.currency,
+      key_id: rzp.keyId,
+    });
+  } catch (err) {
+    console.error('rechargeWallet error:', err.message);
+    res.status(500).json({ message: 'Could not initiate wallet recharge' });
+  }
+};
+
+// POST /api/meal-plans/my-wallet/verify-recharge — auth, customer.
+exports.verifyWalletRecharge = async (req, res) => {
+  const userId = req.user.id;
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+  const rzp = getRazorpayInstance(req);
+  try {
+    const expected = crypto
+      .createHmac('sha256', rzp.keySecret)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+    if (!timingSafeEqual(expected, razorpay_signature)) {
+      return res.status(400).json({ message: 'Payment verification failed' });
+    }
+
+    const rzpOrder = await rzp.instance.orders.fetch(razorpay_order_id);
+    if (rzpOrder.status !== 'paid' || rzpOrder.amount_paid <= 0) {
+      return res.status(400).json({ message: 'Payment not completed' });
+    }
+    if (rzpOrder.notes?.type !== 'wallet_recharge' || rzpOrder.notes?.user_id !== String(userId)) {
+      return res.status(400).json({ message: 'Payment does not match this user' });
+    }
+
+    const creditAmount = Number((rzpOrder.amount_paid / 100).toFixed(2));
+    const reason = `Wallet recharge (${razorpay_order_id})`;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [userId]);
+
+      const dupCheck = await client.query(
+        `SELECT id FROM meal_plan_wallet_transactions WHERE user_id = $1 AND type = 'credit_recharge' AND reason = $2`,
+        [userId, reason]
+      );
+      if (dupCheck.rows.length === 0) {
+        await client.query(
+          'INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING',
+          [userId]
+        );
+        await client.query('SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE', [userId]);
+        await client.query(
+          'UPDATE meal_plan_wallet SET balance = balance + $1, updated_at = NOW() WHERE user_id = $2',
+          [creditAmount, userId]
+        );
+        await client.query(
+          `INSERT INTO meal_plan_wallet_transactions (user_id, amount, type, reason)
+           VALUES ($1, $2, 'credit_recharge', $3)`,
+          [userId, creditAmount, reason]
+        );
+      }
+      const walletRes = await client.query('SELECT balance FROM meal_plan_wallet WHERE user_id = $1', [userId]);
+      const balance = walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0;
+      const obligated = await getObligatedBalance(client, userId);
+      await client.query('COMMIT');
+      res.json({
+        success: true,
+        balance,
+        available_balance: Math.max(balance - obligated, 0),
+      });
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.error('verifyWalletRecharge error:', err.message);
+    res.status(500).json({ message: 'Could not verify wallet recharge' });
   }
 };
 
