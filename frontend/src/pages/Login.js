@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import API from '../api';
 import toast from 'react-hot-toast';
+import PasswordInput from '../components/PasswordInput';
 
 export default function Login() {
   const [form, setForm] = useState({ email: '', password: '' });
@@ -46,7 +47,7 @@ export default function Login() {
           <input style={styles.input} type="email" placeholder="you@email.com"
             value={form.email} onChange={e => setForm({...form, email: e.target.value})} required />
           <label style={styles.label}>Password</label>
-          <input style={styles.input} type="password" placeholder="••••••••"
+          <PasswordInput style={styles.input} placeholder="••••••••" autoComplete="current-password"
             value={form.password} onChange={e => setForm({...form, password: e.target.value})} required />
           <Link to="/forgot-password" style={styles.forgotLink}>Forgot Password?</Link>
           <button style={styles.button} type="submit">Login</button>

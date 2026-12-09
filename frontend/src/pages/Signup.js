@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import API from '../api';
 import toast from 'react-hot-toast';
+import PasswordInput from '../components/PasswordInput';
 
 const OTP_TTL_SEC = 10 * 60;
 const RESEND_COOLDOWN_SEC = 30;
@@ -81,7 +82,7 @@ export default function Signup() {
               <input style={styles.input} type="email" placeholder="you@email.com"
                 value={form.email} onChange={e => setForm({...form, email: e.target.value})} required />
               <label style={styles.label}>Password</label>
-              <input style={styles.input} type="password" placeholder="••••••••" minLength={8}
+              <PasswordInput style={styles.input} placeholder="••••••••" minLength={8} autoComplete="new-password"
                 value={form.password} onChange={e => setForm({...form, password: e.target.value})} required />
               <button style={styles.button} type="submit" disabled={loading}>
                 {loading ? 'Sending...' : 'Send OTP'}

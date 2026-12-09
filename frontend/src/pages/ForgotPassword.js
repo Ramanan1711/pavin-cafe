@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import API from '../api';
 import toast from 'react-hot-toast';
+import PasswordInput from '../components/PasswordInput';
 
 const OTP_TTL_SEC = 10 * 60;
 const RESEND_COOLDOWN_SEC = 30;
@@ -115,11 +116,11 @@ export default function ForgotPassword() {
               </p>
 
               <label style={styles.label}>New Password</label>
-              <input style={styles.input} type="password" placeholder="Min. 6 characters" minLength={6}
+              <PasswordInput style={styles.input} placeholder="Min. 6 characters" minLength={6} autoComplete="new-password"
                 value={newPassword} onChange={e => setNewPassword(e.target.value)} required />
 
               <label style={styles.label}>Confirm New Password</label>
-              <input style={styles.input} type="password" placeholder="Re-enter new password" minLength={6}
+              <PasswordInput style={styles.input} placeholder="Re-enter new password" minLength={6} autoComplete="new-password"
                 value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required />
 
               <button style={styles.button} type="submit" disabled={loading || expiresIn <= 0}>
