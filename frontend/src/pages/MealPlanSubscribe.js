@@ -32,7 +32,7 @@ export default function MealPlanSubscribe() {
   const [tab, setTab] = useState('available');
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [wallet, setWallet] = useState({ balance: 0, transactions: [] });
+  const [wallet, setWallet] = useState({ balance: 0, available_balance: 0, transactions: [] });
 
   const [subscribeFor, setSubscribeFor] = useState(null);
   const [employeeForm, setEmployeeForm] = useState({
@@ -83,7 +83,7 @@ export default function MealPlanSubscribe() {
     setOptingOut(true);
     try {
       await API.post(`/meal-plans/days/${dayId}/opt-out`);
-      toast.success("Opted out of tomorrow's meal. Wallet credited.");
+      toast.success('Opted out successfully.');
       loadTodayMeal();
       loadWallet();
     } catch (err) {
@@ -103,7 +103,7 @@ export default function MealPlanSubscribe() {
   };
 
   const totalCost = subscribeFor ? Number(subscribeFor.customer_price_per_day) * subscribeFor.total_days : 0;
-  const walletToUse = subscribeFor && useWallet ? Math.min(Number(wallet.balance), totalCost) : 0;
+  const walletToUse = subscribeFor && useWallet ? Math.min(Number(wallet.available_balance || 0), totalCost) : 0;
   const payNow = Number((totalCost - walletToUse).toFixed(2));
 
   const doSubscribe = async () => {
@@ -253,6 +253,33 @@ export default function MealPlanSubscribe() {
                 {todayMeal.today ? (
                   (() => {
                     const m = todayMeal.today;
+                    if (m.status === 'pending' && m.can_opt_out) {
+                      const sub = mySubs.find((s) => s.id === m.subscription_id);
+                      const credit = sub ? Number(sub.customer_price_per_day).toFixed(0) : null;
+                      return (
+                        <div style={s.mealCardPending}>
+                          <p style={s.mealCardHeading}>Today's meal — Opt out by 6:00 AM</p>
+                          <p style={s.mealCardPlan}>{m.plan_name}</p>
+                          <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
+                          <button
+                            style={{ ...s.optOutBtn, opacity: optingOut ? 0.6 : 1 }}
+                            disabled={optingOut}
+                            onClick={() => doOptOut(m.id)}
+                          >
+                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Today's Meal${credit ? ` (+₹${credit} to wallet)` : ''}`}
+                          </button>
+                        </div>
+                      );
+                    }
+                    if (m.status === 'pending' && !m.can_opt_out) {
+                      return (
+                        <div style={s.mealCardConfirmed}>
+                          <p style={s.mealCardHeading}>✅ Today's meal confirmed</p>
+                          <p style={s.mealCardPlan}>{m.plan_name}</p>
+                          <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
+                        </div>
+                      );
+                    }
                     if (m.status === 'confirmed') {
                       return (
                         <div style={s.mealCardConfirmed}>
@@ -303,7 +330,7 @@ export default function MealPlanSubscribe() {
                       const credit = sub ? Number(sub.customer_price_per_day).toFixed(0) : null;
                       return (
                         <div style={s.mealCardPending}>
-                          <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 9:00 PM</p>
+                          <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 6:00 AM</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                           <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
                           <button
@@ -380,6 +407,11 @@ export default function MealPlanSubscribe() {
               <p style={{ ...s.walletBalanceValue, color: Number(wallet.balance) >= 0 ? '#4caf50' : '#e53935' }}>
                 ₹{Number(wallet.balance).toFixed(2)}
               </p>
+              {Number(wallet.available_balance) !== Number(wallet.balance) && (
+                <p style={s.walletAvailableNote}>
+                  ₹{Number(wallet.available_balance || 0).toFixed(2)} available for a new plan — the rest is reserved for your other active plan's remaining days
+                </p>
+              )}
             </div>
             <h2 style={s.sectionTitle}>Transaction History</h2>
             {(!wallet.transactions || wallet.transactions.length === 0) ? (
@@ -485,11 +517,11 @@ export default function MealPlanSubscribe() {
                 setFormErrors({ ...formErrors, department: false });
               }} />
 
-            {Number(wallet.balance) > 0 && (
+            {Number(wallet.available_balance || 0) > 0 && (
               <div style={s.walletSection}>
                 <label style={s.walletCheckboxRow}>
                   <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
-                  Use wallet balance (₹{Number(wallet.balance).toFixed(2)} available)
+                  Use wallet balance (₹{Number(wallet.available_balance).toFixed(2)} available)
                 </label>
                 {useWallet && <p style={s.walletNote}>₹{walletToUse.toFixed(2)} will be deducted from your wallet.</p>}
               </div>
@@ -571,6 +603,7 @@ const s = {
   walletBalanceCard: { background: 'white', borderRadius: '14px', padding: '28px', textAlign: 'center', marginBottom: '20px', boxShadow: '0 1px 6px rgba(0,0,0,0.07)' },
   walletBalanceLabel: { fontSize: '13px', color: '#018ABE', marginBottom: '8px', fontWeight: '600' },
   walletBalanceValue: { fontSize: '40px', fontWeight: 'bold' },
+  walletAvailableNote: { fontSize: '12px', color: '#888', marginTop: '8px', lineHeight: 1.4 },
   sectionTitle: { fontSize: '15px', fontWeight: 'bold', color: '#001B48', margin: '0 0 10px' },
 
   table: { width: '100%', borderCollapse: 'collapse', background: 'white', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 6px rgba(0,0,0,0.07)' },

@@ -12,6 +12,25 @@ const timingSafeEqual = (a, b) => {
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
 };
 
+async function getObligatedBalance(db, userId) {
+  const today = todayIST();
+  const result = await db.query(
+    `SELECT COALESCE(SUM(mp.customer_price_per_day * cnt.remaining), 0) AS obligated
+     FROM (
+       SELECT s.id, s.meal_plan_id, COUNT(d.id) AS remaining
+       FROM meal_plan_subscriptions s
+       JOIN meal_plan_days d ON d.subscription_id = s.id
+       WHERE s.user_id = $1 AND s.status = 'active' AND s.payment_status = 'paid'
+         AND d.date >= $2::date
+         AND d.status NOT IN ('collected', 'opted_out', 'no_show')
+       GROUP BY s.id, s.meal_plan_id
+     ) cnt
+     JOIN meal_plans mp ON mp.id = cnt.meal_plan_id`,
+    [userId, today]
+  );
+  return Number(result.rows[0].obligated);
+}
+
 // Phase 1: admin-only plan management + a read-only view of the wallet
 // ledger. Nothing here lets a customer actually subscribe yet — the
 // subscription/payment/QR-collection flow is a later phase; the tables for
@@ -737,20 +756,7 @@ exports.subscribeMealPlan = async (req, res) => {
     // that same balance. Money already obligated to another active plan
     // can't also be handed to this one, or the pool runs short later for
     // whichever plan's day comes up once it's drained.
-    const obligatedRes = await client.query(
-      `SELECT COALESCE(SUM(mp.customer_price_per_day * cnt.remaining), 0) AS obligated
-       FROM (
-         SELECT s.id, s.meal_plan_id, COUNT(d.id) AS remaining
-         FROM meal_plan_subscriptions s
-         JOIN meal_plan_days d ON d.subscription_id = s.id
-         WHERE s.user_id = $1 AND s.status = 'active' AND s.payment_status = 'paid'
-           AND d.status NOT IN ('collected', 'opted_out', 'no_show')
-         GROUP BY s.id, s.meal_plan_id
-       ) cnt
-       JOIN meal_plans mp ON mp.id = cnt.meal_plan_id`,
-      [userId]
-    );
-    const obligatedToOtherPlans = Number(obligatedRes.rows[0].obligated);
+    const obligatedToOtherPlans = await getObligatedBalance(client, userId);
     const availableWalletBalance = Math.max(walletBalance - obligatedToOtherPlans, 0);
 
     if (requestedWalletUse > availableWalletBalance) {
@@ -959,8 +965,11 @@ exports.getMyWallet = async (req, res) => {
       `SELECT id, amount, type, reason, created_at FROM meal_plan_wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC`,
       [userId]
     );
+    const balance = walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0;
+    const obligated = await getObligatedBalance(pool, userId);
     res.json({
-      balance: walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0,
+      balance,
+      available_balance: Math.max(balance - obligated, 0),
       transactions: txRes.rows,
     });
   } catch (err) {
