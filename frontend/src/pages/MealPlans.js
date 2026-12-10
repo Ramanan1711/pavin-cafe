@@ -1042,9 +1042,14 @@ export default function MealPlans() {
                       <div>
                         <div style={s.floorsHeader}>
                           <h2 style={s.formTitle}>{report3Data.plan_name} — Day-wise Report</h2>
-                          <button style={s.submitBtnSmall} onClick={() => printReport('day')}>
-                            Download PDF
-                          </button>
+                          <div>
+                            <button style={s.submitBtnSmall} onClick={() => printReport('day')}>
+                              Download PDF
+                            </button>
+                            <button style={{ ...s.submitBtnSmall, background: '#2e7d32', marginLeft: 8 }} onClick={() => exportReportExcel('day')}>
+                              Download Excel
+                            </button>
+                          </div>
                         </div>
                         <table style={s.table}>
                           <thead>
