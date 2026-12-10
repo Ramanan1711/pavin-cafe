@@ -235,6 +235,7 @@ export default function MealPlanSubscribe() {
             await new Promise((resolve) => setTimeout(resolve, 3000));
             toast.error('Payment cancelled. You can try subscribing again.');
             loadAvailable();
+            loadMySubs();
           },
         },
         prefill: { name: user.name, email: user.email },
@@ -276,7 +277,7 @@ export default function MealPlanSubscribe() {
             <div style={s.empty}><p style={s.emptyText}>No meal plans are open for subscription right now.</p></div>
           ) : (
             plans.map((p) => {
-              const subscribed = !!p.my_subscription_id;
+              const subscribed = !!p.my_subscription_id && p.my_subscription_payment_status === 'paid';
               const cost = Number(p.customer_price_per_day) * p.total_days;
               const deadline = fmtWindowDeadline(p.subscription_end);
               return (

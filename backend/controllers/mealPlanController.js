@@ -643,7 +643,8 @@ exports.getAvailablePlans = async (req, res) => {
               sub.status AS my_subscription_status,
               sub.payment_status AS my_subscription_payment_status
        FROM meal_plans mp
-       LEFT JOIN meal_plan_subscriptions sub ON sub.meal_plan_id = mp.id AND sub.user_id = $1
+       LEFT JOIN meal_plan_subscriptions sub
+         ON sub.meal_plan_id = mp.id AND sub.user_id = $1 AND sub.payment_status = 'paid'
        WHERE mp.is_active = true
          AND (mp.subscription_start IS NULL OR NOW() >= mp.subscription_start)
          AND (mp.subscription_end IS NULL OR NOW() <= mp.subscription_end)
@@ -920,7 +921,7 @@ exports.getMySubscriptions = async (req, res) => {
          mp.customer_price_per_day, mp.employee_subsidy_per_day
        FROM meal_plan_subscriptions s
        JOIN meal_plans mp ON mp.id = s.meal_plan_id
-       WHERE s.user_id = $1
+       WHERE s.user_id = $1 AND s.payment_status = 'paid'
        ORDER BY s.created_at DESC`,
       [userId]
     );
