@@ -35,7 +35,9 @@ export default function Login() {
   return (
     <div style={styles.container}>
       <div style={styles.top}>
-        <img src="/logo192.png" alt="Pavin Cafeteria" style={{width: '300px', height: '300px', objectFit: 'contain', marginBottom: '0px', mixBlendMode: 'screen'}} />
+        <div style={styles.logoWrap}>
+          <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" style={styles.logoImg} />
+        </div>
         <h1 style={styles.appName}>Pavin Cafeteria</h1>
         <p style={styles.tagline}>Good food, fast service</p>
       </div>
@@ -61,8 +63,9 @@ export default function Login() {
 
 const styles = {
   container: { minHeight: '100vh', background: '#001B48', display: 'flex', flexDirection: 'column' },
-  top: { padding: '60px 24px 40px', textAlign: 'center' },
-  logo: { fontSize: '64px', marginBottom: '12px' },
+  top: { padding: '40px 24px 32px', textAlign: 'center' },
+  logoWrap: { display: 'inline-block', background: '#ffffff', borderRadius: '20px', padding: '12px 24px', marginBottom: '16px', boxShadow: '0 8px 24px rgba(0, 0, 0, 0.22)' },
+  logoImg: { width: '210px', maxWidth: '100%', height: 'auto', display: 'block', objectFit: 'contain' },
   appName: { fontSize: '28px', color: 'white', fontWeight: 'bold', marginBottom: '8px' },
   tagline: { fontSize: '16px', color: '#97CADB' },
   card: { background: 'white', borderRadius: '24px 24px 0 0', padding: '32px 24px', flex: 1, maxWidth: '480px', margin: '0 auto', width: '100%' },
