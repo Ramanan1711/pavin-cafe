@@ -366,3 +366,111 @@
     padding: 44px 40px;
   }
 }
+
+.auth-step-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.auth-step-pill {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(214, 236, 244, 0.22);
+  color: #b7e4ea;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.auth-step-pill.is-active {
+  background: #ffffff;
+  color: #0e3b43;
+  border-color: #ffffff;
+  box-shadow: 0 4px 12px rgba(6, 28, 32, 0.2);
+}
+
+.auth-step-pill.is-done {
+  background: rgba(214, 236, 244, 0.24);
+  color: #ffffff;
+  border-color: rgba(214, 236, 244, 0.45);
+}
+
+.fp-otp-input {
+  padding-left: 14px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+.fp-timer {
+  font-size: 13px;
+  font-weight: 600;
+  color: #267b84;
+  background: #edf7f8;
+  border: 1px solid #cde4e8;
+  border-radius: 999px;
+  padding: 5px 12px;
+  margin: 10px auto 18px;
+  width: fit-content;
+  text-align: center;
+}
+
+.fp-timer.is-expired {
+  color: #b42318;
+  background: #fef3f2;
+  border-color: #fecdca;
+}
+
+.fp-actions-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  gap: 12px;
+}
+
+.fp-text-btn {
+  background: none;
+  border: none;
+  padding: 6px 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #267b84;
+  cursor: pointer;
+}
+
+.fp-text-btn:hover:not(:disabled) {
+  color: #0e3b43;
+  text-decoration: underline;
+}
+
+.fp-text-btn:disabled {
+  color: #8ba3a8;
+  cursor: not-allowed;
+}
+
+.fp-text-btn.is-muted {
+  color: #537178;
+}
+
+.fp-done-box {
+  text-align: center;
+  padding: 20px 8px;
+}
+
+.fp-done-badge {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  background: #e6f5f6;
+  color: #1b656e;
+  border: 2px solid #9ad3da;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

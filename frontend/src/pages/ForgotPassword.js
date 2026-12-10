@@ -2,9 +2,28 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import API from '../api';
 import toast from 'react-hot-toast';
+import './Login.css';
 
 const OTP_TTL_SEC = 10 * 60;
 const RESEND_COOLDOWN_SEC = 30;
+
+function EyeIcon({ visible }) {
+  if (visible) {
+    return (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+        <line x1="1" y1="1" x2="23" y2="23" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
@@ -13,6 +32,8 @@ export default function ForgotPassword() {
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [expiresIn, setExpiresIn] = useState(OTP_TTL_SEC);
   const [resendIn, setResendIn] = useState(0);
@@ -45,6 +66,8 @@ export default function ForgotPassword() {
       setOtp('');
       setNewPassword('');
       setConfirmPassword('');
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
       setExpiresIn(OTP_TTL_SEC);
       setResendIn(RESEND_COOLDOWN_SEC);
       setStep('reset');
@@ -71,108 +94,212 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div style={styles.container}>
-      <div style={styles.top}>
-        <div style={styles.logo}>🍽️</div>
-        <h1 style={styles.appName}>Pavin Cafeteria</h1>
-        <p style={styles.tagline}>Reset your password</p>
-      </div>
-      <div style={styles.card}>
-        {step === 'email' && (
-          <>
-            <h2 style={styles.title}>Forgot Password</h2>
-            <p style={styles.subtitle}>Enter your account email and we'll send you a reset code.</p>
-            <form onSubmit={sendOtp}>
-              <label style={styles.label}>Email</label>
-              <input style={styles.input} type="email" placeholder="you@email.com"
-                value={email} onChange={e => setEmail(e.target.value)} required />
-              <button style={styles.button} type="submit" disabled={loading}>
-                {loading ? 'Sending...' : 'Send OTP'}
-              </button>
-            </form>
-            <p style={styles.link}>Remembered it? <Link to="/login" style={styles.linkText}>Back to Login</Link></p>
-          </>
-        )}
-
-        {step === 'reset' && (
-          <>
-            <h2 style={styles.title}>Enter Code & New Password</h2>
-            <p style={styles.subtitle}>If <b>{email}</b> is registered, a code was sent to it.</p>
-            <form onSubmit={resetPassword}>
-              <label style={styles.label}>Verification Code</label>
-              <input
-                style={{...styles.input, ...styles.otpInput}}
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="123456"
-                value={otp}
-                onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                autoFocus
-              />
-              <p style={styles.timer}>
-                {expiresIn > 0 ? `Code expires in ${fmt(expiresIn)}` : 'Code expired - please resend'}
-              </p>
-
-              <label style={styles.label}>New Password</label>
-              <input style={styles.input} type="password" placeholder="Min. 6 characters" minLength={6}
-                value={newPassword} onChange={e => setNewPassword(e.target.value)} required />
-
-              <label style={styles.label}>Confirm New Password</label>
-              <input style={styles.input} type="password" placeholder="Re-enter new password" minLength={6}
-                value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required />
-
-              <button style={styles.button} type="submit" disabled={loading || expiresIn <= 0}>
-                {loading ? 'Resetting...' : 'Reset Password'}
-              </button>
-            </form>
-            <div style={styles.resendRow}>
-              <button
-                style={styles.resendBtn}
-                onClick={sendOtp}
-                disabled={loading || resendIn > 0}
-                type="button">
-                {resendIn > 0 ? `Resend OTP in ${resendIn}s` : 'Resend OTP'}
-              </button>
-              <button style={styles.changeBtn} onClick={() => setStep('email')} type="button">
-                ← Change email
-              </button>
-            </div>
-          </>
-        )}
-
-        {step === 'done' && (
-          <div style={styles.doneBox}>
-            <div style={styles.doneIcon}>✅</div>
-            <h2 style={styles.title}>Password Updated</h2>
-            <p style={styles.subtitle}>Redirecting you to login...</p>
-            <Link to="/login" style={styles.linkText}>Go to Login now</Link>
+    <div className="login-page">
+      <div className="login-shell">
+        <div className="login-brand-panel">
+          <div className="login-logo-badge">
+            <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" className="login-logo-img" />
           </div>
-        )}
+          <p className="login-brand-kicker">Pavin Cafeteria</p>
+          <h1 className="login-brand-title">Account Recovery</h1>
+          <p className="login-brand-tagline">
+            Reset your password securely using a 6-digit verification code sent to your email.
+          </p>
+          <div className="auth-step-pills" aria-label="Reset progress">
+            <span className={`auth-step-pill ${step === 'email' ? 'is-active' : 'is-done'}`}>
+              1. Verify Email
+            </span>
+            <span className={`auth-step-pill ${step === 'reset' ? 'is-active' : step === 'done' ? 'is-done' : ''}`}>
+              2. Reset Password
+            </span>
+            <span className={`auth-step-pill ${step === 'done' ? 'is-active' : ''}`}>
+              3. Done
+            </span>
+          </div>
+        </div>
+
+        <div className="login-form-panel">
+          {step === 'email' && (
+            <>
+              <h2 className="login-card-title">Forgot Password</h2>
+              <p className="login-card-subtitle">
+                Enter your account email and we&apos;ll send you a 6-digit reset code.
+              </p>
+              <form onSubmit={sendOtp}>
+                <div className="login-field">
+                  <label htmlFor="fp-email" className="login-label">Email</label>
+                  <div className="login-input-wrap">
+                    <span className="login-input-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="2" y="4" width="20" height="16" rx="2" />
+                        <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                      </svg>
+                    </span>
+                    <input
+                      id="fp-email"
+                      name="email"
+                      type="email"
+                      className="login-input"
+                      placeholder="you@email.com"
+                      autoComplete="username"
+                      spellCheck={false}
+                      enterKeyHint="send"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+                <button className="login-submit-btn" type="submit" disabled={loading}>
+                  {loading ? 'Sending OTP...' : 'Send OTP'}
+                </button>
+              </form>
+              <div className="login-footer-links">
+                <p className="login-signup-text">
+                  Remembered it? <Link to="/login" className="login-signup-link">Back to Login</Link>
+                </p>
+              </div>
+            </>
+          )}
+
+          {step === 'reset' && (
+            <>
+              <h2 className="login-card-title">Enter Code &amp; New Password</h2>
+              <p className="login-card-subtitle">
+                If <b>{email}</b> is registered, a 6-digit code was sent to it.
+              </p>
+              <form onSubmit={resetPassword}>
+                <div className="login-field">
+                  <label htmlFor="fp-otp" className="login-label">Verification Code</label>
+                  <input
+                    id="fp-otp"
+                    name="otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    className="login-input fp-otp-input"
+                    placeholder="123456"
+                    enterKeyHint="next"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    autoFocus
+                    required
+                  />
+                  <div className={`fp-timer ${expiresIn <= 0 ? 'is-expired' : ''}`} role="status">
+                    {expiresIn > 0 ? `Code expires in ${fmt(expiresIn)}` : 'Code expired — please resend'}
+                  </div>
+                </div>
+
+                <div className="login-field">
+                  <label htmlFor="fp-new-password" className="login-label">New Password</label>
+                  <div className="login-input-wrap">
+                    <span className="login-input-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
+                    </span>
+                    <input
+                      id="fp-new-password"
+                      name="new_password"
+                      type={showNewPassword ? 'text' : 'password'}
+                      className="login-input has-toggle"
+                      placeholder="Min. 6 characters"
+                      autoComplete="new-password"
+                      enterKeyHint="next"
+                      minLength={6}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="login-toggle-btn"
+                      aria-pressed={showNewPassword}
+                      aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                    >
+                      <EyeIcon visible={showNewPassword} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="login-field">
+                  <label htmlFor="fp-confirm-password" className="login-label">Confirm New Password</label>
+                  <div className="login-input-wrap">
+                    <span className="login-input-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
+                    </span>
+                    <input
+                      id="fp-confirm-password"
+                      name="confirm_password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      className="login-input has-toggle"
+                      placeholder="Re-enter new password"
+                      autoComplete="new-password"
+                      enterKeyHint="done"
+                      minLength={6}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="login-toggle-btn"
+                      aria-pressed={showConfirmPassword}
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    >
+                      <EyeIcon visible={showConfirmPassword} />
+                    </button>
+                  </div>
+                </div>
+
+                <button className="login-submit-btn" type="submit" disabled={loading || expiresIn <= 0}>
+                  {loading ? 'Resetting...' : 'Reset Password'}
+                </button>
+              </form>
+
+              <div className="fp-actions-row">
+                <button
+                  className="fp-text-btn"
+                  onClick={sendOtp}
+                  disabled={loading || resendIn > 0}
+                  type="button"
+                >
+                  {resendIn > 0 ? `Resend OTP in ${resendIn}s` : 'Resend OTP'}
+                </button>
+                <button
+                  className="fp-text-btn is-muted"
+                  onClick={() => setStep('email')}
+                  type="button"
+                >
+                  ← Change email
+                </button>
+              </div>
+            </>
+          )}
+
+          {step === 'done' && (
+            <div className="fp-done-box">
+              <div className="fp-done-badge" aria-hidden="true">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </div>
+              <h2 className="login-card-title">Password Updated</h2>
+              <p className="login-card-subtitle">Your password has been changed. Redirecting you to login...</p>
+              <Link to="/login" className="login-submit-btn" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', boxSizing: 'border-box' }}>
+                Go to Login now
+              </Link>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
-
-const styles = {
-  container: { minHeight: '100vh', background: '#001B48', display: 'flex', flexDirection: 'column' },
-  top: { padding: '40px 24px 30px', textAlign: 'center' },
-  logo: { fontSize: '52px', marginBottom: '8px' },
-  appName: { fontSize: '26px', color: 'white', fontWeight: 'bold', marginBottom: '6px' },
-  tagline: { fontSize: '15px', color: '#97CADB' },
-  card: { background: 'white', borderRadius: '24px 24px 0 0', padding: '32px 24px', flex: 1, maxWidth: '480px', margin: '0 auto', width: '100%' },
-  title: { fontSize: '22px', fontWeight: 'bold', marginBottom: '8px', color: '#001B48' },
-  subtitle: { fontSize: '14px', color: '#666', marginBottom: '20px' },
-  label: { display: 'block', fontSize: '14px', color: '#02457A', marginBottom: '6px', fontWeight: '600' },
-  input: { width: '100%', padding: '12px', marginBottom: '16px', border: '1.5px solid #D6EBEE', borderRadius: '8px', fontSize: '16px', display: 'block', background: '#f8fbfc', color: '#001B48' },
-  otpInput: { fontSize: '24px', letterSpacing: '8px', textAlign: 'center', fontWeight: 'bold' },
-  timer: { fontSize: '13px', color: '#018ABE', marginTop: '-8px', marginBottom: '16px', textAlign: 'center' },
-  button: { width: '100%', padding: '14px', background: '#02457A', color: 'white', border: 'none', borderRadius: '8px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer' },
-  link: { textAlign: 'center', marginTop: '16px', color: '#666' },
-  linkText: { color: '#018ABE', fontWeight: 'bold', textDecoration: 'none' },
-  resendRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px' },
-  resendBtn: { background: 'none', border: 'none', color: '#018ABE', fontWeight: 'bold', fontSize: '13px', cursor: 'pointer', padding: 0 },
-  changeBtn: { background: 'none', border: 'none', color: '#666', fontSize: '13px', cursor: 'pointer', padding: 0 },
-  doneBox: { textAlign: 'center', padding: '20px 0' },
-  doneIcon: { fontSize: '56px', marginBottom: '12px' },
-};
