@@ -244,7 +244,10 @@ export default function MealPlans() {
   const loadReport = useCallback(() => {
     if (!reportPlanId) return;
     setReportLoading(true);
-    API.get(`/meal-plans/${reportPlanId}/report/${reportSubTab}`)
+    const endpoint = reportPlanId === 'all'
+      ? `/meal-plans/reports/all/${reportSubTab}`
+      : `/meal-plans/${reportPlanId}/report/${reportSubTab}`;
+    API.get(endpoint)
       .then((res) => {
         if (reportSubTab === 'summary') setReport1Data(res.data);
         else if (reportSubTab === 'employee-wise') setReport2Data(res.data);
@@ -266,29 +269,62 @@ export default function MealPlans() {
     let rows = [];
 
     if (reportType === 'summary' && report1Data) {
-      title = `${report1Data.plan_name} — Summary Report`;
-      rows = [
-        ['Meal Plan Name', report1Data.plan_name],
-        ['Total Subscribers', report1Data.total_subscribers],
-        ['Total Amount / Head', `₹${Number(report1Data.total_amount_per_head).toFixed(0)}`],
-        ['Employer Contribution / Head', `₹${Number(report1Data.employer_contribution_per_head).toFixed(0)}`],
-        ['Employee Payable / Day', `₹${Number(report1Data.employee_payable_per_day).toFixed(0)}`],
-        ['Total Paid by Employer', `₹${Number(report1Data.total_paid_by_employer).toFixed(0)}`],
-        ['Total Paid by All Users', `₹${Number(report1Data.total_paid_by_all_users).toFixed(0)}`],
-      ];
+      if (report1Data.plans) {
+        title = 'All Plans — Summary Report';
+        headerRow = ['Plan Name', 'Subscribers', 'Price/Day', 'Total/Head', 'Employer/Head', 'Paid by Employer', 'Paid by Users'];
+        rows = report1Data.plans.map((p) => [
+          p.plan_name,
+          p.total_subscribers,
+          `₹${Number(p.employee_payable_per_day).toFixed(0)}`,
+          `₹${Number(p.total_amount_per_head).toFixed(0)}`,
+          `₹${Number(p.employer_contribution_per_head).toFixed(0)}`,
+          `₹${Number(p.total_paid_by_employer).toFixed(0)}`,
+          `₹${Number(p.total_paid_by_all_users).toFixed(0)}`,
+        ]);
+        if (report1Data.grand_totals) {
+          rows.push([
+            'Grand Total',
+            report1Data.grand_totals.total_subscribers,
+            '',
+            '',
+            '',
+            `₹${Number(report1Data.grand_totals.total_paid_by_employer).toFixed(0)}`,
+            `₹${Number(report1Data.grand_totals.total_paid_by_all_users).toFixed(0)}`,
+          ]);
+        }
+      } else {
+        title = `${report1Data.plan_name} — Summary Report`;
+        rows = [
+          ['Meal Plan Name', report1Data.plan_name],
+          ['Total Subscribers', report1Data.total_subscribers],
+          ['Total Amount / Head', `₹${Number(report1Data.total_amount_per_head).toFixed(0)}`],
+          ['Employer Contribution / Head', `₹${Number(report1Data.employer_contribution_per_head).toFixed(0)}`],
+          ['Employee Payable / Day', `₹${Number(report1Data.employee_payable_per_day).toFixed(0)}`],
+          ['Total Paid by Employer', `₹${Number(report1Data.total_paid_by_employer).toFixed(0)}`],
+          ['Total Paid by All Users', `₹${Number(report1Data.total_paid_by_all_users).toFixed(0)}`],
+        ];
+      }
     } else if (reportType === 'employee' && report2Data) {
-      title = `${report2Data.plan_name} — Employee-wise Report`;
-      headerRow = ['Employee Name', 'Employee ID', ...report2Data.meal_days.map((d) => chipLabel(d).date)];
-      rows = report2Data.employees.map((emp) => [
-        emp.name,
-        emp.employee_id,
-        ...report2Data.meal_days.map((d) => {
-          const status = emp.days[d];
-          return status === 'collected' ? 'C' : status === 'no_show' ? 'N' : status === 'opted_out' ? 'O' : '–';
-        }),
-      ]);
+      if (report2Data.meal_days) {
+        title = `${report2Data.plan_name} — Employee-wise Report`;
+        headerRow = ['Employee Name', 'Employee ID', ...report2Data.meal_days.map((d) => chipLabel(d).date)];
+        rows = report2Data.employees.map((emp) => [
+          emp.name,
+          emp.employee_id,
+          ...report2Data.meal_days.map((d) => {
+            const status = emp.days[d];
+            return status === 'collected' ? 'C' : status === 'no_show' ? 'N' : status === 'opted_out' ? 'O' : '–';
+          }),
+        ]);
+      } else {
+        title = 'All Plans — Employee-wise Report';
+        headerRow = ['Employee Name', 'Employee ID', 'Plan', 'Collected', 'Opted Out', 'No Show', 'Pending'];
+        rows = report2Data.employees.map((emp) => [
+          emp.employee_name, emp.pis_id, emp.plan_name, emp.collected, emp.opted_out, emp.no_show, emp.pending,
+        ]);
+      }
     } else if (reportType === 'day' && report3Data) {
-      title = `${report3Data.plan_name} — Day-wise Report`;
+      title = `${report3Data.plan_name || 'All Plans'} — Day-wise Report`;
       headerRow = ['Date', 'Total', 'Collected', 'Opted Out', 'No Show', 'Employer Amount'];
       rows = report3Data.days.map((d) => [
         fmtReportDate(d.date), d.total, d.collected, d.opted_out, d.no_show, `₹${Number(d.employer_amount).toFixed(0)}`,
@@ -326,28 +362,61 @@ export default function MealPlans() {
     let rows = [];
 
     if (reportType === 'summary' && report1Data) {
-      filename = report1Data.plan_name.replace(/\s+/g, '_') + '_Summary_Report.csv';
-      rows = [
-        ['Meal Plan Name', report1Data.plan_name],
-        ['Total Subscribers', report1Data.total_subscribers],
-        ['Total Amount / Head', String(Number(report1Data.total_amount_per_head).toFixed(0))],
-        ['Employer Contribution / Head', String(Number(report1Data.employer_contribution_per_head).toFixed(0))],
-        ['Employee Payable / Day', String(Number(report1Data.employee_payable_per_day).toFixed(0))],
-        ['Total Paid by Employer', String(Number(report1Data.total_paid_by_employer).toFixed(0))],
-        ['Total Paid by All Users', String(Number(report1Data.total_paid_by_all_users).toFixed(0))],
-      ];
+      if (report1Data.plans) {
+        filename = 'All_Plans_Summary_Report.csv';
+        headers = ['Plan Name', 'Total Subscribers', 'Employee Payable / Day', 'Total Amount / Head', 'Employer Contribution / Head', 'Total Paid by Employer', 'Total Paid by All Users'];
+        rows = report1Data.plans.map((p) => [
+          p.plan_name,
+          p.total_subscribers,
+          String(Number(p.employee_payable_per_day).toFixed(0)),
+          String(Number(p.total_amount_per_head).toFixed(0)),
+          String(Number(p.employer_contribution_per_head).toFixed(0)),
+          String(Number(p.total_paid_by_employer).toFixed(0)),
+          String(Number(p.total_paid_by_all_users).toFixed(0)),
+        ]);
+        if (report1Data.grand_totals) {
+          rows.push([
+            'Grand Total',
+            report1Data.grand_totals.total_subscribers,
+            '',
+            '',
+            '',
+            String(Number(report1Data.grand_totals.total_paid_by_employer).toFixed(0)),
+            String(Number(report1Data.grand_totals.total_paid_by_all_users).toFixed(0)),
+          ]);
+        }
+      } else {
+        filename = report1Data.plan_name.replace(/\s+/g, '_') + '_Summary_Report.csv';
+        rows = [
+          ['Meal Plan Name', report1Data.plan_name],
+          ['Total Subscribers', report1Data.total_subscribers],
+          ['Total Amount / Head', String(Number(report1Data.total_amount_per_head).toFixed(0))],
+          ['Employer Contribution / Head', String(Number(report1Data.employer_contribution_per_head).toFixed(0))],
+          ['Employee Payable / Day', String(Number(report1Data.employee_payable_per_day).toFixed(0))],
+          ['Total Paid by Employer', String(Number(report1Data.total_paid_by_employer).toFixed(0))],
+          ['Total Paid by All Users', String(Number(report1Data.total_paid_by_all_users).toFixed(0))],
+        ];
+      }
     } else if (reportType === 'employee' && report2Data) {
-      filename = report2Data.plan_name.replace(/\s+/g, '_') + '_Employee_Report.csv';
-      headers = ['Employee Name', 'Employee ID', ...report2Data.meal_days.map((d) => chipLabel(d).date)];
-      rows = report2Data.employees.map((emp) => [
-        emp.name, emp.employee_id,
-        ...report2Data.meal_days.map((d) => {
-          const status = emp.days[d];
-          return status === 'collected' ? 'C' : status === 'no_show' ? 'N' : status === 'opted_out' ? 'O' : '-';
-        }),
-      ]);
+      if (report2Data.meal_days) {
+        filename = report2Data.plan_name.replace(/\s+/g, '_') + '_Employee_Report.csv';
+        headers = ['Employee Name', 'Employee ID', ...report2Data.meal_days.map((d) => chipLabel(d).date)];
+        rows = report2Data.employees.map((emp) => [
+          emp.name, emp.employee_id,
+          ...report2Data.meal_days.map((d) => {
+            const status = emp.days[d];
+            return status === 'collected' ? 'C' : status === 'no_show' ? 'N' : status === 'opted_out' ? 'O' : '-';
+          }),
+        ]);
+      } else {
+        filename = 'All_Plans_Employee_Report.csv';
+        headers = ['Employee Name', 'Employee ID', 'Plan', 'Collected', 'Opted Out', 'No Show', 'Pending'];
+        rows = report2Data.employees.map((emp) => [
+          emp.employee_name, emp.pis_id, emp.plan_name, emp.collected, emp.opted_out, emp.no_show, emp.pending,
+        ]);
+      }
     } else if (reportType === 'day' && report3Data) {
-      filename = report3Data.plan_name.replace(/\s+/g, '_') + '_Day_Report.csv';
+      filename = (report3Data.plan_name || 'All_Plans').replace(/\s+/g, '_') + '_Day_Report.csv';
       headers = ['Date', 'Total', 'Collected', 'Opted Out', 'No Show', 'Employer Amount'];
       rows = report3Data.days.map((d) => [
         fmtReportDate(d.date), d.total, d.collected, d.opted_out, d.no_show, String(Number(d.employer_amount).toFixed(0)),
@@ -958,8 +1027,18 @@ export default function MealPlans() {
         {tab === 'reports' && (
           <div>
             <div style={s.reportControls}>
-              <select style={{ ...s.input, maxWidth: '320px' }} value={reportPlanId} onChange={(e) => setReportPlanId(e.target.value)}>
+              <select
+                style={{ ...s.input, maxWidth: '320px' }}
+                value={reportPlanId}
+                onChange={(e) => {
+                  setReport1Data(null);
+                  setReport2Data(null);
+                  setReport3Data(null);
+                  setReportPlanId(e.target.value);
+                }}
+              >
                 <option value="">Select a plan...</option>
+                <option value="all">All Plans</option>
                 {plans.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
@@ -977,31 +1056,79 @@ export default function MealPlans() {
                 {reportLoading ? <p style={s.loadingText}>Loading report...</p> : (
                   <>
                     {reportSubTab === 'summary' && report1Data && (
-                      <div style={s.summaryCard}>
-                        <h2 style={s.formTitle}>{report1Data.plan_name} — Plan Summary</h2>
-                        <div style={s.summaryGrid}>
-                          <div style={s.summaryItem}><span style={s.summaryLabel}>Total Subscribers</span><span style={s.summaryValue}>{report1Data.total_subscribers}</span></div>
-                          <div style={s.summaryItem}><span style={s.summaryLabel}>Total Amount / Head</span><span style={s.summaryValue}>₹{Number(report1Data.total_amount_per_head).toFixed(0)}</span></div>
-                          <div style={s.summaryItem}><span style={s.summaryLabel}>Employer Contribution / Head</span><span style={s.summaryValue}>₹{Number(report1Data.employer_contribution_per_head).toFixed(0)}</span></div>
-                          <div style={s.summaryItem}><span style={s.summaryLabel}>Employee Payable / Day</span><span style={s.summaryValue}>₹{Number(report1Data.employee_payable_per_day).toFixed(0)}</span></div>
-                          <div style={s.summaryItem}><span style={s.summaryLabel}>Total Paid by Employer</span><span style={s.summaryValue}>₹{Number(report1Data.total_paid_by_employer).toFixed(0)}</span></div>
-                          <div style={s.summaryItem}><span style={s.summaryLabel}>Total Paid by All Users</span><span style={s.summaryValue}>₹{Number(report1Data.total_paid_by_all_users).toFixed(0)}</span></div>
+                      report1Data.plans ? (
+                        <div style={s.summaryCard}>
+                          <h2 style={s.formTitle}>All Plans — Combined Summary</h2>
+                          {report1Data.grand_totals && (
+                            <div style={s.summaryGrid}>
+                              <div style={s.summaryItem}><span style={s.summaryLabel}>Total Plans</span><span style={s.summaryValue}>{report1Data.plans.length}</span></div>
+                              <div style={s.summaryItem}><span style={s.summaryLabel}>Total Subscribers</span><span style={s.summaryValue}>{report1Data.grand_totals.total_subscribers}</span></div>
+                              <div style={s.summaryItem}><span style={s.summaryLabel}>Total Paid by Employer</span><span style={s.summaryValue}>₹{Number(report1Data.grand_totals.total_paid_by_employer).toFixed(0)}</span></div>
+                              <div style={s.summaryItem}><span style={s.summaryLabel}>Total Paid by All Users</span><span style={s.summaryValue}>₹{Number(report1Data.grand_totals.total_paid_by_all_users).toFixed(0)}</span></div>
+                            </div>
+                          )}
+                          <div style={{ overflowX: 'auto', marginBottom: '16px' }}>
+                            <table style={s.table}>
+                              <thead>
+                                <tr style={s.tableHeader}>
+                                  <th style={s.th}>Plan Name</th>
+                                  <th style={s.th}>Subscribers</th>
+                                  <th style={s.th}>Price/Day</th>
+                                  <th style={s.th}>Total/Head</th>
+                                  <th style={s.th}>Employer/Head</th>
+                                  <th style={s.th}>Paid by Employer</th>
+                                  <th style={s.th}>Paid by Users</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {report1Data.plans.map((p) => (
+                                  <tr key={p.plan_id} style={s.tr}>
+                                    <td style={s.td}>{p.plan_name}</td>
+                                    <td style={s.td}>{p.total_subscribers}</td>
+                                    <td style={s.td}>₹{Number(p.employee_payable_per_day).toFixed(0)}</td>
+                                    <td style={s.td}>₹{Number(p.total_amount_per_head).toFixed(0)}</td>
+                                    <td style={s.td}>₹{Number(p.employer_contribution_per_head).toFixed(0)}</td>
+                                    <td style={s.td}>₹{Number(p.total_paid_by_employer).toFixed(0)}</td>
+                                    <td style={s.td}>₹{Number(p.total_paid_by_all_users).toFixed(0)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                          <button style={s.submitBtnSmall} onClick={() => printReport('summary')}>Download PDF</button>
+                          <button style={{ ...s.submitBtnSmall, background: '#2e7d32', marginLeft: 8 }} onClick={() => exportReportExcel('summary')}>Download Excel</button>
                         </div>
-                        <button style={s.submitBtnSmall} onClick={() => printReport('summary')}>Download PDF</button>
-                        <button style={{ ...s.submitBtnSmall, background: '#2e7d32', marginLeft: 8 }} onClick={() => exportReportExcel('summary')}>Download Excel</button>
-                      </div>
+                      ) : (
+                        <div style={s.summaryCard}>
+                          <h2 style={s.formTitle}>{report1Data.plan_name} — Plan Summary</h2>
+                          <div style={s.summaryGrid}>
+                            <div style={s.summaryItem}><span style={s.summaryLabel}>Total Subscribers</span><span style={s.summaryValue}>{report1Data.total_subscribers}</span></div>
+                            <div style={s.summaryItem}><span style={s.summaryLabel}>Total Amount / Head</span><span style={s.summaryValue}>₹{Number(report1Data.total_amount_per_head).toFixed(0)}</span></div>
+                            <div style={s.summaryItem}><span style={s.summaryLabel}>Employer Contribution / Head</span><span style={s.summaryValue}>₹{Number(report1Data.employer_contribution_per_head).toFixed(0)}</span></div>
+                            <div style={s.summaryItem}><span style={s.summaryLabel}>Employee Payable / Day</span><span style={s.summaryValue}>₹{Number(report1Data.employee_payable_per_day).toFixed(0)}</span></div>
+                            <div style={s.summaryItem}><span style={s.summaryLabel}>Total Paid by Employer</span><span style={s.summaryValue}>₹{Number(report1Data.total_paid_by_employer).toFixed(0)}</span></div>
+                            <div style={s.summaryItem}><span style={s.summaryLabel}>Total Paid by All Users</span><span style={s.summaryValue}>₹{Number(report1Data.total_paid_by_all_users).toFixed(0)}</span></div>
+                          </div>
+                          <button style={s.submitBtnSmall} onClick={() => printReport('summary')}>Download PDF</button>
+                          <button style={{ ...s.submitBtnSmall, background: '#2e7d32', marginLeft: 8 }} onClick={() => exportReportExcel('summary')}>Download Excel</button>
+                        </div>
+                      )
                     )}
 
                     {reportSubTab === 'employee-wise' && report2Data && (
                       <div>
                         <div style={s.floorsHeader}>
-                          <h2 style={s.formTitle}>{report2Data.plan_name} — Employee-wise Day Status</h2>
-                          <button style={s.submitBtnSmall} onClick={() => printReport('employee')}>Download PDF</button>
-                          <button style={{ ...s.submitBtnSmall, background: '#2e7d32', marginLeft: 8 }} onClick={() => exportReportExcel('employee')}>Download Excel</button>
+                          <h2 style={s.formTitle}>
+                            {report2Data.meal_days ? `${report2Data.plan_name} — Employee-wise Day Status` : 'All Plans — Employee-wise Summary'}
+                          </h2>
+                          <div>
+                            <button style={s.submitBtnSmall} onClick={() => printReport('employee')}>Download PDF</button>
+                            <button style={{ ...s.submitBtnSmall, background: '#2e7d32', marginLeft: 8 }} onClick={() => exportReportExcel('employee')}>Download Excel</button>
+                          </div>
                         </div>
                         {report2Data.employees.length === 0 ? (
-                          <div style={s.empty}><p style={s.emptyText}>No subscribers for this plan.</p></div>
-                        ) : (
+                          <div style={s.empty}><p style={s.emptyText}>No subscribers found.</p></div>
+                        ) : report2Data.meal_days ? (
                           <div style={{ overflowX: 'auto' }}>
                             <table style={s.table}>
                               <thead>
@@ -1034,6 +1161,35 @@ export default function MealPlans() {
                               </tbody>
                             </table>
                           </div>
+                        ) : (
+                          <div style={{ overflowX: 'auto' }}>
+                            <table style={s.table}>
+                              <thead>
+                                <tr style={s.tableHeader}>
+                                  <th style={s.th}>Employee Name</th>
+                                  <th style={s.th}>Employee ID</th>
+                                  <th style={s.th}>Plan</th>
+                                  <th style={s.th}>Collected</th>
+                                  <th style={s.th}>Opted Out</th>
+                                  <th style={s.th}>No Show</th>
+                                  <th style={s.th}>Pending</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {report2Data.employees.map((emp) => (
+                                  <tr key={emp.subscription_id} style={s.tr}>
+                                    <td style={s.td}>{emp.employee_name}</td>
+                                    <td style={s.td}>{emp.pis_id}</td>
+                                    <td style={s.td}>{emp.plan_name}</td>
+                                    <td style={s.td}>{emp.collected}</td>
+                                    <td style={s.td}>{emp.opted_out}</td>
+                                    <td style={s.td}>{emp.no_show}</td>
+                                    <td style={s.td}>{emp.pending}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
                         )}
                       </div>
                     )}
@@ -1041,10 +1197,15 @@ export default function MealPlans() {
                     {reportSubTab === 'day-wise' && report3Data && (
                       <div>
                         <div style={s.floorsHeader}>
-                          <h2 style={s.formTitle}>{report3Data.plan_name} — Day-wise Report</h2>
-                          <button style={s.submitBtnSmall} onClick={() => printReport('day')}>
-                            Download PDF
-                          </button>
+                          <h2 style={s.formTitle}>{report3Data.plan_name || 'All Plans'} — Day-wise Report</h2>
+                          <div>
+                            <button style={s.submitBtnSmall} onClick={() => printReport('day')}>
+                              Download PDF
+                            </button>
+                            <button style={{ ...s.submitBtnSmall, background: '#2e7d32', marginLeft: 8 }} onClick={() => exportReportExcel('day')}>
+                              Download Excel
+                            </button>
+                          </div>
                         </div>
                         <table style={s.table}>
                           <thead>

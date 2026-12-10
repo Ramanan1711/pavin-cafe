@@ -48,6 +48,7 @@ module.exports = {
       items: orderItems,
       slot_id: id.nullish(),
       slot_name: z.string().trim().max(120).nullish(),
+      use_wallet: z.boolean().optional().default(false),
     }),
   },
 
@@ -230,6 +231,18 @@ module.exports = {
   },
   verifyMealPlanPayment: {
     params: idParam,
+    body: z.object({
+      razorpay_order_id: z.string().trim().min(1).max(120),
+      razorpay_payment_id: z.string().trim().min(1).max(120),
+      razorpay_signature: z.string().trim().min(1).max(300),
+    }),
+  },
+  rechargeWallet: {
+    body: z.object({
+      amount: z.coerce.number().finite().min(1, 'Minimum recharge is ₹1').max(50000, 'Maximum recharge is ₹50,000'),
+    }),
+  },
+  verifyWalletRecharge: {
     body: z.object({
       razorpay_order_id: z.string().trim().min(1).max(120),
       razorpay_payment_id: z.string().trim().min(1).max(120),

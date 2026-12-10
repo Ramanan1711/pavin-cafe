@@ -32,7 +32,7 @@ export default function MealPlanSubscribe() {
   const [tab, setTab] = useState('available');
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [wallet, setWallet] = useState({ balance: 0, transactions: [] });
+  const [wallet, setWallet] = useState({ balance: 0, available_balance: 0, transactions: [] });
 
   const [subscribeFor, setSubscribeFor] = useState(null);
   const [employeeForm, setEmployeeForm] = useState({
@@ -52,6 +52,9 @@ export default function MealPlanSubscribe() {
   const [todayMeal, setTodayMeal] = useState({ today: null, tomorrow: null });
   const [todayMealLoading, setTodayMealLoading] = useState(true);
   const [optingOut, setOptingOut] = useState(false);
+
+  const [rechargeAmount, setRechargeAmount] = useState('200');
+  const [recharging, setRecharging] = useState(false);
 
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -83,13 +86,74 @@ export default function MealPlanSubscribe() {
     setOptingOut(true);
     try {
       await API.post(`/meal-plans/days/${dayId}/opt-out`);
-      toast.success("Opted out of tomorrow's meal. Wallet credited.");
+      toast.success('Opted out successfully.');
       loadTodayMeal();
       loadWallet();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not opt out');
     } finally {
       setOptingOut(false);
+    }
+  };
+
+  const doRecharge = async (e) => {
+    e?.preventDefault();
+    const numAmount = Number(rechargeAmount);
+    if (!Number.isFinite(numAmount) || numAmount < 1 || numAmount > 50000) {
+      return toast.error('Enter a valid amount between ₹1 and ₹50,000');
+    }
+    if (!window.Razorpay) {
+      return toast.error('Payment gateway not loaded. Please refresh and try again.');
+    }
+    setRecharging(true);
+    let paymentHandled = false;
+    try {
+      const res = await API.post('/meal-plans/my-wallet/recharge', { amount: numAmount });
+      const { razorpay_order_id, amount, currency, key_id } = res.data;
+      const options = {
+        key: key_id,
+        amount,
+        currency,
+        name: 'Pavin Cafeteria',
+        description: `Wallet Recharge: ₹${numAmount.toFixed(2)}`,
+        order_id: razorpay_order_id,
+        handler: async (response) => {
+          paymentHandled = true;
+          try {
+            const verifyRes = await API.post('/meal-plans/my-wallet/verify-recharge', {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            toast.success(`Wallet recharged! New balance: ₹${Number(verifyRes.data.balance).toFixed(2)}`);
+            loadWallet();
+          } catch {
+            toast.error('Payment received but verification failed. Please contact support.');
+          } finally {
+            setRecharging(false);
+          }
+        },
+        modal: {
+          ondismiss: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+            if (paymentHandled) return;
+            toast.error('Recharge cancelled');
+            setRecharging(false);
+          },
+        },
+        prefill: { name: user.name, email: user.email },
+        theme: { color: '#02457A' },
+      };
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', () => {
+        paymentHandled = true;
+        toast.error('Recharge payment failed. Please try again.');
+        setRecharging(false);
+      });
+      rzp.open();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not start recharge');
+      setRecharging(false);
     }
   };
 
@@ -103,7 +167,7 @@ export default function MealPlanSubscribe() {
   };
 
   const totalCost = subscribeFor ? Number(subscribeFor.customer_price_per_day) * subscribeFor.total_days : 0;
-  const walletToUse = subscribeFor && useWallet ? Math.min(Number(wallet.balance), totalCost) : 0;
+  const walletToUse = subscribeFor && useWallet ? Math.min(Number(wallet.available_balance || 0), totalCost) : 0;
   const payNow = Number((totalCost - walletToUse).toFixed(2));
 
   const doSubscribe = async () => {
@@ -171,6 +235,7 @@ export default function MealPlanSubscribe() {
             await new Promise((resolve) => setTimeout(resolve, 3000));
             toast.error('Payment cancelled. You can try subscribing again.');
             loadAvailable();
+            loadMySubs();
           },
         },
         prefill: { name: user.name, email: user.email },
@@ -212,7 +277,7 @@ export default function MealPlanSubscribe() {
             <div style={s.empty}><p style={s.emptyText}>No meal plans are open for subscription right now.</p></div>
           ) : (
             plans.map((p) => {
-              const subscribed = !!p.my_subscription_id;
+              const subscribed = !!p.my_subscription_id && p.my_subscription_payment_status === 'paid';
               const cost = Number(p.customer_price_per_day) * p.total_days;
               const deadline = fmtWindowDeadline(p.subscription_end);
               return (
@@ -253,6 +318,33 @@ export default function MealPlanSubscribe() {
                 {todayMeal.today ? (
                   (() => {
                     const m = todayMeal.today;
+                    if (m.status === 'pending' && m.can_opt_out) {
+                      const sub = mySubs.find((s) => s.id === m.subscription_id);
+                      const credit = sub ? Number(sub.customer_price_per_day).toFixed(0) : null;
+                      return (
+                        <div style={s.mealCardPending}>
+                          <p style={s.mealCardHeading}>Today's meal — Opt out by 6:00 AM</p>
+                          <p style={s.mealCardPlan}>{m.plan_name}</p>
+                          <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
+                          <button
+                            style={{ ...s.optOutBtn, opacity: optingOut ? 0.6 : 1 }}
+                            disabled={optingOut}
+                            onClick={() => doOptOut(m.id)}
+                          >
+                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Today's Meal${credit ? ` (+₹${credit} to wallet)` : ''}`}
+                          </button>
+                        </div>
+                      );
+                    }
+                    if (m.status === 'pending' && !m.can_opt_out) {
+                      return (
+                        <div style={s.mealCardConfirmed}>
+                          <p style={s.mealCardHeading}>✅ Today's meal confirmed</p>
+                          <p style={s.mealCardPlan}>{m.plan_name}</p>
+                          <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
+                        </div>
+                      );
+                    }
                     if (m.status === 'confirmed') {
                       return (
                         <div style={s.mealCardConfirmed}>
@@ -303,7 +395,7 @@ export default function MealPlanSubscribe() {
                       const credit = sub ? Number(sub.customer_price_per_day).toFixed(0) : null;
                       return (
                         <div style={s.mealCardPending}>
-                          <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 9:00 PM</p>
+                          <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 6:00 AM</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                           <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
                           <button
@@ -380,7 +472,57 @@ export default function MealPlanSubscribe() {
               <p style={{ ...s.walletBalanceValue, color: Number(wallet.balance) >= 0 ? '#4caf50' : '#e53935' }}>
                 ₹{Number(wallet.balance).toFixed(2)}
               </p>
+              {Number(wallet.available_balance) !== Number(wallet.balance) && (
+                <p style={s.walletAvailableNote}>
+                  ₹{Number(wallet.available_balance || 0).toFixed(2)} available for a new plan or menu order — the rest is reserved for your other active plan's remaining days
+                </p>
+              )}
             </div>
+
+            <form onSubmit={doRecharge} style={{ ...s.planCard, borderLeftColor: '#4caf50', marginBottom: '20px' }}>
+              <h3 style={{ ...s.planName, marginBottom: '10px' }}>💳 Recharge Wallet</h3>
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
+                {[100, 200, 500].map((amt) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => setRechargeAmount(String(amt))}
+                    style={{
+                      flex: 1,
+                      padding: '8px',
+                      borderRadius: '8px',
+                      border: '1.5px solid #02457A',
+                      background: Number(rechargeAmount) === amt ? '#02457A' : 'white',
+                      color: Number(rechargeAmount) === amt ? 'white' : '#02457A',
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    +₹{amt}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="number"
+                  min="1"
+                  max="50000"
+                  step="1"
+                  value={rechargeAmount}
+                  onChange={(e) => setRechargeAmount(e.target.value)}
+                  placeholder="Amount (₹)"
+                  style={{ ...s.input, flex: 1 }}
+                  required
+                />
+                <button
+                  type="submit"
+                  disabled={recharging}
+                  style={{ ...s.payBtn, flex: 1, opacity: recharging ? 0.6 : 1 }}
+                >
+                  {recharging ? 'Processing...' : `Recharge ₹${Number(rechargeAmount || 0).toFixed(0)}`}
+                </button>
+              </div>
+            </form>
             <h2 style={s.sectionTitle}>Transaction History</h2>
             {(!wallet.transactions || wallet.transactions.length === 0) ? (
               <div style={s.empty}><p style={s.emptyText}>No wallet transactions yet.</p></div>
@@ -485,11 +627,11 @@ export default function MealPlanSubscribe() {
                 setFormErrors({ ...formErrors, department: false });
               }} />
 
-            {Number(wallet.balance) > 0 && (
+            {Number(wallet.available_balance || 0) > 0 && (
               <div style={s.walletSection}>
                 <label style={s.walletCheckboxRow}>
                   <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
-                  Use wallet balance (₹{Number(wallet.balance).toFixed(2)} available)
+                  Use wallet balance (₹{Number(wallet.available_balance).toFixed(2)} available)
                 </label>
                 {useWallet && <p style={s.walletNote}>₹{walletToUse.toFixed(2)} will be deducted from your wallet.</p>}
               </div>
@@ -571,6 +713,7 @@ const s = {
   walletBalanceCard: { background: 'white', borderRadius: '14px', padding: '28px', textAlign: 'center', marginBottom: '20px', boxShadow: '0 1px 6px rgba(0,0,0,0.07)' },
   walletBalanceLabel: { fontSize: '13px', color: '#018ABE', marginBottom: '8px', fontWeight: '600' },
   walletBalanceValue: { fontSize: '40px', fontWeight: 'bold' },
+  walletAvailableNote: { fontSize: '12px', color: '#888', marginTop: '8px', lineHeight: 1.4 },
   sectionTitle: { fontSize: '15px', fontWeight: 'bold', color: '#001B48', margin: '0 0 10px' },
 
   table: { width: '100%', borderCollapse: 'collapse', background: 'white', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 6px rgba(0,0,0,0.07)' },

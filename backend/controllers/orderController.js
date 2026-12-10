@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const pool = require('../config/db');
+const { getObligatedBalance } = require('./mealPlanController');
 
 const generateBillNumber = async (client) => {
   const year = new Date().getFullYear();
@@ -13,7 +14,7 @@ const generateBillNumber = async (client) => {
 };
 
 exports.placeOrder = async (req, res) => {
-  const { items, slot_id, slot_name } = req.body;
+  const { items, slot_id, slot_name, use_wallet } = req.body;
   const userId = req.user.id;
   const client = await pool.connect();
 
@@ -83,11 +84,42 @@ exports.placeOrder = async (req, res) => {
     }
 
     const billNumber = await generateBillNumber(client);
+    let paidByWallet = false;
+    if (use_wallet) {
+      await client.query(
+        'INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING',
+        [userId]
+      );
+      const walletRes = await client.query(
+        'SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE',
+        [userId]
+      );
+      const walletBalance = walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0;
+      const obligated = await getObligatedBalance(client, userId);
+      const availableBalance = Math.max(walletBalance - obligated, 0);
+      if (availableBalance < total) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({
+          message: `Insufficient available wallet balance (₹${availableBalance.toFixed(2)} available, ₹${total.toFixed(2)} required)`,
+        });
+      }
+      await client.query(
+        'UPDATE meal_plan_wallet SET balance = balance - $1, updated_at = NOW() WHERE user_id = $2',
+        [total.toFixed(2), userId]
+      );
+      await client.query(
+        `INSERT INTO meal_plan_wallet_transactions (user_id, amount, type, reason)
+         VALUES ($1, $2, 'debit_order', $3)`,
+        [userId, (-total).toFixed(2), `Meal order ${billNumber}`]
+      );
+      paidByWallet = true;
+    }
+
     const orderRes = await client.query(
-      `INSERT INTO orders (user_id, total_amount, bill_number, status, payment_status, slot_id, slot_name)
-       VALUES ($1, $2, $3, 'pending', 'pending', $4, $5)
+      `INSERT INTO orders (user_id, total_amount, bill_number, status, payment_status, payment_id, slot_id, slot_name)
+       VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7)
        RETURNING *`,
-      [userId, total.toFixed(2), billNumber, slot_id ?? null, slot_name ?? null]
+      [userId, total.toFixed(2), billNumber, paidByWallet ? 'paid' : 'pending', paidByWallet ? 'wallet' : null, slot_id ?? null, slot_name ?? null]
     );
     const order = orderRes.rows[0];
 
@@ -113,7 +145,7 @@ exports.placeOrder = async (req, res) => {
     );
 
     await client.query('COMMIT');
-    res.status(201).json({ order, items: orderItems.rows });
+    res.status(201).json({ order, items: orderItems.rows, paid_by_wallet: paidByWallet });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('placeOrder error:', err.message);

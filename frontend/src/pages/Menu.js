@@ -36,6 +36,8 @@ export default function Menu() {
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const [ordering, setOrdering] = useState(false);
+  const [walletAvailable, setWalletAvailable] = useState(0);
+  const [useWallet, setUseWallet] = useState(false);
   const [activeMeal, setActiveMeal] = useState('Lunch');
   const [mealStatus, setMealStatus] = useState({});
   const navigate = useNavigate();
@@ -48,6 +50,11 @@ export default function Menu() {
       setLoading(false);
     });
     fetchMealStatus();
+    if (localStorage.getItem('token') && user.role === 'customer') {
+      API.get('/meal-plans/my-wallet')
+        .then(res => setWalletAvailable(Number(res.data.available_balance || 0)))
+        .catch(() => {});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -112,12 +119,23 @@ export default function Menu() {
     setOrdering(true);
     try {
       const items = cart.map(item => ({ menu_item_id: item.id, quantity: item.quantity }));
+      const canPayWithWallet = useWallet && walletAvailable >= totalAmount;
       const orderRes = await API.post('/orders', {
         items,
         slot_id: selectedSlot?.id || null,
         slot_name: selectedSlot ? `${selectedSlot.slot_name} (${selectedSlot.start_time} - ${selectedSlot.end_time})` : null,
+        use_wallet: canPayWithWallet,
       });
       const order = orderRes.data.order;
+      if (orderRes.data.paid_by_wallet) {
+        toast.success(`Order placed & paid via wallet! Bill: ${order.bill_number}`);
+        setCart([]);
+        setShowCart(false);
+        setSelectedSlot(null);
+        setUseWallet(false);
+        window.location.href = '/orders';
+        return;
+      }
       const paymentRes = await API.post('/payment/create-order', {
         amount: order.total_amount,
         order_id: order.id,
@@ -410,6 +428,25 @@ export default function Menu() {
               <span style={styles.cartTotalLabel}>Total</span>
               <span style={styles.cartTotalAmount}>₹{totalAmount.toFixed(0)}</span>
             </div>
+
+            {!isGuest && user.role === 'customer' && walletAvailable > 0 && (
+              <div style={{ margin: '10px 0 14px', padding: '10px 12px', background: '#f0f6f8', borderRadius: '8px' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: '600', color: '#001B48', cursor: walletAvailable >= totalAmount ? 'pointer' : 'not-allowed' }}>
+                  <input
+                    type="checkbox"
+                    checked={useWallet && walletAvailable >= totalAmount}
+                    disabled={walletAvailable < totalAmount}
+                    onChange={(e) => setUseWallet(e.target.checked)}
+                  />
+                  Pay with Wallet (₹{walletAvailable.toFixed(2)} available)
+                </label>
+                {walletAvailable < totalAmount && (
+                  <p style={{ margin: '4px 0 0 24px', fontSize: '11px', color: '#888' }}>
+                    Need ₹{(totalAmount - walletAvailable).toFixed(2)} more in available wallet to pay via wallet.
+                  </p>
+                )}
+              </div>
+            )}
 
             {slots.length > 0 && (
               <div style={styles.slotSection}>

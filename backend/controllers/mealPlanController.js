@@ -12,6 +12,25 @@ const timingSafeEqual = (a, b) => {
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
 };
 
+async function getObligatedBalance(db, userId) {
+  const today = todayIST();
+  const result = await db.query(
+    `SELECT COALESCE(SUM(mp.customer_price_per_day * cnt.remaining), 0) AS obligated
+     FROM (
+       SELECT s.id, s.meal_plan_id, COUNT(d.id) AS remaining
+       FROM meal_plan_subscriptions s
+       JOIN meal_plan_days d ON d.subscription_id = s.id
+       WHERE s.user_id = $1 AND s.status = 'active' AND s.payment_status = 'paid'
+         AND d.date >= $2::date
+         AND d.status NOT IN ('collected', 'opted_out', 'no_show')
+       GROUP BY s.id, s.meal_plan_id
+     ) cnt
+     JOIN meal_plans mp ON mp.id = cnt.meal_plan_id`,
+    [userId, today]
+  );
+  return Number(result.rows[0].obligated);
+}
+
 // Phase 1: admin-only plan management + a read-only view of the wallet
 // ledger. Nothing here lets a customer actually subscribe yet — the
 // subscription/payment/QR-collection flow is a later phase; the tables for
@@ -624,7 +643,8 @@ exports.getAvailablePlans = async (req, res) => {
               sub.status AS my_subscription_status,
               sub.payment_status AS my_subscription_payment_status
        FROM meal_plans mp
-       LEFT JOIN meal_plan_subscriptions sub ON sub.meal_plan_id = mp.id AND sub.user_id = $1
+       LEFT JOIN meal_plan_subscriptions sub
+         ON sub.meal_plan_id = mp.id AND sub.user_id = $1 AND sub.payment_status = 'paid'
        WHERE mp.is_active = true
          AND (mp.subscription_start IS NULL OR NOW() >= mp.subscription_start)
          AND (mp.subscription_end IS NULL OR NOW() <= mp.subscription_end)
@@ -737,20 +757,7 @@ exports.subscribeMealPlan = async (req, res) => {
     // that same balance. Money already obligated to another active plan
     // can't also be handed to this one, or the pool runs short later for
     // whichever plan's day comes up once it's drained.
-    const obligatedRes = await client.query(
-      `SELECT COALESCE(SUM(mp.customer_price_per_day * cnt.remaining), 0) AS obligated
-       FROM (
-         SELECT s.id, s.meal_plan_id, COUNT(d.id) AS remaining
-         FROM meal_plan_subscriptions s
-         JOIN meal_plan_days d ON d.subscription_id = s.id
-         WHERE s.user_id = $1 AND s.status = 'active' AND s.payment_status = 'paid'
-           AND d.status NOT IN ('collected', 'opted_out', 'no_show')
-         GROUP BY s.id, s.meal_plan_id
-       ) cnt
-       JOIN meal_plans mp ON mp.id = cnt.meal_plan_id`,
-      [userId]
-    );
-    const obligatedToOtherPlans = Number(obligatedRes.rows[0].obligated);
+    const obligatedToOtherPlans = await getObligatedBalance(client, userId);
     const availableWalletBalance = Math.max(walletBalance - obligatedToOtherPlans, 0);
 
     if (requestedWalletUse > availableWalletBalance) {
@@ -914,7 +921,7 @@ exports.getMySubscriptions = async (req, res) => {
          mp.customer_price_per_day, mp.employee_subsidy_per_day
        FROM meal_plan_subscriptions s
        JOIN meal_plans mp ON mp.id = s.meal_plan_id
-       WHERE s.user_id = $1
+       WHERE s.user_id = $1 AND s.payment_status = 'paid'
        ORDER BY s.created_at DESC`,
       [userId]
     );
@@ -950,6 +957,8 @@ exports.getMySubscriptions = async (req, res) => {
   }
 };
 
+exports.getObligatedBalance = getObligatedBalance;
+
 // GET /api/meal-plans/my-wallet — auth, customer.
 exports.getMyWallet = async (req, res) => {
   const userId = req.user.id;
@@ -959,13 +968,111 @@ exports.getMyWallet = async (req, res) => {
       `SELECT id, amount, type, reason, created_at FROM meal_plan_wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC`,
       [userId]
     );
+    const balance = walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0;
+    const obligated = await getObligatedBalance(pool, userId);
     res.json({
-      balance: walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0,
+      balance,
+      available_balance: Math.max(balance - obligated, 0),
       transactions: txRes.rows,
     });
   } catch (err) {
     console.error('getMyWallet error:', err.message);
     res.status(500).json({ message: 'Could not load your wallet' });
+  }
+};
+
+// POST /api/meal-plans/my-wallet/recharge — auth, customer.
+exports.rechargeWallet = async (req, res) => {
+  const userId = req.user.id;
+  const amount = Number(Number(req.body.amount).toFixed(2));
+  try {
+    const rzp = getRazorpayInstance(req);
+    const rzpOrder = await rzp.instance.orders.create({
+      amount: Math.round(amount * 100),
+      currency: 'INR',
+      receipt: `wallet_topup_${userId}_${Date.now()}`,
+      notes: { user_id: String(userId), type: 'wallet_recharge' },
+    });
+    res.status(201).json({
+      razorpay_order_id: rzpOrder.id,
+      amount: rzpOrder.amount,
+      currency: rzpOrder.currency,
+      key_id: rzp.keyId,
+    });
+  } catch (err) {
+    console.error('rechargeWallet error:', err.message);
+    res.status(500).json({ message: 'Could not initiate wallet recharge' });
+  }
+};
+
+// POST /api/meal-plans/my-wallet/verify-recharge — auth, customer.
+exports.verifyWalletRecharge = async (req, res) => {
+  const userId = req.user.id;
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+  const rzp = getRazorpayInstance(req);
+  try {
+    const expected = crypto
+      .createHmac('sha256', rzp.keySecret)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+    if (!timingSafeEqual(expected, razorpay_signature)) {
+      return res.status(400).json({ message: 'Payment verification failed' });
+    }
+
+    const rzpOrder = await rzp.instance.orders.fetch(razorpay_order_id);
+    if (rzpOrder.status !== 'paid' || rzpOrder.amount_paid <= 0) {
+      return res.status(400).json({ message: 'Payment not completed' });
+    }
+    if (rzpOrder.notes?.type !== 'wallet_recharge' || rzpOrder.notes?.user_id !== String(userId)) {
+      return res.status(400).json({ message: 'Payment does not match this user' });
+    }
+
+    const creditAmount = Number((rzpOrder.amount_paid / 100).toFixed(2));
+    const reason = `Wallet recharge (${razorpay_order_id})`;
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [userId]);
+
+      const dupCheck = await client.query(
+        `SELECT id FROM meal_plan_wallet_transactions WHERE user_id = $1 AND type = 'credit_recharge' AND reason = $2`,
+        [userId, reason]
+      );
+      if (dupCheck.rows.length === 0) {
+        await client.query(
+          'INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING',
+          [userId]
+        );
+        await client.query('SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE', [userId]);
+        await client.query(
+          'UPDATE meal_plan_wallet SET balance = balance + $1, updated_at = NOW() WHERE user_id = $2',
+          [creditAmount, userId]
+        );
+        await client.query(
+          `INSERT INTO meal_plan_wallet_transactions (user_id, amount, type, reason)
+           VALUES ($1, $2, 'credit_recharge', $3)`,
+          [userId, creditAmount, reason]
+        );
+      }
+      const walletRes = await client.query('SELECT balance FROM meal_plan_wallet WHERE user_id = $1', [userId]);
+      const balance = walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0;
+      const obligated = await getObligatedBalance(client, userId);
+      await client.query('COMMIT');
+      res.json({
+        success: true,
+        balance,
+        available_balance: Math.max(balance - obligated, 0),
+      });
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.error('verifyWalletRecharge error:', err.message);
+    res.status(500).json({ message: 'Could not verify wallet recharge' });
   }
 };
 

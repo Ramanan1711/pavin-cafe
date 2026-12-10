@@ -36,6 +36,8 @@ router.get('/users/lookup', requireAdmin, validate(schemas.lookupUserByEmail), m
 router.get('/available', mealPlanController.getAvailablePlans);
 router.get('/my-subscriptions', requireRole('customer'), mealPlanController.getMySubscriptions);
 router.get('/my-wallet', requireRole('customer'), mealPlanController.getMyWallet);
+router.post('/my-wallet/recharge', requireRole('customer'), validate(schemas.rechargeWallet), mealPlanController.rechargeWallet);
+router.post('/my-wallet/verify-recharge', requireRole('customer'), validate(schemas.verifyWalletRecharge), mealPlanController.verifyWalletRecharge);
 router.post('/:id/subscribe', requireRole('customer'), validate(schemas.subscribeMealPlan), mealPlanController.subscribeMealPlan);
 router.post(
   '/subscriptions/:id/verify-payment',
