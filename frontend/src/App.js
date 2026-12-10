@@ -58,6 +58,7 @@ function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
         <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
+        <Route path="/tv" element={<TVDisplay />} />
         <Route path="/tv-display" element={<TVDisplay />} />
       </Routes>
     </BrowserRouter>
