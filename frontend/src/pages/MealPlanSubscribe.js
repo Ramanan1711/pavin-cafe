@@ -41,7 +41,6 @@ export default function MealPlanSubscribe() {
   const [formErrors, setFormErrors] = useState({
     name: false, email: false, phone: false, phase: false, pis_id: false, building: false, floor: false, department: false,
   });
-  const [useWallet, setUseWallet] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [floors, setFloors] = useState([]);
 
@@ -163,12 +162,11 @@ export default function MealPlanSubscribe() {
     setFormErrors({
       name: false, email: false, phone: false, phase: false, pis_id: false, building: false, floor: false, department: false,
     });
-    setUseWallet(false);
   };
 
   const totalCost = subscribeFor ? Number(subscribeFor.customer_price_per_day) * subscribeFor.total_days : 0;
-  const walletToUse = subscribeFor && useWallet ? Math.min(Number(wallet.available_balance || 0), totalCost) : 0;
-  const payNow = Number((totalCost - walletToUse).toFixed(2));
+  const walletToUse = 0;
+  const payNow = Number(totalCost.toFixed(2));
 
   const doSubscribe = async () => {
     const { name, email, phone, phase, pis_id, building, floor, department } = employeeForm;
@@ -627,26 +625,15 @@ export default function MealPlanSubscribe() {
                 setFormErrors({ ...formErrors, department: false });
               }} />
 
-            {Number(wallet.available_balance || 0) > 0 && (
-              <div style={s.walletSection}>
-                <label style={s.walletCheckboxRow}>
-                  <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
-                  Use wallet balance (₹{Number(wallet.available_balance).toFixed(2)} available)
-                </label>
-                {useWallet && <p style={s.walletNote}>₹{walletToUse.toFixed(2)} will be deducted from your wallet.</p>}
-              </div>
-            )}
-
             <div style={s.breakdown}>
               <div style={s.breakdownRow}><span>Plan cost</span><span>₹{totalCost.toFixed(2)}</span></div>
-              {walletToUse > 0 && <div style={s.breakdownRow}><span>Wallet used</span><span>-₹{walletToUse.toFixed(2)}</span></div>}
               <div style={{ ...s.breakdownRow, ...s.breakdownTotal }}><span>Pay now</span><span>₹{payNow.toFixed(2)}</span></div>
             </div>
 
             <div style={s.modalActions}>
               <button style={s.cancelBtn} onClick={() => setSubscribeFor(null)} disabled={subscribing}>Cancel</button>
               <button style={{ ...s.payBtn, opacity: subscribing ? 0.6 : 1 }} onClick={doSubscribe} disabled={subscribing}>
-                {subscribing ? 'Processing...' : (payNow === 0 ? 'Activate Subscription' : 'Proceed to Payment')}
+                {subscribing ? 'Processing...' : 'Proceed to Payment'}
               </button>
             </div>
           </div>

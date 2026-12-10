@@ -664,6 +664,9 @@ exports.subscribeMealPlan = async (req, res) => {
   const userId = req.user.id;
   const { name, email, phone, phase, pis_id, building, floor, department, wallet_used } = req.body;
   const requestedWalletUse = Number(wallet_used || 0);
+  if (requestedWalletUse > 0) {
+    return res.status(400).json({ message: 'Wallet balance cannot be used for meal plan subscriptions. Please pay via Razorpay.' });
+  }
 
   const client = await pool.connect();
   try {
