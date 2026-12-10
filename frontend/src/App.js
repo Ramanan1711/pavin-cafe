@@ -33,6 +33,13 @@ const AdminRoute = ({ children }) => {
   return user.role === 'admin' ? children : <Navigate to="/menu" />;
 };
 
+const TvRoute = ({ children }) => {
+  const token = localStorage.getItem('token');
+  if (!token) return <Navigate to="/login" />;
+  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  return ['tv', 'kitchen', 'admin'].includes(user.role) ? children : <Navigate to="/menu" />;
+};
+
 function App() {
   return (
     <BrowserRouter>
@@ -58,8 +65,8 @@ function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
         <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
-        <Route path="/tv" element={<TVDisplay />} />
-        <Route path="/tv-display" element={<TVDisplay />} />
+        <Route path="/tv" element={<TvRoute><TVDisplay /></TvRoute>} />
+        <Route path="/tv-display" element={<TvRoute><TVDisplay /></TvRoute>} />
       </Routes>
     </BrowserRouter>
   );

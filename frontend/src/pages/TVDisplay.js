@@ -39,6 +39,10 @@ export default function TVDisplay() {
         navigate('/login', { replace: true });
         return;
       }
+      if (err.response?.status === 403) {
+        navigate('/menu', { replace: true });
+        return;
+      }
       // keep showing the last good snapshot, just flag it
       setConnIssue(true);
     }
