@@ -64,7 +64,7 @@ export default function MealPlanSubscribe() {
   }, []);
 
   const loadWallet = useCallback(() => {
-    API.get('/meal-plans/my-wallet').then((res) => setWallet(res.data));
+    API.get('/meal-plans/my-wallet').then((res) => setWallet(res.data)).catch(() => {});
   }, []);
 
   const loadMySubs = useCallback(() => {
@@ -79,7 +79,15 @@ export default function MealPlanSubscribe() {
 
   useEffect(() => { loadAvailable(); loadWallet(); }, [loadAvailable, loadWallet]);
   useEffect(() => { API.get('/meal-plans/floors').then((res) => setFloors(res.data)).catch(() => {}); }, []);
-  useEffect(() => { if (tab === 'my-plans') { loadMySubs(); loadTodayMeal(); } }, [tab, loadMySubs, loadTodayMeal]);
+  useEffect(() => {
+    if (tab === 'my-plans') {
+      loadMySubs();
+      loadTodayMeal();
+      loadWallet();
+    } else if (tab === 'wallet') {
+      loadWallet();
+    }
+  }, [tab, loadMySubs, loadTodayMeal, loadWallet]);
 
   const doOptOut = async (dayId) => {
     setOptingOut(true);

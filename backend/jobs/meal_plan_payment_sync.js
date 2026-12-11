@@ -15,20 +15,41 @@ async function main() {
     ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
   });
 
-  const razorpay = new Razorpay({
-    key_id: process.env.RAZORPAY_LIVE_KEY_ID,
-    key_secret: process.env.RAZORPAY_LIVE_KEY_SECRET
-  });
+  const liveRazorpay =
+    process.env.RAZORPAY_LIVE_KEY_ID && process.env.RAZORPAY_LIVE_KEY_SECRET
+      ? new Razorpay({
+          key_id: process.env.RAZORPAY_LIVE_KEY_ID,
+          key_secret: process.env.RAZORPAY_LIVE_KEY_SECRET,
+        })
+      : null;
+  const testRazorpay =
+    process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
+      ? new Razorpay({
+          key_id: process.env.RAZORPAY_KEY_ID,
+          key_secret: process.env.RAZORPAY_KEY_SECRET,
+        })
+      : null;
+
+  async function fetchOrderStatus(instance, orderId) {
+    const payments = await instance.orders.fetchPayments(orderId);
+    if (!payments.items || payments.items.length === 0) return 'no_payment';
+    return payments.items[0].status;
+  }
 
   async function getRazorpayStatus(orderId) {
-    try {
-      const payments = await razorpay.orders.fetchPayments(orderId);
-      if (!payments.items || payments.items.length === 0) return 'no_payment';
-      return payments.items[0].status;
-    } catch (err) {
-      console.error(`[RZP] Error fetching order ${orderId}:`, err.message);
-      return 'error';
+    const instances = [liveRazorpay, testRazorpay].filter(Boolean);
+    let lastErr = null;
+    for (const instance of instances) {
+      try {
+        return await fetchOrderStatus(instance, orderId);
+      } catch (err) {
+        lastErr = err;
+      }
     }
+    if (lastErr) {
+      console.error(`[RZP] Error fetching order ${orderId}:`, lastErr.message);
+    }
+    return 'error';
   }
 
   const client = await pool.connect();
