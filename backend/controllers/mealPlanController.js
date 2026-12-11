@@ -1388,7 +1388,7 @@ exports.confirmTomorrowMeals = async () => {
        JOIN meal_plans mp ON mp.id = s.meal_plan_id
        LEFT JOIN meal_plan_wallet w ON w.user_id = s.user_id
        WHERE d.subscription_id = s.id
-         AND d.date <= $1::date
+         AND d.date = $1::date
          AND d.status = 'pending'
          AND s.payment_status = 'paid'
          AND s.status = 'active'
@@ -1408,12 +1408,20 @@ exports.applyNoShowPenalties = async () => {
   try {
     await client.query('BEGIN');
     const today = todayIST();
+
+    // Close out any unconfirmed pending days up through today (e.g. skipped due to low wallet)
+    // as opted_out so they are never confirmed or penalized on a future recharge.
+    await client.query(
+      `UPDATE meal_plan_days
+       SET status = 'opted_out', opted_out_at = NOW()
+       WHERE date <= $1::date AND status = 'pending'`,
+      [today]
+    );
+
     const rows = await client.query(
-      `SELECT d.id, d.user_id, d.date::text AS date, mp.penalty_amount,
-              mp.customer_price_per_day, COALESCE(w.balance, 0) AS wallet_balance
+      `SELECT d.id, d.user_id, d.date::text AS date, mp.penalty_amount, mp.customer_price_per_day
        FROM meal_plan_days d
        JOIN meal_plans mp ON mp.id = d.meal_plan_id
-       LEFT JOIN meal_plan_wallet w ON w.user_id = d.user_id
        WHERE d.date <= $1::date AND d.status = 'confirmed'
        FOR UPDATE OF d`,
       [today]
@@ -1421,9 +1429,17 @@ exports.applyNoShowPenalties = async () => {
 
     let penalizedCount = 0;
     for (const row of rows.rows) {
+      // Lock and read the live wallet balance per row so multiple confirmed days for the
+      // same user cannot use a stale pre-loop balance.
+      const walletRes = await client.query(
+        'SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE',
+        [row.user_id]
+      );
+      const currentBalance = walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0;
+
       // Do not charge a no-show penalty if wallet balance was already below the meal price
       // (the customer was blocked from collecting).
-      if (Number(row.wallet_balance) < Number(row.customer_price_per_day)) {
+      if (currentBalance < Number(row.customer_price_per_day)) {
         await client.query(`UPDATE meal_plan_days SET status = 'opted_out', opted_out_at = NOW() WHERE id = $1`, [row.id]);
         continue;
       }
