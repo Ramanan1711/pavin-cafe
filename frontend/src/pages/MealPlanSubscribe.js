@@ -320,8 +320,6 @@ export default function MealPlanSubscribe() {
                   (() => {
                     const m = todayMeal.today;
                     if (m.status === 'pending' && m.can_opt_out) {
-                      const sub = mySubs.find((s) => s.id === m.subscription_id);
-                      const credit = sub ? Number(sub.customer_price_per_day).toFixed(0) : null;
                       return (
                         <div style={s.mealCardPending}>
                           <p style={s.mealCardHeading}>Today's meal — Opt out by 6:00 AM</p>
@@ -332,7 +330,7 @@ export default function MealPlanSubscribe() {
                             disabled={optingOut}
                             onClick={() => doOptOut(m.id)}
                           >
-                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Today's Meal${credit ? ` (+₹${credit} to wallet)` : ''}`}
+                            {optingOut ? 'Opting out...' : "⏭️ Opt Out Today's Meal (No Deduction)"}
                           </button>
                         </div>
                       );
@@ -420,8 +418,6 @@ export default function MealPlanSubscribe() {
                   (() => {
                     const m = todayMeal.tomorrow;
                     if (m.status === 'pending' && m.can_opt_out) {
-                      const sub = mySubs.find((s) => s.id === m.subscription_id);
-                      const credit = sub ? Number(sub.customer_price_per_day).toFixed(0) : null;
                       return (
                         <div style={s.mealCardPending}>
                           <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 6:00 AM</p>
@@ -432,7 +428,7 @@ export default function MealPlanSubscribe() {
                             disabled={optingOut}
                             onClick={() => doOptOut(m.id)}
                           >
-                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Tomorrow's Meal${credit ? ` (+₹${credit} to wallet)` : ''}`}
+                            {optingOut ? 'Opting out...' : "⏭️ Opt Out Tomorrow's Meal (No Deduction)"}
                           </button>
                         </div>
                       );
