@@ -45,7 +45,13 @@ async function main() {
       WHERE s.razorpay_order_id IS NOT NULL
         AND (
           s.payment_status = 'pending'
-          OR (s.payment_status = 'paid' AND COALESCE(w.balance, 0) = 0)
+          OR (
+            s.payment_status = 'paid'
+            AND NOT EXISTS (
+              SELECT 1 FROM meal_plan_wallet_transactions t
+              WHERE t.subscription_id = s.id AND t.type = 'credit_subscription'
+            )
+          )
         )
       ORDER BY s.id
     `);
@@ -65,18 +71,18 @@ async function main() {
       if (rzpStatus === 'captured') {
         try {
           await client.query('BEGIN');
+          await client.query('SELECT pg_advisory_xact_lock($1)', [sub.user_id]);
           await client.query(`UPDATE meal_plan_subscriptions SET payment_status = 'paid', status = 'active' WHERE id = $1`, [sub.id]);
-          await client.query(
-            `INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, $2)
-             ON CONFLICT (user_id) DO UPDATE SET balance = meal_plan_wallet.balance + $2
-             WHERE meal_plan_wallet.balance < $2`,
-            [sub.user_id, sub.amount_paid]
-          );
           const { rows: existingTx } = await client.query(
             `SELECT id FROM meal_plan_wallet_transactions WHERE subscription_id = $1 AND type = 'credit_subscription'`,
             [sub.id]
           );
           if (existingTx.length === 0) {
+            await client.query(
+              `INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, $2)
+               ON CONFLICT (user_id) DO UPDATE SET balance = meal_plan_wallet.balance + $2, updated_at = NOW()`,
+              [sub.user_id, sub.amount_paid]
+            );
             await client.query(
               `INSERT INTO meal_plan_wallet_transactions (user_id, subscription_id, amount, type, reason, created_at)
                VALUES ($1, $2, $3, 'credit_subscription', 'Plan subscription payment - auto sync', NOW())`,
