@@ -1250,16 +1250,26 @@ exports.getMealDayQR = async (req, res) => {
   const userId = req.user.id;
   try {
     const result = await pool.query(
-      `SELECT d.id, d.date::text AS date, d.status, d.qr_token, d.subscription_id, u.name AS customer_name
+      `SELECT d.id, d.date::text AS date, d.status, d.qr_token, d.subscription_id,
+              u.name AS customer_name, mp.customer_price_per_day,
+              COALESCE(w.balance, 0) AS wallet_balance
        FROM meal_plan_days d
        JOIN users u ON u.id = d.user_id
-       WHERE d.id = $1 AND d.user_id = $2`,
+       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
+       JOIN meal_plans mp ON mp.id = d.meal_plan_id
+       LEFT JOIN meal_plan_wallet w ON w.user_id = d.user_id
+       WHERE d.id = $1 AND d.user_id = $2
+         AND s.payment_status = 'paid'
+         AND s.status = 'active'`,
       [id, userId]
     );
     const day = result.rows[0];
     if (!day) return res.status(404).json({ message: 'Meal day not found' });
     if (day.status !== 'confirmed' && day.status !== 'collected') {
       return res.status(409).json({ message: 'QR code is only available for a confirmed meal' });
+    }
+    if (day.status === 'confirmed' && Number(day.wallet_balance) < Number(day.customer_price_per_day)) {
+      return res.status(402).json({ message: 'Insufficient wallet balance to generate QR code' });
     }
     res.json({
       token: day.qr_token,
@@ -1285,8 +1295,11 @@ exports.scanMealDay = async (req, res) => {
               u.name AS customer_name, mp.name AS plan_name, mp.customer_price_per_day
        FROM meal_plan_days d
        JOIN users u ON u.id = d.user_id
+       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
        JOIN meal_plans mp ON mp.id = d.meal_plan_id
        WHERE d.qr_token = $1
+         AND s.payment_status = 'paid'
+         AND s.status = 'active'
        FOR UPDATE OF d`,
       [token]
     );
@@ -1358,7 +1371,8 @@ exports.getTodayMealStats = async (req, res) => {
       FROM meal_plan_days d
       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
       WHERE d.date = $1::date
-        AND s.payment_status = 'paid'`,
+        AND s.payment_status = 'paid'
+        AND s.status != 'cancelled'`,
      [today]
 );
     const row = result.rows[0];
