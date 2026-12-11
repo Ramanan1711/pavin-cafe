@@ -162,11 +162,14 @@ export default function MealPlanSubscribe() {
     setFormErrors({
       name: false, email: false, phone: false, phase: false, pis_id: false, building: false, floor: false, department: false,
     });
+    loadWallet();
   };
 
   const totalCost = subscribeFor ? Number(subscribeFor.customer_price_per_day) * subscribeFor.total_days : 0;
+  const walletBalance = Number(wallet.balance || 0);
+  const walletDebt = walletBalance < 0 ? Number(Math.abs(walletBalance).toFixed(2)) : 0;
   const walletToUse = 0;
-  const payNow = Number(totalCost.toFixed(2));
+  const payNow = Number((totalCost + walletDebt).toFixed(2));
 
   const doSubscribe = async () => {
     const { name, email, phone, phase, pis_id, building, floor, department } = employeeForm;
@@ -655,6 +658,12 @@ export default function MealPlanSubscribe() {
 
             <div style={s.breakdown}>
               <div style={s.breakdownRow}><span>Plan cost</span><span>₹{totalCost.toFixed(2)}</span></div>
+              {walletDebt > 0 && (
+                <div style={{ ...s.breakdownRow, color: '#c62828' }}>
+                  <span>Pending wallet dues</span>
+                  <span>+₹{walletDebt.toFixed(2)}</span>
+                </div>
+              )}
               <div style={{ ...s.breakdownRow, ...s.breakdownTotal }}><span>Pay now</span><span>₹{payNow.toFixed(2)}</span></div>
             </div>
 
