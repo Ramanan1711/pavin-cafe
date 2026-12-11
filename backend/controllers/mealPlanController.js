@@ -949,8 +949,22 @@ exports.getMySubscriptions = async (req, res) => {
         )
       : { rows: [] };
 
+    const walletRes = await pool.query('SELECT balance FROM meal_plan_wallet WHERE user_id = $1', [userId]);
+    const walletBalance = walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0;
+
     const subscriptions = subsRes.rows.map((s) => {
-      const days = daysRes.rows.filter((d) => d.subscription_id === s.id);
+      const hasSufficientBalance = walletBalance >= Number(s.customer_price_per_day);
+      const days = daysRes.rows
+        .filter((d) => d.subscription_id === s.id)
+        .map((d) => {
+          const allowQr =
+            d.status === 'collected' ||
+            (d.status === 'confirmed' && s.status === 'active' && hasSufficientBalance);
+          return {
+            ...d,
+            qr_token: allowQr ? d.qr_token : null,
+          };
+        });
       return {
         ...s,
         days,
@@ -960,7 +974,6 @@ exports.getMySubscriptions = async (req, res) => {
       };
     });
 
-    const walletRes = await pool.query('SELECT balance FROM meal_plan_wallet WHERE user_id = $1', [userId]);
     res.json({
       subscriptions,
       wallet_balance: walletRes.rows.length ? Number(walletRes.rows[0].balance) : 0,
