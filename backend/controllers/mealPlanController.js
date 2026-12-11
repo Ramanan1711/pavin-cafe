@@ -628,15 +628,141 @@ exports.getReportDayWiseAll = async (_req, res) => {
 exports.getWalletOverview = async (_req, res) => {
   try {
     const result = await pool.query(
-      `SELECT w.user_id, u.name AS customer_name, u.email AS customer_email, w.balance, w.updated_at
+      `SELECT w.user_id, u.name AS customer_name, u.email AS customer_email,
+              sub.pis_id, w.balance, w.updated_at
        FROM meal_plan_wallet w
        JOIN users u ON u.id = w.user_id
+       LEFT JOIN LATERAL (
+         SELECT s.pis_id
+         FROM meal_plan_subscriptions s
+         WHERE s.user_id = w.user_id AND s.pis_id IS NOT NULL
+         ORDER BY s.created_at DESC
+         LIMIT 1
+       ) sub ON true
        ORDER BY w.balance ASC`
     );
     res.json(result.rows);
   } catch (err) {
     console.error('getWalletOverview error:', err.message);
     res.status(500).json({ message: 'Could not load wallet overview' });
+  }
+};
+
+// POST /api/meal-plans/admin/wallet-adjust — admin only.
+exports.adjustUserWallet = async (req, res) => {
+  const userId = Number(req.body.user_id);
+  const mode = String(req.body.mode || '').trim();
+  const amount = Number(req.body.amount);
+  const reason = String(req.body.reason || '').trim();
+
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return res.status(400).json({ message: 'Valid user_id is required' });
+  }
+  if (!['add', 'deduct', 'set'].includes(mode)) {
+    return res.status(400).json({ message: 'mode must be add, deduct, or set' });
+  }
+  if (!Number.isFinite(amount) || (mode === 'set' ? false : amount <= 0)) {
+    return res.status(400).json({ message: 'Enter a valid amount' });
+  }
+  if (!reason) {
+    return res.status(400).json({ message: 'Reason is required for audit trail' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock($1)', [userId]);
+    await client.query(
+      'INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING',
+      [userId]
+    );
+    const curRes = await client.query(
+      'SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE',
+      [userId]
+    );
+    const previousBalance = Number(curRes.rows[0].balance);
+
+    let delta = 0;
+    if (mode === 'add') delta = amount;
+    else if (mode === 'deduct') delta = -amount;
+    else delta = amount - previousBalance;
+    delta = Number(delta.toFixed(2));
+
+    const updRes = await client.query(
+      'UPDATE meal_plan_wallet SET balance = balance + $1, updated_at = NOW() WHERE user_id = $2 RETURNING balance',
+      [delta, userId]
+    );
+    const newBalance = Number(updRes.rows[0].balance);
+
+    const txType = delta >= 0 ? 'credit_adjustment' : 'debit_adjustment';
+    await client.query(
+      `INSERT INTO meal_plan_wallet_transactions (user_id, amount, type, reason)
+       VALUES ($1, $2, $3, $4)`,
+      [userId, delta, txType, `Admin adjustment: ${reason}`]
+    );
+
+    await client.query('COMMIT');
+    res.json({ user_id: userId, previous_balance: previousBalance, balance: newBalance, delta });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('adjustUserWallet error:', err.message);
+    res.status(500).json({ message: 'Could not adjust wallet balance' });
+  } finally {
+    client.release();
+  }
+};
+
+// GET /api/meal-plans/admin/subscriptions/:subId/days — admin only.
+exports.getSubscriptionDaysAdmin = async (req, res) => {
+  const subId = Number(req.params.subId);
+  if (!Number.isInteger(subId) || subId <= 0) {
+    return res.status(400).json({ message: 'Invalid subscription ID' });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT id, date::text AS date, status, collected_at, opted_out_at
+       FROM meal_plan_days
+       WHERE subscription_id = $1
+       ORDER BY date ASC`,
+      [subId]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('getSubscriptionDaysAdmin error:', err.message);
+    res.status(500).json({ message: 'Could not load subscription days' });
+  }
+};
+
+// PATCH /api/meal-plans/admin/days/:dayId/status — admin only.
+exports.overrideMealDayStatus = async (req, res) => {
+  const dayId = Number(req.params.dayId);
+  const status = String(req.body.status || '').trim();
+  const allowed = ['pending', 'confirmed', 'collected', 'opted_out', 'no_show'];
+
+  if (!Number.isInteger(dayId) || dayId <= 0) {
+    return res.status(400).json({ message: 'Invalid day ID' });
+  }
+  if (!allowed.includes(status)) {
+    return res.status(400).json({ message: `status must be one of: ${allowed.join(', ')}` });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE meal_plan_days
+       SET status = $1,
+           collected_at = CASE WHEN $1 = 'collected' THEN COALESCE(collected_at, NOW()) ELSE NULL END,
+           opted_out_at = CASE WHEN $1 = 'opted_out' THEN COALESCE(opted_out_at, NOW()) ELSE NULL END
+       WHERE id = $2
+       RETURNING id, date::text AS date, status, collected_at, opted_out_at`,
+      [status, dayId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Meal day not found' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('overrideMealDayStatus error:', err.message);
+    res.status(500).json({ message: 'Could not update meal day status' });
   }
 };
 

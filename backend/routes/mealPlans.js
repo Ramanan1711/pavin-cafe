@@ -57,6 +57,9 @@ router.get('/today-stats', requireRole('kitchen', 'admin'), mealPlanController.g
 
 // --- Admin (Phase 1) ---
 router.get('/admin/wallet-overview', requireAdmin, mealPlanController.getWalletOverview);
+router.post('/admin/wallet-adjust', requireAdmin, mealPlanController.adjustUserWallet);
+router.get('/admin/subscriptions/:subId/days', requireAdmin, mealPlanController.getSubscriptionDaysAdmin);
+router.patch('/admin/days/:dayId/status', requireAdmin, mealPlanController.overrideMealDayStatus);
 router.post('/', requireAdmin, validate(schemas.mealPlan), mealPlanController.createMealPlan);
 router.get('/', requireAdmin, mealPlanController.getAllMealPlans);
 router.get('/:id', requireAdmin, validate(schemas.idParam), mealPlanController.getMealPlan);

@@ -186,6 +186,15 @@ export default function MealPlans() {
   const [wallets, setWallets] = useState([]);
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletFilter, setWalletFilter] = useState('all');
+  const [walletSearch, setWalletSearch] = useState('');
+  const [adjustModal, setAdjustModal] = useState(null);
+  const [adjustingWallet, setAdjustingWallet] = useState(false);
+
+  // Day-status override modal (Subscribers tab)
+  const [manageDaysSub, setManageDaysSub] = useState(null);
+  const [manageDays, setManageDays] = useState([]);
+  const [manageDaysLoading, setManageDaysLoading] = useState(false);
+  const [updatingDayId, setUpdatingDayId] = useState(null);
 
   // Floors tab
   const [floors, setFloors] = useState([]);
@@ -669,10 +678,87 @@ export default function MealPlans() {
   };
 
   const filteredWallets = wallets.filter((w) => {
-    if (walletFilter === 'positive') return Number(w.balance) > 0;
-    if (walletFilter === 'negative') return Number(w.balance) < 0;
-    return true;
+    if (walletFilter === 'positive' && !(Number(w.balance) > 0)) return false;
+    if (walletFilter === 'negative' && !(Number(w.balance) < 0)) return false;
+    const q = walletSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(w.customer_name || '').toLowerCase().includes(q) ||
+      String(w.customer_email || '').toLowerCase().includes(q) ||
+      String(w.pis_id || '').toLowerCase().includes(q)
+    );
   });
+
+  const openAdjustWallet = (w) => {
+    setAdjustModal({
+      user_id: w.user_id,
+      customer_name: w.customer_name,
+      customer_email: w.customer_email,
+      pis_id: w.pis_id,
+      balance: Number(w.balance),
+      mode: 'add',
+      amount: '',
+      reason: '',
+    });
+  };
+
+  const saveWalletAdjust = async (e) => {
+    e.preventDefault();
+    if (!adjustModal) return;
+    const num = Number(adjustModal.amount);
+    if (!Number.isFinite(num) || (adjustModal.mode !== 'set' && num <= 0)) {
+      return toast.error('Enter a valid amount');
+    }
+    if (!adjustModal.reason.trim()) {
+      return toast.error('Reason is required');
+    }
+    setAdjustingWallet(true);
+    try {
+      const res = await API.post('/meal-plans/admin/wallet-adjust', {
+        user_id: adjustModal.user_id,
+        mode: adjustModal.mode,
+        amount: num,
+        reason: adjustModal.reason.trim(),
+      });
+      toast.success(`Wallet updated: ₹${Number(res.data.balance).toFixed(2)}`);
+      setWallets((prev) =>
+        prev.map((w) => (w.user_id === adjustModal.user_id ? { ...w, balance: res.data.balance } : w))
+      );
+      setAdjustModal(null);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update wallet');
+    } finally {
+      setAdjustingWallet(false);
+    }
+  };
+
+  const openManageDays = async (sub) => {
+    setManageDaysSub(sub);
+    setManageDays([]);
+    setManageDaysLoading(true);
+    try {
+      const res = await API.get(`/meal-plans/admin/subscriptions/${sub.id}/days`);
+      setManageDays(res.data);
+    } catch {
+      toast.error('Could not load meal days');
+      setManageDaysSub(null);
+    } finally {
+      setManageDaysLoading(false);
+    }
+  };
+
+  const updateDayStatus = async (dayId, newStatus) => {
+    setUpdatingDayId(dayId);
+    try {
+      const res = await API.patch(`/meal-plans/admin/days/${dayId}/status`, { status: newStatus });
+      setManageDays((prev) => prev.map((d) => (d.id === dayId ? res.data : d)));
+      toast.success(`Updated ${res.data.date} to ${res.data.status}`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update day status');
+    } finally {
+      setUpdatingDayId(null);
+    }
+  };
 
   return (
     <div style={s.container}>
@@ -896,6 +982,7 @@ export default function MealPlans() {
                           <th style={s.th}>Amount Paid</th>
                           <th style={s.th}>Wallet Balance</th>
                           <th style={s.th}>Status</th>
+                          <th style={s.th}>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -921,6 +1008,9 @@ export default function MealPlans() {
                                 {sub.status}
                               </span>
                             </td>
+                            <td style={s.td}>
+                              <button style={s.smallBtn} onClick={() => openManageDays(sub)}>Manage Days</button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -936,10 +1026,18 @@ export default function MealPlans() {
         {tab === 'wallet' && (
           walletLoading ? <p style={s.loadingText}>Loading wallet balances...</p> : (
             <div>
-              <div style={s.filterBar}>
-                <button style={walletFilter === 'all' ? s.filterBtnActive : s.filterBtn} onClick={() => setWalletFilter('all')}>All</button>
-                <button style={walletFilter === 'positive' ? s.filterBtnActive : s.filterBtn} onClick={() => setWalletFilter('positive')}>Positive</button>
-                <button style={walletFilter === 'negative' ? s.filterBtnActive : s.filterBtn} onClick={() => setWalletFilter('negative')}>Negative</button>
+              <div style={{ ...s.filterBar, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button style={walletFilter === 'all' ? s.filterBtnActive : s.filterBtn} onClick={() => setWalletFilter('all')}>All</button>
+                  <button style={walletFilter === 'positive' ? s.filterBtnActive : s.filterBtn} onClick={() => setWalletFilter('positive')}>Positive</button>
+                  <button style={walletFilter === 'negative' ? s.filterBtnActive : s.filterBtn} onClick={() => setWalletFilter('negative')}>Negative</button>
+                </div>
+                <input
+                  style={{ ...s.input, maxWidth: '280px', marginBottom: 0 }}
+                  placeholder="Search PIS ID, name, or email..."
+                  value={walletSearch}
+                  onChange={(e) => setWalletSearch(e.target.value)}
+                />
               </div>
               {filteredWallets.length === 0 ? (
                 <div style={s.empty}><p style={s.emptyText}>No wallet balances to show.</p></div>
@@ -948,19 +1046,25 @@ export default function MealPlans() {
                   <thead>
                     <tr style={s.tableHeader}>
                       <th style={s.th}>Customer</th>
+                      <th style={s.th}>PIS ID</th>
                       <th style={s.th}>Email</th>
                       <th style={s.th}>Wallet Balance</th>
+                      <th style={s.th}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredWallets.map((w) => (
                       <tr key={w.user_id} style={s.tr}>
                         <td style={s.td}>{w.customer_name}</td>
+                        <td style={s.td}>{w.pis_id || '-'}</td>
                         <td style={s.td}>{w.customer_email}</td>
                         <td style={s.td}>
                           <span style={{ color: Number(w.balance) < 0 ? '#e53935' : '#2e7d32', fontWeight: 'bold' }}>
                             ₹{Number(w.balance).toFixed(2)}
                           </span>
+                        </td>
+                        <td style={s.td}>
+                          <button style={s.smallBtn} onClick={() => openAdjustWallet(w)}>Adjust Wallet</button>
                         </td>
                       </tr>
                     ))}
@@ -1261,6 +1365,104 @@ export default function MealPlans() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {adjustModal && (
+        <div style={s.modal}>
+          <div style={s.modalContent}>
+            <h2 style={s.formTitle}>Adjust Wallet — {adjustModal.customer_name}</h2>
+            <p style={{ margin: '0 0 12px', color: '#555', fontSize: '13px' }}>
+              {adjustModal.pis_id ? `PIS: ${adjustModal.pis_id} · ` : ''}{adjustModal.customer_email} · Current: <b>₹{adjustModal.balance.toFixed(2)}</b>
+            </p>
+            <form onSubmit={saveWalletAdjust}>
+              <label style={s.fieldLabel}>Action</label>
+              <select
+                style={s.input}
+                value={adjustModal.mode}
+                onChange={(e) => setAdjustModal({ ...adjustModal, mode: e.target.value })}
+              >
+                <option value="add">Add (+ Credit)</option>
+                <option value="deduct">Deduct (- Debit)</option>
+                <option value="set">Set Exact Balance</option>
+              </select>
+
+              <label style={s.fieldLabel}>Amount (₹)</label>
+              <input
+                style={s.input}
+                type="number"
+                step="0.01"
+                value={adjustModal.amount}
+                onChange={(e) => setAdjustModal({ ...adjustModal, amount: e.target.value })}
+                placeholder="e.g. 40"
+                required
+              />
+
+              <label style={s.fieldLabel}>Reason (Audit Log)</label>
+              <input
+                style={s.input}
+                value={adjustModal.reason}
+                onChange={(e) => setAdjustModal({ ...adjustModal, reason: e.target.value })}
+                placeholder="e.g. Reversal of no-show penalty"
+                required
+              />
+
+              <div style={s.modalActions}>
+                <button type="button" style={s.cancelBtn} onClick={() => setAdjustModal(null)} disabled={adjustingWallet}>Cancel</button>
+                <button type="submit" style={s.submitBtnSmall} disabled={adjustingWallet}>
+                  {adjustingWallet ? 'Saving...' : 'Save Adjustment'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {manageDaysSub && (
+        <div style={s.modal}>
+          <div style={s.modalContent}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h2 style={{ ...s.formTitle, margin: 0 }}>
+                Meal Days — {manageDaysSub.subscriber_name || manageDaysSub.customer_name} {manageDaysSub.pis_id ? `(${manageDaysSub.pis_id})` : ''}
+              </h2>
+              <button type="button" style={s.smallBtn} onClick={() => setManageDaysSub(null)}>✕</button>
+            </div>
+            {manageDaysLoading ? (
+              <p style={s.loadingText}>Loading meal days...</p>
+            ) : (
+              <div style={{ maxHeight: '420px', overflowY: 'auto' }}>
+                <table style={s.table}>
+                  <thead>
+                    <tr style={s.tableHeader}>
+                      <th style={s.th}>Date</th>
+                      <th style={s.th}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {manageDays.map((d) => (
+                      <tr key={d.id} style={s.tr}>
+                        <td style={s.td}>{fmtReportDate(d.date)}</td>
+                        <td style={s.td}>
+                          <select
+                            style={{ ...s.input, marginBottom: 0, padding: '6px 8px' }}
+                            value={d.status}
+                            disabled={updatingDayId === d.id}
+                            onChange={(e) => updateDayStatus(d.id, e.target.value)}
+                          >
+                            <option value="pending">pending</option>
+                            <option value="confirmed">confirmed</option>
+                            <option value="collected">collected</option>
+                            <option value="opted_out">opted_out</option>
+                            <option value="no_show">no_show</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
