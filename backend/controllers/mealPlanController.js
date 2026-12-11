@@ -1307,7 +1307,11 @@ exports.scanMealDay = async (req, res) => {
       });
     }
 
-    // Block collection if wallet balance is below the per-day cost (lock row to prevent concurrent overdrafts)
+    // Ensure wallet row exists and lock it before checking balance to prevent concurrent overdrafts
+    await client.query(
+      'INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING',
+      [day.user_id]
+    );
     const walletCheck = await client.query(
       'SELECT balance FROM meal_plan_wallet WHERE user_id = $1 FOR UPDATE',
       [day.user_id]
@@ -1321,10 +1325,6 @@ exports.scanMealDay = async (req, res) => {
     await client.query(`UPDATE meal_plan_days SET status = 'collected', collected_at = NOW() WHERE id = $1`, [day.id]);
 
     const deductAmount = Number(day.customer_price_per_day);
-    await client.query(
-      'INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING',
-      [day.user_id]
-    );
     await client.query(
       'UPDATE meal_plan_wallet SET balance = balance - $1, updated_at = NOW() WHERE user_id = $2',
       [deductAmount, day.user_id]
