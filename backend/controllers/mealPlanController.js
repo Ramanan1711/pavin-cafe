@@ -348,18 +348,29 @@ exports.manualAddSubscriber = async (req, res) => {
       );
     }
 
-    const walletBalance = remainingDates.length * pricePerDay;
+    const walletCredit = Number((remainingDates.length * pricePerDay).toFixed(2));
+    await client.query('SELECT pg_advisory_xact_lock($1)', [user.id]);
     await client.query(
-      `INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, $2)
-       ON CONFLICT (user_id) DO UPDATE SET balance = $2, updated_at = NOW()`,
-      [user.id, walletBalance.toFixed(2)]
+      'INSERT INTO meal_plan_wallet (user_id, balance) VALUES ($1, 0) ON CONFLICT (user_id) DO NOTHING',
+      [user.id]
     );
+    const walletUpdateRes = await client.query(
+      'UPDATE meal_plan_wallet SET balance = balance + $1, updated_at = NOW() WHERE user_id = $2 RETURNING balance',
+      [walletCredit, user.id]
+    );
+    if (walletCredit > 0) {
+      await client.query(
+        `INSERT INTO meal_plan_wallet_transactions (user_id, amount, type, reason, subscription_id)
+         VALUES ($1, $2, 'credit_subscription', $3, $4)`,
+        [user.id, walletCredit, `Meal plan subscription #${subscriptionId} (manual)`, subscriptionId]
+      );
+    }
 
     await client.query('COMMIT');
     res.status(201).json({
       subscription_id: subscriptionId,
       user_name: user.name,
-      wallet_balance: walletBalance,
+      wallet_balance: Number(walletUpdateRes.rows[0].balance),
     });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
