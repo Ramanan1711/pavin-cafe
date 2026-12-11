@@ -187,7 +187,7 @@ export default function Menu() {
           name: user.name,
           email: user.email,
         },
-        theme: { color: '#02457A' },
+        theme: { color: '#31929b' },
       };
       const rzp = new window.Razorpay(options);
       rzp.on('payment.failed', async () => {
@@ -245,16 +245,21 @@ export default function Menu() {
           to { transform: rotate(360deg); }
         }
         * { box-sizing: border-box; }
-        body { margin: 0; background: #f0f4f8; }
+        body { margin: 0; background: #edf5f6; }
       `}</style>
 
       {/* ── HEADER ── */}
       <div style={styles.header}>
         <div style={styles.headerLeft}>
-          <h1 style={styles.headerTitle}>🍽️ Pavin Cafeteria</h1>
-          <p style={styles.headerSub}>
-            {isGuest ? '👤 Browsing as Guest' : `Hi, ${user.name?.split(' ')[0] || 'there'} 👋`}
-          </p>
+          <div style={styles.logoBadge}>
+            <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" style={styles.logoImg} />
+          </div>
+          <div>
+            <h1 style={styles.headerTitle}>Pavin Cafeteria</h1>
+            <p style={styles.headerSub}>
+              {isGuest ? '👤 Browsing as Guest' : `Hi, ${user.name?.split(' ')[0] || 'there'} 👋`}
+            </p>
+          </div>
         </div>
         <div style={styles.headerActions}>
           {isGuest ? (
@@ -263,6 +268,7 @@ export default function Menu() {
             <>
               <button style={styles.headerIconBtn} title="My Orders" onClick={() => navigate('/orders')}>📋</button>
               <button style={styles.headerIconBtn} title="Profile" onClick={() => navigate('/profile')}>👤</button>
+              <button style={styles.logoutHeaderBtn} title="Logout" onClick={logout}>Logout</button>
             </>
           )}
         </div>
@@ -497,44 +503,55 @@ const styles = {
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    background: '#f0f4f8',
+    background: '#edf5f6',
     gap: '16px',
   },
   loadingSpinner: {
     width: '40px',
     height: '40px',
-    border: '4px solid #D6EBEE',
-    borderTop: '4px solid #02457A',
+    border: '4px solid #cde4e8',
+    borderTop: '4px solid #31929b',
     borderRadius: '50%',
     animation: 'spin 0.8s linear infinite',
   },
-  loadingText: { color: '#02457A', fontWeight: '600', fontSize: '15px' },
+  loadingText: { color: '#175963', fontWeight: '600', fontSize: '15px' },
 
   /* Header */
   header: {
-    background: 'linear-gradient(135deg, #001B48 0%, #02457A 100%)',
-    padding: '20px 20px 16px',
+    background: 'linear-gradient(145deg, #0b2d33 0%, #154d55 55%, #237882 100%)',
+    padding: '16px 20px 14px',
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: '12px',
   },
-  headerLeft: {},
+  headerLeft: { display: 'flex', alignItems: 'center', gap: '12px' },
+  logoBadge: {
+    background: '#ffffff',
+    borderRadius: '12px',
+    padding: '5px 10px',
+    boxShadow: '0 4px 12px rgba(6, 28, 32, 0.24)',
+    display: 'inline-flex',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  logoImg: { height: '30px', width: 'auto', display: 'block', objectFit: 'contain' },
   headerTitle: {
-    fontSize: '22px',
+    fontSize: '19px',
     color: 'white',
     fontWeight: '800',
     margin: 0,
-    letterSpacing: '-0.3px',
+    letterSpacing: '-0.2px',
   },
   headerSub: {
-    fontSize: '13px',
-    color: '#97CADB',
-    margin: '4px 0 0',
+    fontSize: '12px',
+    color: '#c4eaee',
+    margin: '2px 0 0',
   },
   headerActions: { display: 'flex', gap: '8px', alignItems: 'center' },
   headerIconBtn: {
-    background: 'rgba(255,255,255,0.15)',
-    border: '1px solid rgba(255,255,255,0.2)',
+    background: 'rgba(255,255,255,0.14)',
+    border: '1px solid rgba(214,236,244,0.28)',
     borderRadius: '10px',
     width: '38px',
     height: '38px',
@@ -544,9 +561,19 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
   },
+  logoutHeaderBtn: {
+    background: 'rgba(255,255,255,0.12)',
+    color: '#ffffff',
+    border: '1px solid rgba(214,236,244,0.35)',
+    borderRadius: '10px',
+    padding: '8px 12px',
+    fontSize: '12px',
+    fontWeight: '700',
+    cursor: 'pointer',
+  },
   loginHeaderBtn: {
     background: 'white',
-    color: '#02457A',
+    color: '#0e3b43',
     border: 'none',
     borderRadius: '10px',
     padding: '8px 18px',
@@ -557,15 +584,15 @@ const styles = {
 
   /* Quick Nav */
   quickNav: {
-    background: '#02457A',
-    padding: '0 16px 16px',
+    background: 'linear-gradient(180deg, #16525a 0%, #1b656e 100%)',
+    padding: '2px 16px 16px',
     display: 'flex',
     gap: '12px',
   },
   quickNavBtn: {
     flex: 1,
-    background: 'rgba(255,255,255,0.12)',
-    border: '1px solid rgba(255,255,255,0.2)',
+    background: 'rgba(255,255,255,0.14)',
+    border: '1px solid rgba(214,236,244,0.28)',
     borderRadius: '14px',
     padding: '12px 8px',
     cursor: 'pointer',
@@ -592,16 +619,16 @@ const styles = {
   mealTabsWrap: {
     display: 'flex',
     background: 'white',
-    borderBottom: '2px solid #e8f0f5',
+    borderBottom: '2px solid #d8ebee',
     padding: '0 16px',
-    boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+    boxShadow: '0 2px 10px rgba(14,59,67,0.06)',
   },
   mealTab: {
     flex: 1,
     padding: '14px 6px',
     border: 'none',
     background: 'none',
-    color: '#888',
+    color: '#6b888e',
     fontSize: '14px',
     fontWeight: '500',
     cursor: 'pointer',
@@ -616,10 +643,10 @@ const styles = {
     padding: '14px 6px',
     border: 'none',
     background: 'none',
-    color: '#001B48',
+    color: '#0e3b43',
     fontSize: '14px',
     fontWeight: '700',
-    borderBottom: '3px solid #02457A',
+    borderBottom: '3px solid #31929b',
     cursor: 'pointer',
     position: 'relative',
     display: 'flex',
@@ -646,30 +673,30 @@ const styles = {
   },
   mealBannerOpen: { background: '#e8f5e9', color: '#2e7d32' },
   mealBannerClosed: { background: '#f5f5f5', color: '#757575' },
-  mealBannerDefault: { background: '#e3f2fd', color: '#1565C0' },
+  mealBannerDefault: { background: '#e4f3f5', color: '#175963' },
 
   /* Body */
   body: {
     padding: '16px',
-    maxWidth: '520px',
+    maxWidth: '540px',
     margin: '0 auto',
   },
 
   /* Empty / Closed states */
   closedState: { textAlign: 'center', padding: '70px 20px' },
   closedEmoji: { fontSize: '52px', marginBottom: '16px' },
-  closedTitle: { fontSize: '20px', fontWeight: '700', color: '#001B48', margin: '0 0 8px' },
-  closedSub: { fontSize: '14px', color: '#97CADB' },
+  closedTitle: { fontSize: '20px', fontWeight: '700', color: '#0e3b43', margin: '0 0 8px' },
+  closedSub: { fontSize: '14px', color: '#537178' },
   emptyState: { textAlign: 'center', padding: '70px 20px' },
   emptyEmoji: { fontSize: '52px', marginBottom: '16px' },
-  emptyTitle: { fontSize: '18px', fontWeight: '700', color: '#001B48' },
+  emptyTitle: { fontSize: '18px', fontWeight: '700', color: '#0e3b43' },
 
   /* Menu sections */
   section: { marginBottom: '24px' },
   categoryTitle: {
     fontSize: '16px',
     fontWeight: '700',
-    color: '#001B48',
+    color: '#0e3b43',
     margin: '0 0 10px',
     paddingLeft: '4px',
   },
@@ -681,35 +708,46 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: '14px',
-    boxShadow: '0 2px 10px rgba(0,27,72,0.07)',
+    border: '1px solid #d5e8eb',
+    boxShadow: '0 4px 14px rgba(14,59,67,0.06)',
   },
   cardDisabled: { opacity: 0.5 },
-  cardEmoji: { fontSize: '38px', width: '48px', textAlign: 'center', flexShrink: 0 },
+  cardEmoji: {
+    fontSize: '30px',
+    width: '50px',
+    height: '50px',
+    borderRadius: '14px',
+    background: '#edf7f8',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
   cardInfo: { flex: 1, minWidth: 0 },
   itemName: {
     fontSize: '15px',
     fontWeight: '600',
-    color: '#001B48',
+    color: '#0e3b43',
     margin: '0 0 4px',
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
   },
-  itemPrice: { fontSize: '15px', fontWeight: '700', color: '#02457A', margin: 0 },
+  itemPrice: { fontSize: '15px', fontWeight: '700', color: '#1b656e', margin: 0 },
   cardAction: { flexShrink: 0 },
   closedLabel: {
     fontSize: '11px',
-    color: '#bbb',
+    color: '#9eb3b7',
     fontWeight: '600',
-    border: '1.5px solid #e0e0e0',
+    border: '1.5px solid #d8ebee',
     borderRadius: '8px',
     padding: '6px 8px',
     cursor: 'pointer',
   },
   addBtn: {
-    background: 'white',
-    color: '#02457A',
-    border: '2px solid #02457A',
+    background: '#f3fafb',
+    color: '#1b656e',
+    border: '2px solid #31929b',
     borderRadius: '10px',
     padding: '7px 16px',
     fontSize: '13px',
@@ -721,9 +759,9 @@ const styles = {
   qtyBtn: {
     width: '30px',
     height: '30px',
-    border: '2px solid #02457A',
+    border: '2px solid #31929b',
     background: 'white',
-    color: '#02457A',
+    color: '#1b656e',
     borderRadius: '50%',
     fontSize: '18px',
     cursor: 'pointer',
@@ -733,7 +771,7 @@ const styles = {
     lineHeight: 1,
     fontWeight: '700',
   },
-  qtyNum: { fontSize: '16px', fontWeight: '700', color: '#001B48', minWidth: '18px', textAlign: 'center' },
+  qtyNum: { fontSize: '16px', fontWeight: '700', color: '#0e3b43', minWidth: '18px', textAlign: 'center' },
 
   /* Cart Bar */
   cartBar: {
@@ -743,14 +781,14 @@ const styles = {
     transform: 'translateX(-50%)',
     width: 'calc(100% - 32px)',
     maxWidth: '488px',
-    background: 'linear-gradient(135deg, #001B48, #02457A)',
+    background: 'linear-gradient(135deg, #0e3b43 0%, #1b656e 55%, #31929b 100%)',
     borderRadius: '16px',
     padding: '16px 20px',
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
     cursor: 'pointer',
-    boxShadow: '0 8px 24px rgba(2,69,122,0.4)',
+    boxShadow: '0 10px 26px rgba(14,59,67,0.38)',
   },
   cartBadge: {
     background: 'rgba(255,255,255,0.25)',
@@ -784,12 +822,12 @@ const styles = {
     textAlign: 'center',
   },
   promptEmoji: { fontSize: '40px', marginBottom: '12px' },
-  promptTitle: { fontSize: '22px', fontWeight: '800', color: '#001B48', margin: '0 0 8px' },
-  promptSub: { fontSize: '14px', color: '#666', margin: '0 0 24px', lineHeight: 1.5 },
+  promptTitle: { fontSize: '22px', fontWeight: '800', color: '#0e3b43', margin: '0 0 8px' },
+  promptSub: { fontSize: '14px', color: '#537178', margin: '0 0 24px', lineHeight: 1.5 },
   promptLoginBtn: {
     width: '100%',
     padding: '14px',
-    background: '#02457A',
+    background: 'linear-gradient(135deg, #1b656e 0%, #31929b 100%)',
     color: 'white',
     border: 'none',
     borderRadius: '12px',
@@ -832,9 +870,9 @@ const styles = {
     alignItems: 'center',
     marginBottom: '20px',
   },
-  cartModalTitle: { fontSize: '20px', fontWeight: '800', color: '#001B48', margin: 0 },
+  cartModalTitle: { fontSize: '20px', fontWeight: '800', color: '#0e3b43', margin: 0 },
   closeBtn: {
-    background: '#f0f0f0',
+    background: '#edf5f6',
     border: 'none',
     borderRadius: '50%',
     width: '34px',
@@ -842,7 +880,7 @@ const styles = {
     fontSize: '14px',
     cursor: 'pointer',
     fontWeight: '700',
-    color: '#555',
+    color: '#175963',
   },
   cartItems: { marginBottom: '4px' },
   cartItem: {
@@ -851,38 +889,38 @@ const styles = {
     alignItems: 'center',
     paddingBottom: '14px',
     marginBottom: '14px',
-    borderBottom: '1px solid #f0f0f0',
+    borderBottom: '1px solid #e6f2f4',
   },
   cartItemLeft: { flex: 1 },
-  cartItemName: { display: 'block', fontSize: '15px', fontWeight: '600', color: '#001B48', marginBottom: '4px' },
-  cartItemPrice: { display: 'block', fontSize: '14px', fontWeight: '700', color: '#02457A' },
+  cartItemName: { display: 'block', fontSize: '15px', fontWeight: '600', color: '#0e3b43', marginBottom: '4px' },
+  cartItemPrice: { display: 'block', fontSize: '14px', fontWeight: '700', color: '#1b656e' },
   cartTotalRow: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '14px 0',
-    borderTop: '2px solid #e8f0f5',
+    borderTop: '2px solid #d8ebee',
     marginBottom: '4px',
   },
-  cartTotalLabel: { fontSize: '17px', fontWeight: '700', color: '#001B48' },
-  cartTotalAmount: { fontSize: '20px', fontWeight: '800', color: '#02457A' },
+  cartTotalLabel: { fontSize: '17px', fontWeight: '700', color: '#0e3b43' },
+  cartTotalAmount: { fontSize: '20px', fontWeight: '800', color: '#1b656e' },
   slotSection: { marginTop: '16px', marginBottom: '4px' },
-  slotTitle: { fontSize: '15px', fontWeight: '700', color: '#001B48', margin: '0 0 10px' },
+  slotTitle: { fontSize: '15px', fontWeight: '700', color: '#0e3b43', margin: '0 0 10px' },
   slotGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' },
   slotCard: {
     borderRadius: '12px',
     padding: '12px',
     cursor: 'pointer',
-    border: '2px solid #e8f0f5',
+    border: '2px solid #d8ebee',
     textAlign: 'center',
   },
-  slotCardActive: { border: '2px solid #02457A', background: '#f0f6ff' },
-  slotName: { fontSize: '14px', fontWeight: '700', color: '#001B48', margin: '0 0 4px' },
-  slotTime: { fontSize: '12px', color: '#018ABE', margin: 0 },
+  slotCardActive: { border: '2px solid #31929b', background: '#edf7f8' },
+  slotName: { fontSize: '14px', fontWeight: '700', color: '#0e3b43', margin: '0 0 4px' },
+  slotTime: { fontSize: '12px', color: '#267b84', margin: 0 },
   placeOrderBtn: {
     width: '100%',
     padding: '15px',
-    background: 'linear-gradient(135deg, #001B48, #02457A)',
+    background: 'linear-gradient(135deg, #0e3b43 0%, #1b656e 55%, #31929b 100%)',
     color: 'white',
     border: 'none',
     borderRadius: '14px',
