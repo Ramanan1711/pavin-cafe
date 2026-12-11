@@ -335,6 +335,20 @@ export default function MealPlanSubscribe() {
                       );
                     }
                     if (m.status === 'pending' && !m.can_opt_out) {
+                      if (m.insufficient_balance) {
+                        return (
+                          <div style={{ ...s.mealCardConfirmed, borderColor: '#e53935', background: '#fff5f5' }}>
+                            <p style={{ ...s.mealCardHeading, color: '#c62828' }}>⚠️ Insufficient Wallet Balance — QR Disabled</p>
+                            <p style={s.mealCardPlan}>{m.plan_name}</p>
+                            <p style={s.mealCardDate}>
+                              Wallet: ₹{Number(m.wallet_balance ?? 0).toFixed(2)} · Meal price: ₹{Number(m.meal_price ?? 0).toFixed(0)}
+                            </p>
+                            <button style={s.optOutBtn} onClick={() => setTab('wallet')}>
+                              💳 Recharge Wallet to Enable QR
+                            </button>
+                          </div>
+                        );
+                      }
                       return (
                         <div style={s.mealCardConfirmed}>
                           <p style={s.mealCardHeading}>✅ Today's meal confirmed</p>
@@ -344,6 +358,20 @@ export default function MealPlanSubscribe() {
                       );
                     }
                     if (m.status === 'confirmed') {
+                      if (m.insufficient_balance || !m.qr_token) {
+                        return (
+                          <div style={{ ...s.mealCardConfirmed, borderColor: '#e53935', background: '#fff5f5' }}>
+                            <p style={{ ...s.mealCardHeading, color: '#c62828' }}>⚠️ Insufficient Wallet Balance — QR Disabled</p>
+                            <p style={s.mealCardPlan}>{m.plan_name}</p>
+                            <p style={s.mealCardDate}>
+                              Wallet: ₹{Number(m.wallet_balance ?? 0).toFixed(2)} · Meal price: ₹{Number(m.meal_price ?? 0).toFixed(0)}
+                            </p>
+                            <button style={s.optOutBtn} onClick={() => setTab('wallet')}>
+                              💳 Recharge Wallet to Enable QR
+                            </button>
+                          </div>
+                        );
+                      }
                       return (
                         <div style={s.mealCardConfirmed}>
                           <p style={s.mealCardHeading}>✅ Today's meal confirmed — Show QR to collect</p>
