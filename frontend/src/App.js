@@ -23,21 +23,63 @@ import Profile from './pages/Profile';
 import TVDisplay from './pages/TVDisplay';
 import './index.css';
 
-const PrivateRoute = ({ children }) => {
+function isTokenExpired(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function getStoredAuth() {
   const token = localStorage.getItem('token');
-  return token ? children : <Navigate to="/login" />;
+  if (!token || isTokenExpired(token)) {
+    if (token) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+    }
+    return { token: null, user: {} };
+  }
+  try {
+    return { token, user: JSON.parse(localStorage.getItem('user') || '{}') };
+  } catch {
+    return { token, user: {} };
+  }
+}
+
+function roleHomePath(role) {
+  if (role === 'admin') return '/admin';
+  if (role === 'kitchen') return '/kitchen';
+  if (role === 'tv') return '/tv';
+  return '/menu';
+}
+
+const RootRedirect = () => {
+  const { token, user } = getStoredAuth();
+  return <Navigate to={token ? roleHomePath(user.role) : '/login'} replace />;
+};
+
+const LoginRoute = () => {
+  const { token, user } = getStoredAuth();
+  return token ? <Navigate to={roleHomePath(user.role)} replace /> : <Login />;
+};
+
+const PrivateRoute = ({ children }) => {
+  const { token } = getStoredAuth();
+  return token ? children : <Navigate to="/login" replace />;
 };
 
 const AdminRoute = ({ children }) => {
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
-  return user.role === 'admin' ? children : <Navigate to="/menu" />;
+  const { token, user } = getStoredAuth();
+  if (!token) return <Navigate to="/login" replace />;
+  return user.role === 'admin' ? children : <Navigate to="/menu" replace />;
 };
 
 const TvRoute = ({ children }) => {
-  const token = localStorage.getItem('token');
-  if (!token) return <Navigate to="/login" />;
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
-  return ['tv', 'kitchen', 'admin'].includes(user.role) ? children : <Navigate to="/menu" />;
+  const { token, user } = getStoredAuth();
+  if (!token) return <Navigate to="/login" replace />;
+  return ['tv', 'kitchen', 'admin'].includes(user.role) ? children : <Navigate to="/menu" replace />;
 };
 
 function App() {
@@ -45,8 +87,8 @@ function App() {
     <BrowserRouter>
       <Toaster position="top-center" />
       <Routes>
-        <Route path="/" element={<Navigate to="/login" />} />
-        <Route path="/login" element={<Login />} />
+        <Route path="/" element={<RootRedirect />} />
+        <Route path="/login" element={<LoginRoute />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/menu" element={<PrivateRoute><Menu /></PrivateRoute>} />
         <Route path="/orders" element={<PrivateRoute><Orders /></PrivateRoute>} />
