@@ -136,7 +136,7 @@ cron.schedule('*/15 * * * *', async () => {
 // fail node-cron's own validation — writing the IST time directly sidesteps
 // that conversion entirely rather than trying to get the arithmetic right.
 let confirmMealsRunning = false;
-cron.schedule('0 6 * * *', async () => {
+cron.schedule('0 8 * * *', async () => {
   if (confirmMealsRunning) return;
   confirmMealsRunning = true;
   try {
