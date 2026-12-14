@@ -330,7 +330,7 @@ export default function MealPlanSubscribe() {
                     if (m.status === 'pending' && m.can_opt_out) {
                       return (
                         <div style={s.mealCardPending}>
-                          <p style={s.mealCardHeading}>Today's meal — Opt out by 6:00 AM</p>
+                          <p style={s.mealCardHeading}>Today's meal — Opt out by 8:00 AM</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                           <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
                           <button
@@ -428,7 +428,7 @@ export default function MealPlanSubscribe() {
                     if (m.status === 'pending' && m.can_opt_out) {
                       return (
                         <div style={s.mealCardPending}>
-                          <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 6:00 AM</p>
+                          <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 8:00 AM</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                           <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
                           <button

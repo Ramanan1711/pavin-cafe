@@ -1245,25 +1245,25 @@ const addDaysIST = (dateStr, n) => {
   return dt.toISOString().slice(0, 10);
 };
 const nowHHMM_IST = () =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
-const OPT_OUT_CUTOFF = '06:00';
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+const OPT_OUT_CUTOFF = '08:00';
 
 // Full IST wall-clock as a zero-padded "YYYY-MM-DDTHH:MM:SS" string - lets a
-// window spanning midnight (today 12:00 -> tomorrow 06:00) be checked with a
+// window spanning midnight (today 12:00 -> tomorrow 08:00) be checked with a
 // plain lexicographic compare, same trick nowHHMM_IST already relies on.
 const nowDateTimeIST = () => {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',
     year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
   }).formatToParts(new Date());
   const get = (type) => parts.find((p) => p.type === type)?.value;
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}`;
 };
 const TOMORROW_OPT_OUT_OPEN = '12:00';
 // Opt-out for `dayDate` opens at 12:00 IST the day before and closes at
-// 06:00 IST on `dayDate` itself - i.e. for tomorrow's meal, the window is
-// [today 12:00, tomorrow 06:00).
+// 08:00 IST on `dayDate` itself - i.e. for tomorrow's meal, the window is
+// [today 12:00, tomorrow 08:00).
 const inTomorrowOptOutWindow = (dayDate) => {
   const now = nowDateTimeIST();
   const windowStart = `${addDaysIST(dayDate, -1)}T${TOMORROW_OPT_OUT_OPEN}:00`;
@@ -1358,16 +1358,16 @@ exports.optOutMealDay = async (req, res) => {
     if (day.date === today) {
       if (nowHHMM_IST() >= OPT_OUT_CUTOFF) {
         await client.query('ROLLBACK');
-        return res.status(409).json({ message: 'Opt-out closes at 6:00 AM IST' });
+        return res.status(409).json({ message: 'Opt-out closes at 8:00 AM IST' });
       }
     } else if (day.date === tomorrow) {
       if (!inTomorrowOptOutWindow(day.date)) {
         await client.query('ROLLBACK');
-        return res.status(409).json({ message: "Opt-out for tomorrow's meal is open from 12:00 PM to 6:00 AM IST" });
+        return res.status(409).json({ message: "Opt-out for tomorrow's meal is open from 12:00 PM to 8:00 AM IST" });
       }
     } else {
       await client.query('ROLLBACK');
-      return res.status(409).json({ message: 'You can only opt out of today\'s meal before 6:00 AM, or tomorrow\'s meal between 12:00 PM and 6:00 AM' });
+      return res.status(409).json({ message: 'You can only opt out of today\'s meal before 8:00 AM, or tomorrow\'s meal between 12:00 PM and 8:00 AM' });
     }
     if (day.status !== 'pending') {
       await client.query('ROLLBACK');
@@ -1539,9 +1539,9 @@ exports.getTodayMealStats = async (req, res) => {
 
 // --- Cron jobs (wired up in server.js) ---
 
-// Daily 06:00 IST, right after the opt-out cutoff closes - confirms TODAY's
+// Daily 08:00 IST, right after the opt-out cutoff closes - confirms TODAY's
 // remaining pending days (not tomorrow's: the opt-out window for a day now
-// runs up to 6am on that same day, not 9pm the night before).
+// runs up to 8am on that same day, not 9pm the night before).
 exports.confirmTomorrowMeals = async () => {
   try {
     const today = todayIST();
