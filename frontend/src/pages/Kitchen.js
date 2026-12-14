@@ -22,7 +22,6 @@ const formatGeneratedAt = () => {
   const time = fmtIST(now, { hour: 'numeric', minute: '2-digit', hour12: true });
   return `${day} ${month} ${year}, ${time}`;
 };
-const inr = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
 // The kitchen counter uses a TVS BS i201s WL scanner in HID keyboard mode: it
 // "types" the QR payload then presses Enter. The payload is the order's public
@@ -457,7 +456,6 @@ export default function Kitchen() {
   ).sort((a, b) => b.qty - a.qty);
 
   const totalItemsCount = aggregatedItems.reduce((s, i) => s + i.qty, 0);
-  const totalRevenue = aggregatedItems.reduce((s, i) => s + i.value, 0);
 
   return (
     <div style={styles.container}>
