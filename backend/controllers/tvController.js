@@ -4,7 +4,7 @@ const pool = require('../config/db');
 //  - today's orders (IST calendar day)
 //  - regular (walk-up) orders, not pre-orders
 //  - paid orders
-//  - that are still in the kitchen: pending / preparing / ready
+//  - that are ready for pickup: status = 'ready'
 // Oldest first, so the TV reads top-to-bottom in the order food was requested.
 exports.getTvOrders = async (_req, res) => {
   try {
@@ -19,7 +19,7 @@ exports.getTvOrders = async (_req, res) => {
       JOIN users u ON u.id = o.user_id
       WHERE COALESCE(o.order_type, 'regular') = 'regular'
         AND o.payment_status = 'paid'
-        AND o.status IN ('pending', 'preparing', 'ready')
+        AND o.status = 'ready'
         AND o.created_at::timestamptz >=
             (date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')
       ORDER BY o.slot_name ASC NULLS LAST, o.created_at ASC

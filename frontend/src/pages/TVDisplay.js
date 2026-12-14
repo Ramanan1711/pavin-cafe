@@ -39,6 +39,10 @@ export default function TVDisplay() {
         navigate('/login', { replace: true });
         return;
       }
+      if (err.response?.status === 403) {
+        navigate('/menu', { replace: true });
+        return;
+      }
       // keep showing the last good snapshot, just flag it
       setConnIssue(true);
     }
@@ -55,7 +59,7 @@ export default function TVDisplay() {
     return () => clearInterval(t);
   }, []);
 
-  const readyCount = orders.filter((o) => o.status === 'ready').length;
+  const readyOrders = orders.filter((o) => o.status === 'ready');
 
   const clearKOTs = async () => {
     if (!window.confirm('Clear all pending KOTs? This cannot be undone.')) return;
@@ -76,21 +80,21 @@ export default function TVDisplay() {
           <button style={styles.clearBtn} onClick={clearKOTs}>Clear</button>
           <div style={styles.clock}>{clockFmt.format(now)}</div>
           <div style={styles.clockMeta}>
-            {connIssue ? '⚠ reconnecting…' : `${orders.length} active · ${readyCount} ready`}
+            {connIssue ? '⚠ reconnecting…' : `${readyOrders.length} ready for pickup`}
           </div>
         </div>
       </header>
 
-      {orders.length === 0 ? (
+      {readyOrders.length === 0 ? (
         <div style={styles.emptyWrap}>
           <div style={styles.emptyIcon}>🍳</div>
           <div style={styles.emptyText}>
-            {loadedOnce.current ? 'No active orders' : 'Loading orders…'}
+            {loadedOnce.current ? 'No orders ready for pickup' : 'Loading orders…'}
           </div>
         </div>
       ) : (
         <div style={styles.grid}>
-          {orders.map((o) => {
+          {readyOrders.map((o) => {
             const ready = o.status === 'ready';
             return (
               <div

@@ -41,7 +41,6 @@ export default function MealPlanSubscribe() {
   const [formErrors, setFormErrors] = useState({
     name: false, email: false, phone: false, phase: false, pis_id: false, building: false, floor: false, department: false,
   });
-  const [useWallet, setUseWallet] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [floors, setFloors] = useState([]);
 
@@ -65,7 +64,7 @@ export default function MealPlanSubscribe() {
   }, []);
 
   const loadWallet = useCallback(() => {
-    API.get('/meal-plans/my-wallet').then((res) => setWallet(res.data));
+    API.get('/meal-plans/my-wallet').then((res) => setWallet(res.data)).catch(() => {});
   }, []);
 
   const loadMySubs = useCallback(() => {
@@ -80,7 +79,15 @@ export default function MealPlanSubscribe() {
 
   useEffect(() => { loadAvailable(); loadWallet(); }, [loadAvailable, loadWallet]);
   useEffect(() => { API.get('/meal-plans/floors').then((res) => setFloors(res.data)).catch(() => {}); }, []);
-  useEffect(() => { if (tab === 'my-plans') { loadMySubs(); loadTodayMeal(); } }, [tab, loadMySubs, loadTodayMeal]);
+  useEffect(() => {
+    if (tab === 'my-plans') {
+      loadMySubs();
+      loadTodayMeal();
+      loadWallet();
+    } else if (tab === 'wallet') {
+      loadWallet();
+    }
+  }, [tab, loadMySubs, loadTodayMeal, loadWallet]);
 
   const doOptOut = async (dayId) => {
     setOptingOut(true);
@@ -163,12 +170,14 @@ export default function MealPlanSubscribe() {
     setFormErrors({
       name: false, email: false, phone: false, phase: false, pis_id: false, building: false, floor: false, department: false,
     });
-    setUseWallet(false);
+    loadWallet();
   };
 
   const totalCost = subscribeFor ? Number(subscribeFor.customer_price_per_day) * subscribeFor.total_days : 0;
-  const walletToUse = subscribeFor && useWallet ? Math.min(Number(wallet.available_balance || 0), totalCost) : 0;
-  const payNow = Number((totalCost - walletToUse).toFixed(2));
+  const walletBalance = Number(wallet.balance || 0);
+  const walletDebt = walletBalance < 0 ? Number(Math.abs(walletBalance).toFixed(2)) : 0;
+  const walletToUse = 0;
+  const payNow = Number((totalCost + walletDebt).toFixed(2));
 
   const doSubscribe = async () => {
     const { name, email, phone, phase, pis_id, building, floor, department } = employeeForm;
@@ -319,8 +328,6 @@ export default function MealPlanSubscribe() {
                   (() => {
                     const m = todayMeal.today;
                     if (m.status === 'pending' && m.can_opt_out) {
-                      const sub = mySubs.find((s) => s.id === m.subscription_id);
-                      const credit = sub ? Number(sub.customer_price_per_day).toFixed(0) : null;
                       return (
                         <div style={s.mealCardPending}>
                           <p style={s.mealCardHeading}>Today's meal — Opt out by 6:00 AM</p>
@@ -331,12 +338,26 @@ export default function MealPlanSubscribe() {
                             disabled={optingOut}
                             onClick={() => doOptOut(m.id)}
                           >
-                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Today's Meal${credit ? ` (+₹${credit} to wallet)` : ''}`}
+                            {optingOut ? 'Opting out...' : "⏭️ Opt Out Today's Meal (No Deduction)"}
                           </button>
                         </div>
                       );
                     }
                     if (m.status === 'pending' && !m.can_opt_out) {
+                      if (m.insufficient_balance) {
+                        return (
+                          <div style={{ ...s.mealCardConfirmed, borderColor: '#e53935', background: '#fff5f5' }}>
+                            <p style={{ ...s.mealCardHeading, color: '#c62828' }}>⚠️ Insufficient Wallet Balance — QR Disabled</p>
+                            <p style={s.mealCardPlan}>{m.plan_name}</p>
+                            <p style={s.mealCardDate}>
+                              Wallet: ₹{Number(m.wallet_balance ?? 0).toFixed(2)} · Meal price: ₹{Number(m.meal_price ?? 0).toFixed(0)}
+                            </p>
+                            <button style={s.optOutBtn} onClick={() => setTab('wallet')}>
+                              💳 Recharge Wallet to Enable QR
+                            </button>
+                          </div>
+                        );
+                      }
                       return (
                         <div style={s.mealCardConfirmed}>
                           <p style={s.mealCardHeading}>✅ Today's meal confirmed</p>
@@ -346,6 +367,20 @@ export default function MealPlanSubscribe() {
                       );
                     }
                     if (m.status === 'confirmed') {
+                      if (m.insufficient_balance || !m.qr_token) {
+                        return (
+                          <div style={{ ...s.mealCardConfirmed, borderColor: '#e53935', background: '#fff5f5' }}>
+                            <p style={{ ...s.mealCardHeading, color: '#c62828' }}>⚠️ Insufficient Wallet Balance — QR Disabled</p>
+                            <p style={s.mealCardPlan}>{m.plan_name}</p>
+                            <p style={s.mealCardDate}>
+                              Wallet: ₹{Number(m.wallet_balance ?? 0).toFixed(2)} · Meal price: ₹{Number(m.meal_price ?? 0).toFixed(0)}
+                            </p>
+                            <button style={s.optOutBtn} onClick={() => setTab('wallet')}>
+                              💳 Recharge Wallet to Enable QR
+                            </button>
+                          </div>
+                        );
+                      }
                       return (
                         <div style={s.mealCardConfirmed}>
                           <p style={s.mealCardHeading}>✅ Today's meal confirmed — Show QR to collect</p>
@@ -391,8 +426,6 @@ export default function MealPlanSubscribe() {
                   (() => {
                     const m = todayMeal.tomorrow;
                     if (m.status === 'pending' && m.can_opt_out) {
-                      const sub = mySubs.find((s) => s.id === m.subscription_id);
-                      const credit = sub ? Number(sub.customer_price_per_day).toFixed(0) : null;
                       return (
                         <div style={s.mealCardPending}>
                           <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 6:00 AM</p>
@@ -403,7 +436,7 @@ export default function MealPlanSubscribe() {
                             disabled={optingOut}
                             onClick={() => doOptOut(m.id)}
                           >
-                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Tomorrow's Meal${credit ? ` (+₹${credit} to wallet)` : ''}`}
+                            {optingOut ? 'Opting out...' : "⏭️ Opt Out Tomorrow's Meal (No Deduction)"}
                           </button>
                         </div>
                       );
@@ -627,26 +660,21 @@ export default function MealPlanSubscribe() {
                 setFormErrors({ ...formErrors, department: false });
               }} />
 
-            {Number(wallet.available_balance || 0) > 0 && (
-              <div style={s.walletSection}>
-                <label style={s.walletCheckboxRow}>
-                  <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
-                  Use wallet balance (₹{Number(wallet.available_balance).toFixed(2)} available)
-                </label>
-                {useWallet && <p style={s.walletNote}>₹{walletToUse.toFixed(2)} will be deducted from your wallet.</p>}
-              </div>
-            )}
-
             <div style={s.breakdown}>
               <div style={s.breakdownRow}><span>Plan cost</span><span>₹{totalCost.toFixed(2)}</span></div>
-              {walletToUse > 0 && <div style={s.breakdownRow}><span>Wallet used</span><span>-₹{walletToUse.toFixed(2)}</span></div>}
+              {walletDebt > 0 && (
+                <div style={{ ...s.breakdownRow, color: '#c62828' }}>
+                  <span>Pending wallet dues</span>
+                  <span>+₹{walletDebt.toFixed(2)}</span>
+                </div>
+              )}
               <div style={{ ...s.breakdownRow, ...s.breakdownTotal }}><span>Pay now</span><span>₹{payNow.toFixed(2)}</span></div>
             </div>
 
             <div style={s.modalActions}>
               <button style={s.cancelBtn} onClick={() => setSubscribeFor(null)} disabled={subscribing}>Cancel</button>
               <button style={{ ...s.payBtn, opacity: subscribing ? 0.6 : 1 }} onClick={doSubscribe} disabled={subscribing}>
-                {subscribing ? 'Processing...' : (payNow === 0 ? 'Activate Subscription' : 'Proceed to Payment')}
+                {subscribing ? 'Processing...' : 'Proceed to Payment'}
               </button>
             </div>
           </div>
