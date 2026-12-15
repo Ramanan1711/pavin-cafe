@@ -1178,8 +1178,14 @@ exports.getMyWallet = async (req, res) => {
   }
 };
 
-// POST /api/meal-plans/my-wallet/recharge — auth, customer.
-exports.rechargeWallet = async (req, res) => {
+// POST /api/meal-plans/my-wallet/recharge — auth, customer (disabled).
+exports.rechargeWallet = async (_req, res) => {
+  return res.status(403).json({
+    message: 'Wallet recharge is currently disabled. Please subscribe to a meal plan under Available Plans.',
+  });
+};
+
+exports._disabledRechargeWalletBody = async (req, res) => {
   const userId = req.user.id;
   const amount = Number(Number(req.body.amount).toFixed(2));
   try {
