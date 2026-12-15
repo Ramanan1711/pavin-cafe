@@ -537,19 +537,32 @@ exports.getReportDayWise = async (req, res) => {
   }
 };
 
+const MONTH_PARAM_RE = /^\d{4}-\d{2}$/;
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+const formatMonthLabel = (ym) => {
+  const [y, m] = ym.split('-').map(Number);
+  return `${MONTH_NAMES[m - 1] || ym} ${y} — Month Plan`;
+};
+
 // GET /api/meal-plans/reports/all/summary — admin. Grand totals across every
-// plan, plus a per-plan breakdown (per-head figures only mean something
-// within a single plan's own price, so they're not blended into one number).
-exports.getReportSummaryAll = async (_req, res) => {
+// plan (or all plans starting in ?month=YYYY-MM), plus a per-plan breakdown.
+exports.getReportSummaryAll = async (req, res) => {
+  const month = MONTH_PARAM_RE.test(req.query.month || '') ? req.query.month : null;
   try {
+    const params = month ? [month] : [];
     const result = await pool.query(
       `SELECT mp.id, mp.name, mp.customer_price_per_day, mp.employee_subsidy_per_day, mp.total_days,
               COUNT(s.id)::int AS total_subscribers,
               COALESCE(SUM(s.amount_paid), 0) AS total_paid
        FROM meal_plans mp
        LEFT JOIN meal_plan_subscriptions s ON s.meal_plan_id = mp.id AND s.status != 'cancelled'
+       ${month ? "WHERE to_char(mp.start_date, 'YYYY-MM') = $1" : ''}
        GROUP BY mp.id, mp.name, mp.customer_price_per_day, mp.employee_subsidy_per_day, mp.total_days
-       ORDER BY mp.created_at DESC`
+       ORDER BY mp.created_at DESC`,
+      params
     );
 
     const plans = result.rows.map((p) => {
@@ -577,7 +590,11 @@ exports.getReportSummaryAll = async (_req, res) => {
       { total_subscribers: 0, total_paid_by_employer: 0, total_paid_by_all_users: 0 }
     );
 
-    res.json({ plans, grand_totals: grandTotals });
+    res.json({
+      plan_name: month ? formatMonthLabel(month) : 'All Plans',
+      plans,
+      grand_totals: grandTotals,
+    });
   } catch (err) {
     console.error('getReportSummaryAll error:', err.message);
     res.status(500).json({ message: 'Could not load combined summary report' });
@@ -587,8 +604,10 @@ exports.getReportSummaryAll = async (_req, res) => {
 // GET /api/meal-plans/reports/all/employee-wise — admin. Different plans run
 // different date ranges, so a unified day-by-day grid doesn't make sense
 // across plans - one row per subscriber with totals instead.
-exports.getReportEmployeeWiseAll = async (_req, res) => {
+exports.getReportEmployeeWiseAll = async (req, res) => {
+  const month = MONTH_PARAM_RE.test(req.query.month || '') ? req.query.month : null;
   try {
+    const params = month ? [month] : [];
     const result = await pool.query(
       `SELECT s.id AS subscription_id, s.pis_id, u.name AS employee_name, mp.name AS plan_name,
               COALESCE(w.balance, 0) AS wallet_balance,
@@ -602,10 +621,15 @@ exports.getReportEmployeeWiseAll = async (_req, res) => {
        LEFT JOIN meal_plan_wallet w ON w.user_id = s.user_id
        LEFT JOIN meal_plan_days d ON d.subscription_id = s.id
        WHERE s.status != 'cancelled'
+         ${month ? "AND to_char(mp.start_date, 'YYYY-MM') = $1" : ''}
        GROUP BY s.id, s.pis_id, u.name, mp.name, w.balance
-       ORDER BY u.name ASC`
+       ORDER BY u.name ASC`,
+      params
     );
-    res.json({ employees: result.rows });
+    res.json({
+      plan_name: month ? formatMonthLabel(month) : 'All Plans',
+      employees: result.rows,
+    });
   } catch (err) {
     console.error('getReportEmployeeWiseAll error:', err.message);
     res.status(500).json({ message: 'Could not load combined employee-wise report' });
@@ -613,10 +637,11 @@ exports.getReportEmployeeWiseAll = async (_req, res) => {
 };
 
 // GET /api/meal-plans/reports/all/day-wise — admin. Grouped by calendar date
-// across every plan at once - this shape merges cleanly since it was already
-// keyed by date, unlike employee-wise.
-exports.getReportDayWiseAll = async (_req, res) => {
+// across every plan at once (or all plans starting in ?month=YYYY-MM).
+exports.getReportDayWiseAll = async (req, res) => {
+  const month = MONTH_PARAM_RE.test(req.query.month || '') ? req.query.month : null;
   try {
+    const params = month ? [month] : [];
     const result = await pool.query(
       `SELECT d.date::text AS date,
               COUNT(*)::int AS total,
@@ -629,10 +654,15 @@ exports.getReportDayWiseAll = async (_req, res) => {
        JOIN meal_plan_subscriptions s ON s.id = d.subscription_id AND s.status != 'cancelled'
        JOIN meal_plans mp ON mp.id = d.meal_plan_id
        LEFT JOIN meal_plan_wallet w ON w.user_id = d.user_id
+       ${month ? "WHERE to_char(mp.start_date, 'YYYY-MM') = $1" : ''}
        GROUP BY d.date
-       ORDER BY d.date ASC`
+       ORDER BY d.date ASC`,
+      params
     );
-    res.json({ days: result.rows });
+    res.json({
+      plan_name: month ? formatMonthLabel(month) : 'All Plans',
+      days: result.rows,
+    });
   } catch (err) {
     console.error('getReportDayWiseAll error:', err.message);
     res.status(500).json({ message: 'Could not load combined day-wise report' });
