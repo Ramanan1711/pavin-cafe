@@ -253,9 +253,14 @@ export default function MealPlans() {
   const loadReport = useCallback(() => {
     if (!reportPlanId) return;
     setReportLoading(true);
-    const endpoint = reportPlanId === 'all'
-      ? `/meal-plans/reports/all/${reportSubTab}`
-      : `/meal-plans/${reportPlanId}/report/${reportSubTab}`;
+    let endpoint;
+    if (reportPlanId === 'all') {
+      endpoint = `/meal-plans/reports/all/${reportSubTab}`;
+    } else if (reportPlanId.startsWith('month:')) {
+      endpoint = `/meal-plans/reports/all/${reportSubTab}?month=${reportPlanId.slice(6)}`;
+    } else {
+      endpoint = `/meal-plans/${reportPlanId}/report/${reportSubTab}`;
+    }
     API.get(endpoint)
       .then((res) => {
         if (reportSubTab === 'summary') setReport1Data(res.data);
@@ -272,6 +277,8 @@ export default function MealPlans() {
 
   const escapeHtml = (val) => String(val ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+  const fmtNegativeBalance = (bal) => (Number(bal) < 0 ? `-₹${Math.abs(Number(bal)).toFixed(2)}` : '—');
+
   const printReport = (reportType) => {
     let title = '';
     let headerRow = [];
@@ -279,7 +286,7 @@ export default function MealPlans() {
 
     if (reportType === 'summary' && report1Data) {
       if (report1Data.plans) {
-        title = 'All Plans — Summary Report';
+        title = `${report1Data.plan_name || 'All Plans'} — Summary Report`;
         headerRow = ['Plan Name', 'Subscribers', 'Price/Day', 'Total/Head', 'Employer/Head', 'Paid by Employer', 'Paid by Users'];
         rows = report1Data.plans.map((p) => [
           p.plan_name,
@@ -316,27 +323,28 @@ export default function MealPlans() {
     } else if (reportType === 'employee' && report2Data) {
       if (report2Data.meal_days) {
         title = `${report2Data.plan_name} — Employee-wise Report`;
-        headerRow = ['Employee Name', 'Employee ID', ...report2Data.meal_days.map((d) => chipLabel(d).date)];
+        headerRow = ['Employee Name', 'Employee ID', 'Negative Balance', ...report2Data.meal_days.map((d) => chipLabel(d).date)];
         rows = report2Data.employees.map((emp) => [
           emp.name,
           emp.employee_id,
+          fmtNegativeBalance(emp.wallet_balance),
           ...report2Data.meal_days.map((d) => {
             const status = emp.days[d];
             return status === 'collected' ? 'C' : status === 'no_show' ? 'N' : status === 'opted_out' ? 'O' : '–';
           }),
         ]);
       } else {
-        title = 'All Plans — Employee-wise Report';
-        headerRow = ['Employee Name', 'Employee ID', 'Plan', 'Collected', 'Opted Out', 'No Show', 'Pending'];
+        title = `${report2Data.plan_name || 'All Plans'} — Employee-wise Report`;
+        headerRow = ['Employee Name', 'Employee ID', 'Plan', 'Collected', 'Opted Out', 'No Show', 'Pending', 'Negative Balance'];
         rows = report2Data.employees.map((emp) => [
-          emp.employee_name, emp.pis_id, emp.plan_name, emp.collected, emp.opted_out, emp.no_show, emp.pending,
+          emp.employee_name, emp.pis_id, emp.plan_name, emp.collected, emp.opted_out, emp.no_show, emp.pending, fmtNegativeBalance(emp.wallet_balance),
         ]);
       }
     } else if (reportType === 'day' && report3Data) {
       title = `${report3Data.plan_name || 'All Plans'} — Day-wise Report`;
-      headerRow = ['Date', 'Total', 'Collected', 'Opted Out', 'No Show', 'Employer Amount'];
+      headerRow = ['Date', 'Total', 'Collected', 'Opted Out', 'No Show', 'Negative Balance', 'Employer Amount'];
       rows = report3Data.days.map((d) => [
-        fmtReportDate(d.date), d.total, d.collected, d.opted_out, d.no_show, `₹${Number(d.employer_amount).toFixed(0)}`,
+        fmtReportDate(d.date), d.total, d.collected, d.opted_out, d.no_show, d.negative_balance || 0, `₹${Number(d.employer_amount).toFixed(0)}`,
       ]);
     } else {
       return;
@@ -372,7 +380,7 @@ export default function MealPlans() {
 
     if (reportType === 'summary' && report1Data) {
       if (report1Data.plans) {
-        filename = 'All_Plans_Summary_Report.csv';
+        filename = (report1Data.plan_name || 'All_Plans').replace(/\s+/g, '_') + '_Summary_Report.csv';
         headers = ['Plan Name', 'Total Subscribers', 'Employee Payable / Day', 'Total Amount / Head', 'Employer Contribution / Head', 'Total Paid by Employer', 'Total Paid by All Users'];
         rows = report1Data.plans.map((p) => [
           p.plan_name,
@@ -409,26 +417,26 @@ export default function MealPlans() {
     } else if (reportType === 'employee' && report2Data) {
       if (report2Data.meal_days) {
         filename = report2Data.plan_name.replace(/\s+/g, '_') + '_Employee_Report.csv';
-        headers = ['Employee Name', 'Employee ID', ...report2Data.meal_days.map((d) => chipLabel(d).date)];
+        headers = ['Employee Name', 'Employee ID', 'Negative Balance', ...report2Data.meal_days.map((d) => chipLabel(d).date)];
         rows = report2Data.employees.map((emp) => [
-          emp.name, emp.employee_id,
+          emp.name, emp.employee_id, fmtNegativeBalance(emp.wallet_balance),
           ...report2Data.meal_days.map((d) => {
             const status = emp.days[d];
             return status === 'collected' ? 'C' : status === 'no_show' ? 'N' : status === 'opted_out' ? 'O' : '-';
           }),
         ]);
       } else {
-        filename = 'All_Plans_Employee_Report.csv';
-        headers = ['Employee Name', 'Employee ID', 'Plan', 'Collected', 'Opted Out', 'No Show', 'Pending'];
+        filename = (report2Data.plan_name || 'All_Plans').replace(/\s+/g, '_') + '_Employee_Report.csv';
+        headers = ['Employee Name', 'Employee ID', 'Plan', 'Collected', 'Opted Out', 'No Show', 'Pending', 'Negative Balance'];
         rows = report2Data.employees.map((emp) => [
-          emp.employee_name, emp.pis_id, emp.plan_name, emp.collected, emp.opted_out, emp.no_show, emp.pending,
+          emp.employee_name, emp.pis_id, emp.plan_name, emp.collected, emp.opted_out, emp.no_show, emp.pending, fmtNegativeBalance(emp.wallet_balance),
         ]);
       }
     } else if (reportType === 'day' && report3Data) {
       filename = (report3Data.plan_name || 'All_Plans').replace(/\s+/g, '_') + '_Day_Report.csv';
-      headers = ['Date', 'Total', 'Collected', 'Opted Out', 'No Show', 'Employer Amount'];
+      headers = ['Date', 'Total', 'Collected', 'Opted Out', 'No Show', 'Negative Balance', 'Employer Amount'];
       rows = report3Data.days.map((d) => [
-        fmtReportDate(d.date), d.total, d.collected, d.opted_out, d.no_show, String(Number(d.employer_amount).toFixed(0)),
+        fmtReportDate(d.date), d.total, d.collected, d.opted_out, d.no_show, d.negative_balance || 0, String(Number(d.employer_amount).toFixed(0)),
       ]);
     } else { return; }
 
@@ -1143,9 +1151,24 @@ export default function MealPlans() {
               >
                 <option value="">Select a plan...</option>
                 <option value="all">All Plans</option>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
+                {(() => {
+                  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+                  const months = Array.from(new Set(plans.map((p) => (p.start_date || '').slice(0, 7)).filter((m) => /^\d{4}-\d{2}$/.test(m)))).sort().reverse();
+                  if (!months.length) return null;
+                  return (
+                    <optgroup label="Month-wise Plans">
+                      {months.map((ym) => {
+                        const [y, m] = ym.split('-').map(Number);
+                        return <option key={`month:${ym}`} value={`month:${ym}`}>{monthNames[m - 1] || ym} {y} — Month Plan</option>;
+                      })}
+                    </optgroup>
+                  );
+                })()}
+                <optgroup label="Individual Plans">
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </optgroup>
               </select>
             </div>
 
@@ -1162,7 +1185,7 @@ export default function MealPlans() {
                     {reportSubTab === 'summary' && report1Data && (
                       report1Data.plans ? (
                         <div style={s.summaryCard}>
-                          <h2 style={s.formTitle}>All Plans — Combined Summary</h2>
+                          <h2 style={s.formTitle}>{report1Data.plan_name || 'All Plans'} — Combined Summary</h2>
                           {report1Data.grand_totals && (
                             <div style={s.summaryGrid}>
                               <div style={s.summaryItem}><span style={s.summaryLabel}>Total Plans</span><span style={s.summaryValue}>{report1Data.plans.length}</span></div>
@@ -1223,7 +1246,7 @@ export default function MealPlans() {
                       <div>
                         <div style={s.floorsHeader}>
                           <h2 style={s.formTitle}>
-                            {report2Data.meal_days ? `${report2Data.plan_name} — Employee-wise Day Status` : 'All Plans — Employee-wise Summary'}
+                            {report2Data.meal_days ? `${report2Data.plan_name} — Employee-wise Day Status` : `${report2Data.plan_name || 'All Plans'} — Employee-wise Summary`}
                           </h2>
                           <div>
                             <button style={s.submitBtnSmall} onClick={() => printReport('employee')}>Download PDF</button>
@@ -1239,6 +1262,7 @@ export default function MealPlans() {
                                 <tr style={s.tableHeader}>
                                   <th style={s.th}>Employee Name</th>
                                   <th style={s.th}>Employee ID</th>
+                                  <th style={s.th}>Negative Balance</th>
                                   {report2Data.meal_days.map((d) => (
                                     <th key={d} style={{ ...s.th, width: '40px', textAlign: 'center' }}>{chipLabel(d).date}</th>
                                   ))}
@@ -1249,6 +1273,9 @@ export default function MealPlans() {
                                   <tr key={emp.employee_id} style={s.tr}>
                                     <td style={s.td}>{emp.name}</td>
                                     <td style={s.td}>{emp.employee_id}</td>
+                                    <td style={{ ...s.td, color: Number(emp.wallet_balance) < 0 ? '#e53935' : '#5B6B70', fontWeight: Number(emp.wallet_balance) < 0 ? 'bold' : 'normal' }}>
+                                      {fmtNegativeBalance(emp.wallet_balance)}
+                                    </td>
                                     {report2Data.meal_days.map((d) => {
                                       const status = emp.days[d];
                                       const letter = status === 'collected' ? 'C' : status === 'no_show' ? 'N' : status === 'opted_out' ? 'O' : '–';
@@ -1277,6 +1304,7 @@ export default function MealPlans() {
                                   <th style={s.th}>Opted Out</th>
                                   <th style={s.th}>No Show</th>
                                   <th style={s.th}>Pending</th>
+                                  <th style={s.th}>Negative Balance</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1289,6 +1317,9 @@ export default function MealPlans() {
                                     <td style={s.td}>{emp.opted_out}</td>
                                     <td style={s.td}>{emp.no_show}</td>
                                     <td style={s.td}>{emp.pending}</td>
+                                    <td style={{ ...s.td, color: Number(emp.wallet_balance) < 0 ? '#e53935' : '#5B6B70', fontWeight: Number(emp.wallet_balance) < 0 ? 'bold' : 'normal' }}>
+                                      {fmtNegativeBalance(emp.wallet_balance)}
+                                    </td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -1319,6 +1350,7 @@ export default function MealPlans() {
                               <th style={s.th}>Collected</th>
                               <th style={s.th}>Opted Out</th>
                               <th style={s.th}>No Show</th>
+                              <th style={s.th}>Negative Balance</th>
                               <th style={s.th}>Employer Amount</th>
                             </tr>
                           </thead>
@@ -1330,6 +1362,9 @@ export default function MealPlans() {
                                 <td style={s.td}>{d.collected}</td>
                                 <td style={s.td}>{d.opted_out}</td>
                                 <td style={s.td}>{d.no_show}</td>
+                                <td style={{ ...s.td, color: (d.negative_balance || 0) > 0 ? '#e53935' : '#5B6B70', fontWeight: (d.negative_balance || 0) > 0 ? 'bold' : 'normal' }}>
+                                  {d.negative_balance || 0}
+                                </td>
                                 <td style={s.td}>₹{Number(d.employer_amount).toFixed(0)}</td>
                               </tr>
                             ))}
