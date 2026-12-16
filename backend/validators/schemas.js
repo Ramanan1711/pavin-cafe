@@ -144,6 +144,13 @@ module.exports = {
       comment: z.string().trim().max(500).optional().or(z.literal('')).default(''),
     }),
   },
+  submitSubsidyFeedback: {
+    body: z.object({
+      subscription_id: id.optional().nullable().default(null),
+      rating: z.coerce.number().int().min(1).max(5),
+      comment: z.string().trim().max(500).optional().or(z.literal('')).default(''),
+    }),
+  },
   allFeedback: {
     query: z.object({
       rating: z.coerce.number().int().min(1).max(5).optional(),
