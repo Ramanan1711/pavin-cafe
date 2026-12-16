@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
-import RazorpayCheckout from 'react-native-razorpay';
+import { openRazorpayCheckout } from '../razorpay';
 import API from '../api';
 import { Colors } from '../colors';
 
@@ -192,7 +192,7 @@ export default function MealPlanScreen({ navigation }) {
           theme: { color: Colors.primary },
         };
         try {
-          const paymentData = await RazorpayCheckout.open(options);
+          const paymentData = await openRazorpayCheckout(options);
           await API.post(`/meal-plans/subscriptions/${subscription.id}/verify-payment`, {
             razorpay_payment_id: paymentData.razorpay_payment_id,
             razorpay_order_id: paymentData.razorpay_order_id,

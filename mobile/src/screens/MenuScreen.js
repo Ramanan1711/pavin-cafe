@@ -4,7 +4,7 @@ import {
   StyleSheet, Modal, StatusBar, Alert, KeyboardAvoidingView, Platform
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import RazorpayCheckout from 'react-native-razorpay';
+import { openRazorpayCheckout } from '../razorpay';
 import { getUser, clearSession } from '../session';
 import API from '../api';
 import { Colors } from '../colors';
@@ -166,7 +166,7 @@ export default function MenuScreen({ navigation, route }) {
       };
 
       try {
-        const result = await RazorpayCheckout.open(options);
+        const result = await openRazorpayCheckout(options);
         // 4. Verify the payment server-side before confirming to the user.
         await API.post('/payment/verify', {
           razorpay_order_id: result.razorpay_order_id,
