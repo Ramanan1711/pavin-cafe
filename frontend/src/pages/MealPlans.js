@@ -156,7 +156,7 @@ function MealDayPicker({ startDate, endDate, initialSelectedDays, onChange, pric
 }
 
 const emptyForm = {
-  name: '', start_date: '', end_date: '',
+  name: '', meal_type: 'lunch', start_date: '', end_date: '',
   customer_price_per_day: '', employee_subsidy_per_day: '',
   penalty_amount: '', cutoff_time: '21:00', description: '',
   subscription_start: '', subscription_end: '',
@@ -503,6 +503,7 @@ export default function MealPlans() {
     try {
       await API.post('/meal-plans', {
         name: form.name,
+        meal_type: form.meal_type || 'lunch',
         start_date: form.start_date,
         end_date: form.end_date,
         meal_days: createSelectedDays,
@@ -531,6 +532,7 @@ export default function MealPlans() {
     setEditForm({
       id: plan.id,
       name: plan.name,
+      meal_type: plan.meal_type || 'lunch',
       start_date: plan.start_date,
       end_date: plan.end_date,
       customer_price_per_day: plan.customer_price_per_day,
@@ -551,6 +553,7 @@ export default function MealPlans() {
     try {
       const res = await API.put(`/meal-plans/${editForm.id}`, {
         name: editForm.name,
+        meal_type: editForm.meal_type || 'lunch',
         start_date: editForm.start_date,
         end_date: editForm.end_date,
         meal_days: editSelectedDays,
@@ -880,6 +883,13 @@ export default function MealPlans() {
             <label style={s.fieldLabel}>Plan Name</label>
             <input style={s.input} placeholder="e.g. October Lunch Plan" value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+
+            <label style={s.fieldLabel}>Meal Type</label>
+            <select style={s.input} value={form.meal_type}
+              onChange={(e) => setForm({ ...form, meal_type: e.target.value })}>
+              <option value="lunch">🌞 Lunch Plan</option>
+              <option value="dinner">🌙 Dinner Plan</option>
+            </select>
 
             <div style={s.row2}>
               <div style={{ flex: 1 }}>
@@ -1518,6 +1528,13 @@ export default function MealPlans() {
               <label style={s.fieldLabel}>Plan Name</label>
               <input style={s.input} value={editForm.name}
                 onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required />
+
+              <label style={s.fieldLabel}>Meal Type</label>
+              <select style={s.input} value={editForm.meal_type || 'lunch'}
+                onChange={(e) => setEditForm({ ...editForm, meal_type: e.target.value })}>
+                <option value="lunch">🌞 Lunch Plan</option>
+                <option value="dinner">🌙 Dinner Plan</option>
+              </select>
 
               <div style={s.row2}>
                 <div style={{ flex: 1 }}>

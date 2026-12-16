@@ -2,12 +2,60 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import API from '../api';
+import StarRating from '../components/StarRating';
 
 export default function Profile() {
   const navigate = useNavigate();
   const [showDelete, setShowDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [mySubs, setMySubs] = useState([]);
+  const [mySubsidyFb, setMySubsidyFb] = useState([]);
+  const [fbSubId, setFbSubId] = useState('');
+  const [fbRating, setFbRating] = useState(5);
+  const [fbComment, setFbComment] = useState('');
+  const [submittingFb, setSubmittingFb] = useState(false);
   const user = JSON.parse(localStorage.getItem('user') || '{}');
+
+  const openSubsidyFeedback = async () => {
+    setShowFeedback(true);
+    setFbRating(5);
+    setFbComment('');
+    try {
+      const [subsRes, fbRes] = await Promise.all([
+        API.get('/meal-plans/my-subscriptions').catch(() => ({ data: { subscriptions: [] } })),
+        API.get('/feedback/subsidy/my').catch(() => ({ data: [] })),
+      ]);
+      const subs = subsRes.data?.subscriptions || [];
+      setMySubs(subs);
+      setFbSubId(subs[0]?.id ? String(subs[0].id) : '');
+      setMySubsidyFb(fbRes.data || []);
+    } catch {
+      // handled gracefully above
+    }
+  };
+
+  const submitSubsidyFb = async (e) => {
+    e.preventDefault();
+    if (!fbRating) return toast.error('Please select a star rating');
+    setSubmittingFb(true);
+    try {
+      await API.post('/feedback/subsidy', {
+        subscription_id: fbSubId ? Number(fbSubId) : null,
+        rating: fbRating,
+        comment: fbComment,
+      });
+      toast.success('Thank you for your subsidy feedback!');
+      setFbComment('');
+      setFbRating(5);
+      const fbRes = await API.get('/feedback/subsidy/my');
+      setMySubsidyFb(fbRes.data || []);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not submit feedback');
+    } finally {
+      setSubmittingFb(false);
+    }
+  };
 
   const logout = () => {
     localStorage.clear();
@@ -53,6 +101,12 @@ export default function Profile() {
           <span style={styles.rowChevron}>›</span>
         </button>
 
+        <button style={styles.row} onClick={openSubsidyFeedback}>
+          <span style={styles.rowIcon}>⭐</span>
+          <span style={styles.rowLabel}>Subsidy Feedback</span>
+          <span style={styles.rowChevron}>›</span>
+        </button>
+
         <button style={styles.row} onClick={() => navigate('/forgot-password')}>
           <span style={styles.rowIcon}>🔑</span>
           <span style={styles.rowLabel}>Change Password</span>
@@ -76,6 +130,84 @@ export default function Profile() {
           </p>
         </div>
       </div>
+
+      {showFeedback && (
+        <div style={styles.modal}>
+          <div style={{ ...styles.modalContent, maxWidth: '440px', maxHeight: '85vh', overflowY: 'auto', textAlign: 'left' }}>
+            <h2 style={styles.modalTitle}>⭐ Subsidy Meal Feedback</h2>
+            <p style={{ fontSize: '13px', color: '#5B6B70', marginBottom: '14px' }}>
+              Share your feedback on our subsidized meal service.
+            </p>
+            <form onSubmit={submitSubsidyFb}>
+              {mySubs.length > 0 && (
+                <>
+                  <label style={styles.fbLabel}>Meal Plan</label>
+                  <select
+                    style={styles.fbInput}
+                    value={fbSubId}
+                    onChange={(e) => setFbSubId(e.target.value)}
+                  >
+                    {mySubs.map((sub) => (
+                      <option key={sub.id} value={sub.id}>
+                        {sub.plan_name} ({sub.pis_id || 'Subscribed'})
+                      </option>
+                    ))}
+                    <option value="">General Subsidy Meal</option>
+                  </select>
+                </>
+              )}
+              <label style={styles.fbLabel}>Rating</label>
+              <div style={{ marginBottom: '14px' }}>
+                <StarRating interactive value={fbRating} onChange={setFbRating} size={28} />
+              </div>
+              <label style={styles.fbLabel}>Comments (Optional)</label>
+              <textarea
+                style={{ ...styles.fbInput, minHeight: '80px', resize: 'vertical' }}
+                maxLength={500}
+                placeholder="Share your experience (food quality, taste, portion, service)..."
+                value={fbComment}
+                onChange={(e) => setFbComment(e.target.value)}
+              />
+              <div style={{ display: 'flex', gap: '10px', marginTop: '12px' }}>
+                <button
+                  type="submit"
+                  disabled={submittingFb}
+                  style={{ ...styles.fbSubmitBtn, opacity: submittingFb ? 0.6 : 1 }}
+                >
+                  {submittingFb ? 'Submitting...' : 'Submit Feedback'}
+                </button>
+                <button type="button" style={{ ...styles.cancelBtn, flex: 1 }} onClick={() => setShowFeedback(false)}>
+                  Close
+                </button>
+              </div>
+            </form>
+
+            {mySubsidyFb.length > 0 && (
+              <div style={{ marginTop: '20px', borderTop: '1px solid #D6EBEE', paddingTop: '14px' }}>
+                <p style={{ fontSize: '13px', fontWeight: 'bold', color: '#001B48', marginBottom: '10px' }}>
+                  Your Recent Subsidy Feedback
+                </p>
+                {mySubsidyFb.map((item) => (
+                  <div key={item.id} style={styles.fbHistoryCard}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <StarRating value={item.rating} size={15} />
+                      <span style={{ fontSize: '11px', color: '#5B6B70' }}>
+                        {new Date(item.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                      </span>
+                    </div>
+                    {item.plan_name && (
+                      <div style={{ fontSize: '12px', fontWeight: '600', color: '#02457A', marginBottom: '2px' }}>
+                        {item.plan_name}
+                      </div>
+                    )}
+                    {item.comment && <div style={{ fontSize: '13px', color: '#333' }}>{item.comment}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {showDelete && (
         <div style={styles.modal}>
@@ -126,4 +258,8 @@ const styles = {
   deleteText: { fontSize: '14px', color: '#444', marginBottom: '20px', lineHeight: 1.5 },
   confirmDeleteBtn: { width: '100%', padding: '13px', background: '#c62828', color: 'white', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer', marginBottom: '10px' },
   cancelBtn: { width: '100%', padding: '13px', background: '#eceff1', color: '#333', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' },
+  fbLabel: { display: 'block', fontSize: '13px', fontWeight: 'bold', color: '#02457A', marginBottom: '6px' },
+  fbInput: { width: '100%', padding: '10px 12px', border: '1.5px solid #D6EBEE', borderRadius: '8px', fontSize: '14px', color: '#001B48', marginBottom: '12px', boxSizing: 'border-box' },
+  fbSubmitBtn: { flex: 1, padding: '13px', background: '#02457A', color: 'white', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' },
+  fbHistoryCard: { background: '#f5fafb', border: '1px solid #D6EBEE', borderRadius: '10px', padding: '10px 12px', marginBottom: '8px' },
 };

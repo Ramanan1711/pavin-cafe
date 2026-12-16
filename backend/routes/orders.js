@@ -5,6 +5,7 @@ const { requireStaff, requireRole, requireAdmin } = require('../middleware/auth'
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const orderController = require('../controllers/orderController');
+const adminOrderController = require('../controllers/adminOrderController');
 const reportController = require('../controllers/reportController');
 
 router.post('/', auth, validate(schemas.placeOrder), orderController.placeOrder);
@@ -23,6 +24,11 @@ router.get('/reports/weekly', auth, requireAdmin, validate(schemas.weeklyReport)
 router.get('/reports/monthly', auth, requireAdmin, validate(schemas.monthlyReport), reportController.monthlyReport);
 router.get('/reports/items', auth, requireAdmin, validate(schemas.itemsReport), reportController.itemsReport);
 router.get('/reports/meal-plans', auth, requireAdmin, validate(schemas.mealPlanReport), reportController.getMealPlanReport);
+
+router.post('/admin-orders', auth, requireAdmin, validate(schemas.createAdminOrder), adminOrderController.createAdminOrder);
+router.get('/admin-orders', auth, requireAdmin, adminOrderController.listAdminOrders);
+router.get('/admin-orders/scan/:token', auth, requireStaff, validate(schemas.scanToken), adminOrderController.scanAdminOrder);
+router.post('/admin-orders/:id/collect', auth, requireStaff, validate(schemas.idParam), adminOrderController.collectAdminOrder);
 
 router.get('/:id/details', auth, validate(schemas.idParam), orderController.getOrderDetails);
 

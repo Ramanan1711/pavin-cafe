@@ -43,7 +43,7 @@ async function getObligatedBalance(db, userId) {
 // IST here). Casting to text sidesteps that entirely; TIME and TIMESTAMPTZ
 // columns don't have this problem and are left alone.
 const PLAN_COLUMNS = `
-  id, name,
+  id, name, meal_type,
   start_date::text AS start_date,
   end_date::text AS end_date,
   meal_days::text[] AS meal_days,
@@ -52,7 +52,7 @@ const PLAN_COLUMNS = `
   subscription_start, subscription_end
 `;
 const PLAN_COLUMNS_MP = `
-  mp.id, mp.name,
+  mp.id, mp.name, mp.meal_type,
   mp.start_date::text AS start_date,
   mp.end_date::text AS end_date,
   mp.meal_days::text[] AS meal_days,
@@ -63,7 +63,7 @@ const PLAN_COLUMNS_MP = `
 
 exports.createMealPlan = async (req, res) => {
   const {
-    name, start_date, end_date, meal_days,
+    name, meal_type = 'lunch', start_date, end_date, meal_days,
     customer_price_per_day, employee_subsidy_per_day,
     penalty_amount, cutoff_time, description,
     subscription_start, subscription_end,
@@ -71,13 +71,13 @@ exports.createMealPlan = async (req, res) => {
   try {
     const result = await pool.query(
       `INSERT INTO meal_plans
-         (name, start_date, end_date, meal_days, total_days,
+         (name, meal_type, start_date, end_date, meal_days, total_days,
           customer_price_per_day, employee_subsidy_per_day, penalty_amount, cutoff_time, description,
           subscription_start, subscription_end)
-       VALUES ($1, $2, $3, $4::date[], $5, $6, $7, $8, $9, $10, $11, $12)
+       VALUES ($1, $2, $3, $4, $5::date[], $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING ${PLAN_COLUMNS}`,
       [
-        name, start_date, end_date, meal_days, meal_days.length,
+        name, meal_type, start_date, end_date, meal_days, meal_days.length,
         customer_price_per_day, employee_subsidy_per_day, penalty_amount, cutoff_time, description,
         subscription_start ?? null, subscription_end ?? null,
       ]
@@ -127,7 +127,7 @@ exports.getMealPlan = async (req, res) => {
 exports.updateMealPlan = async (req, res) => {
   const { id } = req.params;
   const {
-    name, start_date, end_date, meal_days,
+    name, meal_type = 'lunch', start_date, end_date, meal_days,
     customer_price_per_day, employee_subsidy_per_day,
     penalty_amount, cutoff_time, description,
     subscription_start, subscription_end,
@@ -143,13 +143,13 @@ exports.updateMealPlan = async (req, res) => {
 
     const result = await pool.query(
       `UPDATE meal_plans
-       SET name = $1, start_date = $2, end_date = $3, meal_days = $4::date[], total_days = $5,
-           customer_price_per_day = $6, employee_subsidy_per_day = $7, penalty_amount = $8,
-           cutoff_time = $9, description = $10, subscription_start = $11, subscription_end = $12
-       WHERE id = $13
+       SET name = $1, meal_type = $2, start_date = $3, end_date = $4, meal_days = $5::date[], total_days = $6,
+           customer_price_per_day = $7, employee_subsidy_per_day = $8, penalty_amount = $9,
+           cutoff_time = $10, description = $11, subscription_start = $12, subscription_end = $13
+       WHERE id = $14
        RETURNING ${PLAN_COLUMNS}`,
       [
-        name, start_date, end_date, meal_days, meal_days.length,
+        name, meal_type, start_date, end_date, meal_days, meal_days.length,
         customer_price_per_day, employee_subsidy_per_day, penalty_amount, cutoff_time, description,
         subscription_start ?? null, subscription_end ?? null,
         id,
@@ -965,7 +965,7 @@ exports.subscribeMealPlan = async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
        RETURNING *`,
       [
-        userId, id, pis_id, building, floor, department,
+        userId, id, pis_id, building || null, floor, department || null,
         name, email, phone, phase,
         plan.total_days, totalAmount.toFixed(2), requestedWalletUse.toFixed(2), amountPaid.toFixed(2),
         fullyCoveredByWallet ? 'paid' : 'pending',
@@ -1099,7 +1099,7 @@ exports.getMySubscriptions = async (req, res) => {
          s.id, s.pis_id, s.building, s.floor, s.department,
          s.total_days AS subscribed_days, s.total_amount, s.wallet_used, s.amount_paid,
          s.payment_status, s.status, s.created_at AS subscribed_at,
-         mp.id AS meal_plan_id, mp.name AS plan_name,
+         mp.id AS meal_plan_id, mp.name AS plan_name, mp.meal_type,
          mp.start_date::text AS start_date,
          mp.end_date::text AS end_date,
          mp.customer_price_per_day, mp.employee_subsidy_per_day
@@ -1330,7 +1330,7 @@ exports.getTodayMeal = async (req, res) => {
 
     const result = await pool.query(
       `SELECT d.id, d.date::text AS date, d.status, d.qr_token,
-              d.subscription_id, mp.name AS plan_name,
+              d.subscription_id, mp.name AS plan_name, mp.meal_type,
               mp.customer_price_per_day,
               COALESCE(w.balance, 0) AS wallet_balance
        FROM meal_plan_days d
@@ -1341,7 +1341,7 @@ exports.getTodayMeal = async (req, res) => {
          AND d.date IN ($2::date, $3::date)
          AND s.payment_status = 'paid'
          AND s.status = 'active'
-       ORDER BY d.date ASC`,
+       ORDER BY d.date ASC, mp.meal_type DESC`,
       [userId, today, tomorrow]
     );
 
@@ -1357,6 +1357,7 @@ exports.getTodayMeal = async (req, res) => {
         date: row.date,
         status: row.status,
         plan_name: row.plan_name,
+        meal_type: row.meal_type || 'lunch',
         subscription_id: row.subscription_id,
         meal_price: mealPrice,
         wallet_balance: walletBalance,
@@ -1369,9 +1370,13 @@ exports.getTodayMeal = async (req, res) => {
       };
     };
 
+    const todayMeals = result.rows.filter((r) => r.date === today).map(shape);
+    const tomorrowMeals = result.rows.filter((r) => r.date === tomorrow).map(shape);
     res.json({
-      today: shape(result.rows.find((r) => r.date === today)),
-      tomorrow: shape(result.rows.find((r) => r.date === tomorrow)),
+      today: todayMeals[0] || null,
+      tomorrow: tomorrowMeals[0] || null,
+      today_meals: todayMeals,
+      tomorrow_meals: tomorrowMeals,
     });
   } catch (err) {
     console.error('getTodayMeal error:', err.message);

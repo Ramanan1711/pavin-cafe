@@ -36,10 +36,10 @@ export default function MealPlanSubscribe() {
 
   const [subscribeFor, setSubscribeFor] = useState(null);
   const [employeeForm, setEmployeeForm] = useState({
-    name: '', email: '', phone: '', phase: '', pis_id: '', building: '', floor: '', department: '',
+    name: '', email: '', phone: '', phase: '', pis_id: '', floor: '',
   });
   const [formErrors, setFormErrors] = useState({
-    name: false, email: false, phone: false, phase: false, pis_id: false, building: false, floor: false, department: false,
+    name: false, email: false, phone: false, phase: false, pis_id: false, floor: false,
   });
   const [subscribing, setSubscribing] = useState(false);
   const [floors, setFloors] = useState([]);
@@ -102,9 +102,9 @@ export default function MealPlanSubscribe() {
 
   const openSubscribe = (plan) => {
     setSubscribeFor(plan);
-    setEmployeeForm({ name: '', email: '', phone: '', phase: '', pis_id: '', building: '', floor: '', department: '' });
+    setEmployeeForm({ name: '', email: '', phone: '', phase: '', pis_id: '', floor: '' });
     setFormErrors({
-      name: false, email: false, phone: false, phase: false, pis_id: false, building: false, floor: false, department: false,
+      name: false, email: false, phone: false, phase: false, pis_id: false, floor: false,
     });
     loadWallet();
   };
@@ -116,7 +116,7 @@ export default function MealPlanSubscribe() {
   const payNow = Number((totalCost + walletDebt).toFixed(2));
 
   const doSubscribe = async () => {
-    const { name, email, phone, phase, pis_id, building, floor, department } = employeeForm;
+    const { name, email, phone, phase, pis_id, floor } = employeeForm;
     const phoneValid = /^\d{10}$/.test(phone.trim());
     setFormErrors({
       name: !name.trim(),
@@ -124,17 +124,15 @@ export default function MealPlanSubscribe() {
       phone: !phoneValid,
       phase: !phase.trim(),
       pis_id: !pis_id.trim(),
-      building: !building.trim(),
       floor: !floor.trim(),
-      department: !department.trim(),
     });
-    if (!name.trim() || !email.trim() || !phoneValid || !phase.trim() || !pis_id.trim() || !building.trim() || !floor.trim() || !department.trim()) {
+    if (!name.trim() || !email.trim() || !phoneValid || !phase.trim() || !pis_id.trim() || !floor.trim()) {
       return toast.error(phone.trim() && !phoneValid ? 'Phone number must be 10 digits' : 'Please fill in all employee details');
     }
     setSubscribing(true);
     try {
       const res = await API.post(`/meal-plans/${subscribeFor.id}/subscribe`, {
-        name, email, phone, phase, pis_id, building, floor, department, wallet_used: walletToUse,
+        name, email, phone, phase, pis_id, floor, wallet_used: walletToUse,
       });
 
       if (res.data.activated) {
@@ -260,13 +258,15 @@ export default function MealPlanSubscribe() {
               <div style={s.todayMealSection}>
                 <h2 style={s.sectionTitle}>Today's Meal</h2>
 
-                {todayMeal.today ? (
-                  (() => {
-                    const m = todayMeal.today;
+                {(() => {
+                  const list = todayMeal.today_meals || (todayMeal.today ? [todayMeal.today] : []);
+                  if (list.length === 0) return <p style={s.noMealText}>No meal scheduled today</p>;
+                  return list.map((m) => {
+                    const typeLabel = m.meal_type === 'dinner' ? '🌙 Dinner' : '🌞 Lunch';
                     if (m.status === 'pending' && m.can_opt_out) {
                       return (
-                        <div style={s.mealCardPending}>
-                          <p style={s.mealCardHeading}>Today's meal — Opt out by 8:00 AM</p>
+                        <div key={m.id} style={s.mealCardPending}>
+                          <p style={s.mealCardHeading}>{typeLabel} — Opt out by 8:00 AM</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                           <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
                           <button
@@ -274,7 +274,7 @@ export default function MealPlanSubscribe() {
                             disabled={optingOut}
                             onClick={() => doOptOut(m.id)}
                           >
-                            {optingOut ? 'Opting out...' : "⏭️ Opt Out Today's Meal (No Deduction)"}
+                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Today's ${m.meal_type === 'dinner' ? 'Dinner' : 'Meal'} (No Deduction)`}
                           </button>
                         </div>
                       );
@@ -282,8 +282,8 @@ export default function MealPlanSubscribe() {
                     if (m.status === 'pending' && !m.can_opt_out) {
                       if (m.insufficient_balance) {
                         return (
-                          <div style={{ ...s.mealCardConfirmed, borderColor: '#e53935', background: '#fff5f5' }}>
-                            <p style={{ ...s.mealCardHeading, color: '#c62828' }}>⚠️ Insufficient Wallet Balance — QR Disabled</p>
+                          <div key={m.id} style={{ ...s.mealCardConfirmed, borderColor: '#e53935', background: '#fff5f5' }}>
+                            <p style={{ ...s.mealCardHeading, color: '#c62828' }}>{typeLabel} — ⚠️ Insufficient Wallet Balance</p>
                             <p style={s.mealCardPlan}>{m.plan_name}</p>
                             <p style={s.mealCardDate}>
                               Wallet: ₹{Number(m.wallet_balance ?? 0).toFixed(2)} · Meal price: ₹{Number(m.meal_price ?? 0).toFixed(0)}
@@ -295,8 +295,8 @@ export default function MealPlanSubscribe() {
                         );
                       }
                       return (
-                        <div style={s.mealCardConfirmed}>
-                          <p style={s.mealCardHeading}>✅ Today's meal confirmed</p>
+                        <div key={m.id} style={s.mealCardConfirmed}>
+                          <p style={s.mealCardHeading}>{typeLabel} — ✅ Today's meal confirmed</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                           <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
                         </div>
@@ -305,8 +305,8 @@ export default function MealPlanSubscribe() {
                     if (m.status === 'confirmed') {
                       if (m.insufficient_balance || !m.qr_token) {
                         return (
-                          <div style={{ ...s.mealCardConfirmed, borderColor: '#e53935', background: '#fff5f5' }}>
-                            <p style={{ ...s.mealCardHeading, color: '#c62828' }}>⚠️ Insufficient Wallet Balance — QR Disabled</p>
+                          <div key={m.id} style={{ ...s.mealCardConfirmed, borderColor: '#e53935', background: '#fff5f5' }}>
+                            <p style={{ ...s.mealCardHeading, color: '#c62828' }}>{typeLabel} — ⚠️ Insufficient Wallet Balance</p>
                             <p style={s.mealCardPlan}>{m.plan_name}</p>
                             <p style={s.mealCardDate}>
                               Wallet: ₹{Number(m.wallet_balance ?? 0).toFixed(2)} · Meal price: ₹{Number(m.meal_price ?? 0).toFixed(0)}
@@ -318,8 +318,8 @@ export default function MealPlanSubscribe() {
                         );
                       }
                       return (
-                        <div style={s.mealCardConfirmed}>
-                          <p style={s.mealCardHeading}>✅ Today's meal confirmed — Show QR to collect</p>
+                        <div key={m.id} style={s.mealCardConfirmed}>
+                          <p style={s.mealCardHeading}>{typeLabel} — ✅ Confirmed — Show QR to collect</p>
                           <div style={s.qrWrap}>
                             <QRCodeSVG value={JSON.stringify({ token: m.qr_token, date: m.date })} size={200} />
                           </div>
@@ -330,41 +330,41 @@ export default function MealPlanSubscribe() {
                     }
                     if (m.status === 'collected') {
                       return (
-                        <div style={s.mealCardCollected}>
-                          <p style={s.mealCardHeading}>✅ Collected</p>
+                        <div key={m.id} style={s.mealCardCollected}>
+                          <p style={s.mealCardHeading}>{typeLabel} — ✅ Collected</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                         </div>
                       );
                     }
                     if (m.status === 'no_show') {
                       return (
-                        <div style={s.mealCardNoShow}>
-                          <p style={s.mealCardHeading}>❌ Missed</p>
+                        <div key={m.id} style={s.mealCardNoShow}>
+                          <p style={s.mealCardHeading}>{typeLabel} — ❌ Missed</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                         </div>
                       );
                     }
                     if (m.status === 'opted_out') {
                       return (
-                        <div style={s.mealCardOptedOut}>
-                          <p style={s.mealCardHeading}>⏭️ Opted out</p>
+                        <div key={m.id} style={s.mealCardOptedOut}>
+                          <p style={s.mealCardHeading}>{typeLabel} — ⏭️ Opted out</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                         </div>
                       );
                     }
                     return null;
-                  })()
-                ) : (
-                  <p style={s.noMealText}>No meal scheduled today</p>
-                )}
+                  });
+                })()}
 
-                {todayMeal.tomorrow ? (
-                  (() => {
-                    const m = todayMeal.tomorrow;
+                {(() => {
+                  const list = todayMeal.tomorrow_meals || (todayMeal.tomorrow ? [todayMeal.tomorrow] : []);
+                  if (list.length === 0) return <p style={s.noMealText}>No meal scheduled tomorrow</p>;
+                  return list.map((m) => {
+                    const typeLabel = m.meal_type === 'dinner' ? '🌙 Dinner' : '🌞 Lunch';
                     if (m.status === 'pending' && m.can_opt_out) {
                       return (
-                        <div style={s.mealCardPending}>
-                          <p style={s.mealCardHeading}>Tomorrow's meal — Opt out by 8:00 AM</p>
+                        <div key={m.id} style={s.mealCardPending}>
+                          <p style={s.mealCardHeading}>{typeLabel} Tomorrow — Opt out by 8:00 AM</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                           <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
                           <button
@@ -372,15 +372,15 @@ export default function MealPlanSubscribe() {
                             disabled={optingOut}
                             onClick={() => doOptOut(m.id)}
                           >
-                            {optingOut ? 'Opting out...' : "⏭️ Opt Out Tomorrow's Meal (No Deduction)"}
+                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Tomorrow's ${m.meal_type === 'dinner' ? 'Dinner' : 'Meal'} (No Deduction)`}
                           </button>
                         </div>
                       );
                     }
                     if ((m.status === 'pending' && !m.can_opt_out) || m.status === 'confirmed') {
                       return (
-                        <div style={s.mealCardConfirmed}>
-                          <p style={s.mealCardHeading}>✅ Tomorrow's meal confirmed</p>
+                        <div key={m.id} style={s.mealCardConfirmed}>
+                          <p style={s.mealCardHeading}>{typeLabel} Tomorrow — ✅ Confirmed</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                           <p style={s.mealCardDate}>{fmtDate(m.date)}</p>
                         </div>
@@ -388,17 +388,15 @@ export default function MealPlanSubscribe() {
                     }
                     if (m.status === 'opted_out') {
                       return (
-                        <div style={s.mealCardOptedOut}>
-                          <p style={s.mealCardHeading}>⏭️ Opted out for tomorrow</p>
+                        <div key={m.id} style={s.mealCardOptedOut}>
+                          <p style={s.mealCardHeading}>{typeLabel} Tomorrow — ⏭️ Opted out</p>
                           <p style={s.mealCardPlan}>{m.plan_name}</p>
                         </div>
                       );
                     }
                     return null;
-                  })()
-                ) : (
-                  <p style={s.noMealText}>No meal scheduled tomorrow</p>
-                )}
+                  });
+                })()}
               </div>
             )}
 
@@ -529,12 +527,6 @@ export default function MealPlanSubscribe() {
                 setEmployeeForm({ ...employeeForm, pis_id: e.target.value });
                 setFormErrors({ ...formErrors, pis_id: false });
               }} />
-            <label style={s.fieldLabel}>Building<span style={{ color: 'red' }}> *</span></label>
-            <input style={{ ...s.input, ...(formErrors.building ? s.inputError : {}) }} value={employeeForm.building}
-              onChange={(e) => {
-                setEmployeeForm({ ...employeeForm, building: e.target.value });
-                setFormErrors({ ...formErrors, building: false });
-              }} />
             <label style={s.fieldLabel}>Floor<span style={{ color: 'red' }}> *</span></label>
             <select
               style={{ ...s.input, ...(formErrors.floor ? s.inputError : {}) }}
@@ -550,12 +542,6 @@ export default function MealPlanSubscribe() {
                 <option key={f.id} value={f.name}>{f.name}</option>
               ))}
             </select>
-            <label style={s.fieldLabel}>Department<span style={{ color: 'red' }}> *</span></label>
-            <input style={{ ...s.input, ...(formErrors.department ? s.inputError : {}) }} value={employeeForm.department}
-              onChange={(e) => {
-                setEmployeeForm({ ...employeeForm, department: e.target.value });
-                setFormErrors({ ...formErrors, department: false });
-              }} />
 
             <div style={s.breakdown}>
               <div style={s.breakdownRow}><span>Plan cost</span><span>₹{totalCost.toFixed(2)}</span></div>

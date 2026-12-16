@@ -7,6 +7,7 @@ import Menu from './pages/Menu';
 import Orders from './pages/Orders';
 import Kitchen from './pages/Kitchen';
 import Admin from './pages/Admin';
+import AdminOrders from './pages/AdminOrders';
 import Billing from './pages/Billing';
 import PreorderAdmin from './pages/PreorderAdmin';
 import Customers from './pages/Customers';
@@ -94,6 +95,7 @@ function App() {
         <Route path="/orders" element={<PrivateRoute><Orders /></PrivateRoute>} />
         <Route path="/kitchen" element={<PrivateRoute><Kitchen /></PrivateRoute>} />
         <Route path="/admin" element={<AdminRoute><Admin /></AdminRoute>} />
+        <Route path="/admin-orders" element={<AdminRoute><AdminOrders /></AdminRoute>} />
         <Route path="/billing" element={<AdminRoute><Billing /></AdminRoute>} />
         <Route path="/preorder-admin" element={<AdminRoute><PreorderAdmin /></AdminRoute>} />
         <Route path="/customers" element={<AdminRoute><Customers /></AdminRoute>} />
