@@ -25,14 +25,14 @@ const money = (n) => `₹${Number(n || 0).toFixed(2)}`;
 function exportPDF({ title, subtitle, summaryLines, head, body, filename }) {
   const doc = new jsPDF();
   doc.setFontSize(16);
-  doc.setTextColor(0, 27, 72);
+  doc.setTextColor(14, 59, 67);
   doc.text(`Pavin Cafeteria - ${title}`, 14, 15);
   doc.setFontSize(10);
-  doc.setTextColor(1, 138, 190);
+  doc.setTextColor(27, 101, 110);
   doc.text(subtitle, 14, 22);
 
   let y = 30;
-  doc.setTextColor(0, 0, 0);
+  doc.setTextColor(14, 59, 67);
   summaryLines.forEach((line) => {
     doc.text(line, 14, y);
     y += 6;
@@ -42,8 +42,8 @@ function exportPDF({ title, subtitle, summaryLines, head, body, filename }) {
     startY: y + 2,
     head: [head],
     body,
-    headStyles: { fillColor: [2, 69, 122] },
-    alternateRowStyles: { fillColor: [214, 235, 238] },
+    headStyles: { fillColor: [21, 77, 85] },
+    alternateRowStyles: { fillColor: [237, 245, 246] },
   });
 
   const finalY = (doc.lastAutoTable?.finalY || y + 2) + 10;
@@ -173,24 +173,26 @@ function DailyReport() {
             { label: 'Average Order Value', value: money(data.summary.avgOrderValue) },
           ]} />
           {rows.length === 0 ? <div style={s.empty}>No data for this date.</div> : (
-            <table style={s.table}>
-              <thead><tr style={s.tableHeader}>
-                <th style={s.th}>Bill No</th><th style={s.th}>Customer</th><th style={s.th}>Items</th>
-                <th style={s.th}>Amount</th><th style={s.th}>Time</th><th style={s.th}>Status</th>
-              </tr></thead>
-              <tbody>
-                {rows.map((o) => (
-                  <tr key={o.id} style={s.tr}>
-                    <td style={s.td}>{o.bill_number}</td>
-                    <td style={s.td}>{o.name}</td>
-                    <td style={s.td}>{itemsText(o.items)}</td>
-                    <td style={s.td}>{money(o.total_amount)}</td>
-                    <td style={s.td}>{new Date(o.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
-                    <td style={s.td}>{o.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div style={s.tableWrap}>
+              <table style={s.table}>
+                <thead><tr style={s.tableHeader}>
+                  <th style={s.th}>Bill No</th><th style={s.th}>Customer</th><th style={s.th}>Items</th>
+                  <th style={s.th}>Amount</th><th style={s.th}>Time</th><th style={s.th}>Status</th>
+                </tr></thead>
+                <tbody>
+                  {rows.map((o) => (
+                    <tr key={o.id} style={s.tr}>
+                      <td style={s.td}>{o.bill_number}</td>
+                      <td style={s.td}>{o.name}</td>
+                      <td style={s.td}>{itemsText(o.items)}</td>
+                      <td style={s.td}>{money(o.total_amount)}</td>
+                      <td style={s.td}>{new Date(o.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
+                      <td style={s.td}>{o.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}
@@ -252,20 +254,22 @@ function WeeklyReport() {
           {data.summary.totalOrders === 0 ? <div style={s.empty}>No data for this week.</div> : (
             <>
               <BarChart data={days.map((d) => ({ label: d.date.slice(5), value: d.revenue }))} />
-              <table style={{ ...s.table, marginTop: 16 }}>
-                <thead><tr style={s.tableHeader}>
-                  <th style={s.th}>Date</th><th style={s.th}>Orders</th><th style={s.th}>Revenue</th>
-                </tr></thead>
-                <tbody>
-                  {days.map((d) => (
-                    <tr key={d.date} style={s.tr}>
-                      <td style={s.td}>{d.date}</td>
-                      <td style={s.td}>{d.orders_count}</td>
-                      <td style={s.td}>{money(d.revenue)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div style={{ ...s.tableWrap, marginTop: 16 }}>
+                <table style={s.table}>
+                  <thead><tr style={s.tableHeader}>
+                    <th style={s.th}>Date</th><th style={s.th}>Orders</th><th style={s.th}>Revenue</th>
+                  </tr></thead>
+                  <tbody>
+                    {days.map((d) => (
+                      <tr key={d.date} style={s.tr}>
+                        <td style={s.td}>{d.date}</td>
+                        <td style={s.td}>{d.orders_count}</td>
+                        <td style={s.td}>{money(d.revenue)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </>
@@ -329,20 +333,22 @@ function MonthlyReport() {
             { label: 'Total Revenue', value: money(data.summary.totalRevenue) },
           ]} />
           {weeks.length === 0 ? <div style={s.empty}>No data for this month.</div> : (
-            <table style={s.table}>
-              <thead><tr style={s.tableHeader}>
-                <th style={s.th}>Week</th><th style={s.th}>Orders</th><th style={s.th}>Revenue</th>
-              </tr></thead>
-              <tbody>
-                {weeks.map((w) => (
-                  <tr key={w.week_start} style={s.tr}>
-                    <td style={s.td}>{w.label}</td>
-                    <td style={s.td}>{w.orders_count}</td>
-                    <td style={s.td}>{money(w.revenue)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div style={s.tableWrap}>
+              <table style={s.table}>
+                <thead><tr style={s.tableHeader}>
+                  <th style={s.th}>Week</th><th style={s.th}>Orders</th><th style={s.th}>Revenue</th>
+                </tr></thead>
+                <tbody>
+                  {weeks.map((w) => (
+                    <tr key={w.week_start} style={s.tr}>
+                      <td style={s.td}>{w.label}</td>
+                      <td style={s.td}>{w.orders_count}</td>
+                      <td style={s.td}>{money(w.revenue)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}
@@ -409,23 +415,25 @@ function ItemsReport() {
             { label: 'Top-Selling Item', value: topItem },
           ]} />
           {items.length === 0 ? <div style={s.empty}>No data for this range.</div> : (
-            <table style={s.table}>
-              <thead><tr style={s.tableHeader}>
-                <th style={s.th}>Item</th><th style={s.th}>Category</th><th style={s.th}>Qty Sold</th>
-                <th style={s.th}>Total Revenue</th><th style={s.th}>Avg Price</th>
-              </tr></thead>
-              <tbody>
-                {items.map((i) => (
-                  <tr key={i.name} style={s.tr}>
-                    <td style={s.td}>{i.name}</td>
-                    <td style={s.td}>{i.category}</td>
-                    <td style={s.td}>{i.total_qty}</td>
-                    <td style={s.td}>{money(i.total_revenue)}</td>
-                    <td style={s.td}>{money(i.avg_price)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div style={s.tableWrap}>
+              <table style={s.table}>
+                <thead><tr style={s.tableHeader}>
+                  <th style={s.th}>Item</th><th style={s.th}>Category</th><th style={s.th}>Qty Sold</th>
+                  <th style={s.th}>Total Revenue</th><th style={s.th}>Avg Price</th>
+                </tr></thead>
+                <tbody>
+                  {items.map((i) => (
+                    <tr key={i.name} style={s.tr}>
+                      <td style={s.td}>{i.name}</td>
+                      <td style={s.td}>{i.category}</td>
+                      <td style={s.td}>{i.total_qty}</td>
+                      <td style={s.td}>{money(i.total_revenue)}</td>
+                      <td style={s.td}>{money(i.avg_price)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}
@@ -533,29 +541,31 @@ function MealPlanReport() {
 
           <h3 style={s.sectionTitle}>Daily Collection</h3>
           {daily.length === 0 ? <div style={s.empty}>No meal day activity in this range.</div> : (
-            <table style={s.table}>
-              <thead><tr style={s.tableHeader}>
-                <th style={s.th}>Date</th><th style={s.th}>Confirmed</th><th style={s.th}>Collected</th>
-                <th style={s.th}>Opted Out</th><th style={s.th}>No Show</th><th style={s.th}>Pending</th><th style={s.th}>Rate %</th>
-              </tr></thead>
-              <tbody>
-                {daily.map((d) => {
-                  const denom = d.collected_count + d.no_show_count;
-                  const rate = denom ? Number(((d.collected_count / denom) * 100).toFixed(1)) : 0;
-                  return (
-                    <tr key={d.date} style={s.tr}>
-                      <td style={s.td}>{d.date}</td>
-                      <td style={s.td}>{d.confirmed_count}</td>
-                      <td style={{ ...s.td, color: dayStatusColors.collected_count, fontWeight: 'bold' }}>{d.collected_count}</td>
-                      <td style={{ ...s.td, color: dayStatusColors.opted_out_count, fontWeight: 'bold' }}>{d.opted_out_count}</td>
-                      <td style={{ ...s.td, color: dayStatusColors.no_show_count, fontWeight: 'bold' }}>{d.no_show_count}</td>
-                      <td style={s.td}>{d.pending_count}</td>
-                      <td style={{ ...s.td, color: collectionRateColor(rate), fontWeight: 'bold' }}>{denom ? `${rate}%` : '-'}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div style={s.tableWrap}>
+              <table style={s.table}>
+                <thead><tr style={s.tableHeader}>
+                  <th style={s.th}>Date</th><th style={s.th}>Confirmed</th><th style={s.th}>Collected</th>
+                  <th style={s.th}>Opted Out</th><th style={s.th}>No Show</th><th style={s.th}>Pending</th><th style={s.th}>Rate %</th>
+                </tr></thead>
+                <tbody>
+                  {daily.map((d) => {
+                    const denom = d.collected_count + d.no_show_count;
+                    const rate = denom ? Number(((d.collected_count / denom) * 100).toFixed(1)) : 0;
+                    return (
+                      <tr key={d.date} style={s.tr}>
+                        <td style={s.td}>{d.date}</td>
+                        <td style={s.td}>{d.confirmed_count}</td>
+                        <td style={{ ...s.td, color: dayStatusColors.collected_count, fontWeight: 'bold' }}>{d.collected_count}</td>
+                        <td style={{ ...s.td, color: dayStatusColors.opted_out_count, fontWeight: 'bold' }}>{d.opted_out_count}</td>
+                        <td style={{ ...s.td, color: dayStatusColors.no_show_count, fontWeight: 'bold' }}>{d.no_show_count}</td>
+                        <td style={s.td}>{d.pending_count}</td>
+                        <td style={{ ...s.td, color: collectionRateColor(rate), fontWeight: 'bold' }}>{denom ? `${rate}%` : '-'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
 
           <h3 style={s.sectionTitle}>Opt-outs & Penalties</h3>
@@ -580,28 +590,30 @@ function MealPlanReport() {
 
           <h3 style={s.sectionTitle}>Per Plan Breakdown</h3>
           {perPlan.length === 0 ? <div style={s.empty}>No meal plans found.</div> : (
-            <table style={s.table}>
-              <thead><tr style={s.tableHeader}>
-                <th style={s.th}>Plan</th><th style={s.th}>Dates</th><th style={s.th}>Subscribers</th>
-                <th style={s.th}>Revenue</th><th style={s.th}>Employee Subsidy</th><th style={s.th}>Collected</th>
-                <th style={s.th}>Opt-outs</th><th style={s.th}>No-shows</th><th style={s.th}>Collection Rate</th>
-              </tr></thead>
-              <tbody>
-                {perPlan.map((p) => (
-                  <tr key={p.plan_id} style={s.tr}>
-                    <td style={s.td}>{p.plan_name}</td>
-                    <td style={s.td}>{p.start_date} → {p.end_date}</td>
-                    <td style={s.td}>{p.subscriber_count}</td>
-                    <td style={s.td}>{money(p.total_revenue)}</td>
-                    <td style={s.td}>{money(p.total_employee_subsidy)}</td>
-                    <td style={s.td}>{p.collected_count}</td>
-                    <td style={s.td}>{p.opted_out_count}</td>
-                    <td style={s.td}>{p.no_show_count}</td>
-                    <td style={{ ...s.td, color: collectionRateColor(p.collection_rate), fontWeight: 'bold' }}>{p.collection_rate}%</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div style={s.tableWrap}>
+              <table style={s.table}>
+                <thead><tr style={s.tableHeader}>
+                  <th style={s.th}>Plan</th><th style={s.th}>Dates</th><th style={s.th}>Subscribers</th>
+                  <th style={s.th}>Revenue</th><th style={s.th}>Employee Subsidy</th><th style={s.th}>Collected</th>
+                  <th style={s.th}>Opt-outs</th><th style={s.th}>No-shows</th><th style={s.th}>Collection Rate</th>
+                </tr></thead>
+                <tbody>
+                  {perPlan.map((p) => (
+                    <tr key={p.plan_id} style={s.tr}>
+                      <td style={s.td}>{p.plan_name}</td>
+                      <td style={s.td}>{p.start_date} → {p.end_date}</td>
+                      <td style={s.td}>{p.subscriber_count}</td>
+                      <td style={s.td}>{money(p.total_revenue)}</td>
+                      <td style={s.td}>{money(p.total_employee_subsidy)}</td>
+                      <td style={s.td}>{p.collected_count}</td>
+                      <td style={s.td}>{p.opted_out_count}</td>
+                      <td style={s.td}>{p.no_show_count}</td>
+                      <td style={{ ...s.td, color: collectionRateColor(p.collection_rate), fontWeight: 'bold' }}>{p.collection_rate}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
 
           <h3 style={s.sectionTitle}>Wallet Overview</h3>
@@ -641,16 +653,22 @@ export default function AdminReports() {
 
   return (
     <div>
-      <div style={s.subTabs}>
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            style={reportTab === t.key ? s.subTabActive : s.subTab}
-            onClick={() => setReportTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div style={s.reportHero}>
+        <div>
+          <p style={s.reportKicker}>Pavin Cafeteria Analytics</p>
+          <h2 style={s.reportHeading}>Sales &amp; Meal Plan Reports</h2>
+        </div>
+        <div style={s.subTabs}>
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              style={reportTab === t.key ? s.subTabActive : s.subTab}
+              onClick={() => setReportTab(t.key)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {reportTab === 'daily' && <DailyReport />}
@@ -663,34 +681,120 @@ export default function AdminReports() {
 }
 
 // ---------------------------------------------------------------------------
-// Styles — mirrors Admin.js's table/card look (#001B48 / #02457A / #018ABE / #D6EBEE).
+// Styles — Sorgavasal peacock-teal theme (#0b2d33 / #154d55 / #1b656e / #31929b / #edf5f6).
 // ---------------------------------------------------------------------------
 const s = {
-  subTabs: { display: 'flex', gap: '4px', marginBottom: '20px', borderBottom: '1px solid #D6EBEE' },
-  subTab: { padding: '10px 18px', border: 'none', background: 'none', color: '#018ABE', fontSize: '14px', cursor: 'pointer' },
-  subTabActive: { padding: '10px 18px', border: 'none', background: 'none', color: '#02457A', fontSize: '14px', fontWeight: 'bold', borderBottom: '3px solid #02457A', cursor: 'pointer' },
-  controlsRow: { display: 'flex', alignItems: 'flex-end', gap: '20px', flexWrap: 'wrap', marginBottom: '20px' },
-  fieldLabel: { display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 'bold', color: '#001B48' },
-  dateInput: { padding: '10px 12px', border: '1.5px solid #D6EBEE', borderRadius: '8px', fontSize: '14px', color: '#001B48' },
-  rangeNote: { fontSize: '13px', color: '#5B6B70', paddingBottom: '10px' },
-  exportRow: { display: 'flex', gap: '10px', marginLeft: 'auto' },
-  exportBtn: { padding: '10px 16px', background: '#e53935', color: 'white', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
-  exportBtnExcel: { background: '#2e7d32' },
-  sectionTitle: { fontSize: '16px', fontWeight: 'bold', color: '#001B48', margin: '28px 0 12px' },
+  reportHero: {
+    background: 'white',
+    border: '1px solid #d5e8eb',
+    borderRadius: '16px',
+    padding: '18px 20px',
+    marginBottom: '18px',
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: '14px',
+    boxShadow: '0 6px 18px rgba(11, 45, 51, 0.06)',
+  },
+  reportKicker: {
+    margin: '0 0 2px',
+    fontSize: '11px',
+    fontWeight: '700',
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
+    color: '#237882',
+  },
+  reportHeading: {
+    margin: 0,
+    fontSize: '20px',
+    fontWeight: '800',
+    color: '#0e3b43',
+  },
+  subTabs: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '8px',
+  },
+  subTab: {
+    padding: '8px 16px',
+    border: '1px solid #cde2e6',
+    borderRadius: '999px',
+    background: '#f5fafb',
+    color: '#154d55',
+    fontSize: '13px',
+    fontWeight: '600',
+    cursor: 'pointer',
+  },
+  subTabActive: {
+    padding: '8px 16px',
+    border: 'none',
+    borderRadius: '999px',
+    background: 'linear-gradient(135deg, #1b656e 0%, #31929b 100%)',
+    color: 'white',
+    fontSize: '13px',
+    fontWeight: '700',
+    cursor: 'pointer',
+    boxShadow: '0 4px 12px rgba(27, 101, 110, 0.24)',
+  },
+  controlsRow: {
+    display: 'flex',
+    alignItems: 'flex-end',
+    gap: '16px',
+    flexWrap: 'wrap',
+    marginBottom: '20px',
+    background: 'white',
+    border: '1px solid #d5e8eb',
+    borderRadius: '14px',
+    padding: '16px 18px',
+    boxShadow: '0 4px 14px rgba(11, 45, 51, 0.05)',
+  },
+  fieldLabel: { display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', fontWeight: '700', color: '#154d55', textTransform: 'uppercase', letterSpacing: '0.04em' },
+  dateInput: { padding: '9px 12px', border: '1.5px solid #cde2e6', borderRadius: '9px', fontSize: '14px', color: '#0e3b43', background: '#f8fcfc' },
+  rangeNote: { fontSize: '13px', fontWeight: '600', color: '#1b656e', background: '#e5f3f5', padding: '7px 12px', borderRadius: '999px', marginBottom: '2px' },
+  exportRow: { display: 'flex', gap: '10px', marginLeft: 'auto', flexWrap: 'wrap' },
+  exportBtn: { padding: '10px 16px', background: '#c62828', color: 'white', border: 'none', borderRadius: '10px', fontSize: '13px', fontWeight: '700', cursor: 'pointer', boxShadow: '0 4px 10px rgba(198, 40, 40, 0.2)' },
+  exportBtnExcel: { background: '#1b7a46', boxShadow: '0 4px 10px rgba(27, 122, 70, 0.2)' },
+  sectionTitle: { fontSize: '16px', fontWeight: '700', color: '#0e3b43', margin: '26px 0 12px' },
   cardRow: { display: 'flex', gap: '16px', marginBottom: '20px', flexWrap: 'wrap' },
-  card: { flex: '1 1 200px', background: 'white', borderRadius: '12px', padding: '18px 20px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
-  cardLabel: { fontSize: '13px', color: '#5B6B70', marginBottom: '6px' },
-  cardValue: { fontSize: '24px', fontWeight: 'bold', color: '#001B48' },
-  chart: { display: 'flex', alignItems: 'flex-end', gap: '10px', height: '170px', padding: '16px 12px', background: 'white', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
+  card: {
+    flex: '1 1 200px',
+    background: 'white',
+    border: '1px solid #d5e8eb',
+    borderTop: '4px solid #237882',
+    borderRadius: '14px',
+    padding: '16px 20px',
+    boxShadow: '0 4px 14px rgba(11, 45, 51, 0.05)',
+  },
+  cardLabel: { fontSize: '12px', fontWeight: '700', color: '#4c757d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '6px' },
+  cardValue: { fontSize: '24px', fontWeight: '800', color: '#0e3b43' },
+  chart: {
+    display: 'flex',
+    alignItems: 'flex-end',
+    gap: '10px',
+    height: '180px',
+    padding: '18px 14px',
+    background: 'white',
+    border: '1px solid #d5e8eb',
+    borderRadius: '16px',
+    boxShadow: '0 6px 18px rgba(11, 45, 51, 0.05)',
+  },
   chartCol: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' },
-  chartValue: { fontSize: '11px', color: '#02457A', fontWeight: 'bold', minHeight: '14px' },
-  chartBar: { width: '70%', background: '#018ABE', borderRadius: '4px 4px 0 0', transition: 'height 0.2s' },
-  chartLabel: { fontSize: '11px', color: '#5B6B70' },
-  table: { width: '100%', borderCollapse: 'collapse', background: 'white', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
-  tableHeader: { background: '#02457A' },
-  th: { padding: '14px 16px', textAlign: 'left', color: 'white', fontWeight: 'bold' },
-  tr: { borderBottom: '1px solid #D6EBEE' },
-  td: { padding: '14px 16px', fontSize: '14px', color: '#001B48' },
-  loading: { padding: '40px', textAlign: 'center', color: '#5B6B70' },
-  empty: { padding: '40px', textAlign: 'center', color: '#5B6B70', background: 'white', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
+  chartValue: { fontSize: '11px', color: '#154d55', fontWeight: '700', minHeight: '14px' },
+  chartBar: { width: '70%', background: 'linear-gradient(180deg, #31929b 0%, #154d55 100%)', borderRadius: '6px 6px 0 0', transition: 'height 0.2s' },
+  chartLabel: { fontSize: '11px', fontWeight: '600', color: '#4c757d' },
+  tableWrap: {
+    overflowX: 'auto',
+    background: 'white',
+    border: '1px solid #d5e8eb',
+    borderRadius: '16px',
+    boxShadow: '0 6px 20px rgba(11, 45, 51, 0.06)',
+  },
+  table: { width: '100%', borderCollapse: 'collapse' },
+  tableHeader: { background: 'linear-gradient(135deg, #154d55 0%, #247b84 100%)' },
+  th: { padding: '14px 16px', textAlign: 'left', color: 'white', fontWeight: '700', fontSize: '12px', letterSpacing: '0.04em', textTransform: 'uppercase' },
+  tr: { borderBottom: '1px solid #e6f1f3' },
+  td: { padding: '13px 16px', fontSize: '13.5px', color: '#0e3b43' },
+  loading: { padding: '40px', textAlign: 'center', color: '#1b656e', fontWeight: '600' },
+  empty: { padding: '40px', textAlign: 'center', color: '#4c757d', fontWeight: '600', background: 'white', border: '1px solid #d5e8eb', borderRadius: '16px', boxShadow: '0 4px 14px rgba(11, 45, 51, 0.05)' },
 };

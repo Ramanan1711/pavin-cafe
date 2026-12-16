@@ -33,24 +33,41 @@ export default function AdminFeedback() {
   useEffect(() => { loadFeedback(); }, [loadFeedback]);
 
   const maxRatingCount = summary ? Math.max(1, ...Object.values(summary.countByRating)) : 1;
+  const hasFilters = Boolean(ratingFilter || from || to);
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '18px' }}>
-        <button
-          type="button"
-          style={fbType === 'order' ? s.typeTabActive : s.typeTab}
-          onClick={() => setFbType('order')}
-        >
-          🧾 Order Feedback
-        </button>
-        <button
-          type="button"
-          style={fbType === 'subsidy' ? s.typeTabActive : s.typeTab}
-          onClick={() => setFbType('subsidy')}
-        >
-          ⭐ Subsidy Feedback
-        </button>
+      <div style={s.feedbackHero}>
+        <div>
+          <p style={s.feedbackKicker}>Pavin Cafeteria Experience</p>
+          <h2 style={s.feedbackHeading}>Customer Feedback &amp; Ratings</h2>
+        </div>
+        <div style={s.heroRight}>
+          <button
+            type="button"
+            style={fbType === 'order' ? s.typeTabActive : s.typeTab}
+            onClick={() => setFbType('order')}
+          >
+            🧾 Order Feedback
+          </button>
+          <button
+            type="button"
+            style={fbType === 'subsidy' ? s.typeTabActive : s.typeTab}
+            onClick={() => setFbType('subsidy')}
+          >
+            ⭐ Subsidy Feedback
+          </button>
+          <span style={s.countBadge}>{feedback.length} {feedback.length === 1 ? 'review' : 'reviews'}</span>
+          {hasFilters && (
+            <button
+              type="button"
+              style={s.clearBtn}
+              onClick={() => { setRatingFilter(''); setFrom(''); setTo(''); }}
+            >
+              Reset Filters
+            </button>
+          )}
+        </div>
       </div>
       <div style={s.cardRow}>
         <div style={s.card}>
@@ -98,29 +115,33 @@ export default function AdminFeedback() {
 
       {loading ? <div style={s.loading}>Loading feedback...</div> : (
         feedback.length === 0 ? <div style={s.empty}>No feedback found.</div> : (
-          <table style={s.table}>
-            <thead><tr style={s.tableHeader}>
-              <th style={s.th}>Customer</th>
-              <th style={s.th}>{fbType === 'subsidy' ? 'PIS ID / Plan' : 'Bill No'}</th>
-              <th style={s.th}>Rating</th>
-              <th style={s.th}>Comment</th><th style={s.th}>Date</th>
-            </tr></thead>
-            <tbody>
-              {feedback.map(f => (
-                <tr key={f.id} style={s.tr}>
-                  <td style={s.td}>{f.customer_name}</td>
-                  <td style={s.td}>
-                    {fbType === 'subsidy'
-                      ? [f.pis_id, f.plan_name].filter(Boolean).join(' · ') || 'General Subsidy'
-                      : f.bill_number}
-                  </td>
-                  <td style={s.td}><StarRating value={f.rating} size={16} /></td>
-                  <td style={{ ...s.td, ...s.commentCell }}>{f.comment || <span style={s.noComment}>—</span>}</td>
-                  <td style={s.td}>{new Date(f.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div style={s.tableWrap}>
+            <table style={s.table}>
+              <thead><tr style={s.tableHeader}>
+                <th style={s.th}>Customer</th>
+                <th style={s.th}>{fbType === 'subsidy' ? 'PIS ID / Plan' : 'Bill No'}</th>
+                <th style={s.th}>Rating</th>
+                <th style={s.th}>Comment</th><th style={s.th}>Date</th>
+              </tr></thead>
+              <tbody>
+                {feedback.map(f => (
+                  <tr key={f.id} style={s.tr}>
+                    <td style={s.td}><strong>{f.customer_name}</strong></td>
+                    <td style={s.td}>
+                      <span style={s.billBadge}>
+                        {fbType === 'subsidy'
+                          ? [f.pis_id, f.plan_name].filter(Boolean).join(' · ') || 'General Subsidy'
+                          : f.bill_number}
+                      </span>
+                    </td>
+                    <td style={s.td}><StarRating value={f.rating} size={16} /></td>
+                    <td style={{ ...s.td, ...s.commentCell }}>{f.comment || <span style={s.noComment}>—</span>}</td>
+                    <td style={s.td}>{new Date(f.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )
       )}
     </div>
@@ -128,29 +149,102 @@ export default function AdminFeedback() {
 }
 
 const s = {
-  typeTab: { padding: '9px 18px', borderRadius: '999px', border: '1.5px solid #D6EBEE', background: 'white', color: '#02457A', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
-  typeTabActive: { padding: '9px 18px', borderRadius: '999px', border: 'none', background: '#02457A', color: 'white', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
-  cardRow: { display: 'flex', gap: '16px', marginBottom: '20px', flexWrap: 'wrap' },
-  card: { flex: '1 1 200px', background: 'white', borderRadius: '12px', padding: '18px 20px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
-  cardLabel: { fontSize: '13px', color: '#5B6B70', marginBottom: '10px' },
-  cardValue: { fontSize: '24px', fontWeight: 'bold', color: '#001B48' },
-  avgValue: { fontSize: '24px', fontWeight: 'bold', color: '#001B48', display: 'flex', alignItems: 'center', gap: '10px' },
+  feedbackHero: {
+    background: 'white',
+    border: '1px solid #d5e8eb',
+    borderRadius: '16px',
+    padding: '18px 20px',
+    marginBottom: '18px',
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: '12px',
+    boxShadow: '0 6px 18px rgba(11, 45, 51, 0.06)',
+  },
+  feedbackKicker: {
+    margin: '0 0 2px',
+    fontSize: '11px',
+    fontWeight: '700',
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
+    color: '#237882',
+  },
+  feedbackHeading: {
+    margin: 0,
+    fontSize: '20px',
+    fontWeight: '800',
+    color: '#0e3b43',
+  },
+  heroRight: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' },
+  typeTab: { padding: '8px 15px', borderRadius: '999px', border: '1px solid #cde2e6', background: '#f5fafb', color: '#154d55', fontSize: '12px', fontWeight: '700', cursor: 'pointer' },
+  typeTabActive: { padding: '8px 15px', borderRadius: '999px', border: 'none', background: 'linear-gradient(135deg, #1b656e 0%, #31929b 100%)', color: 'white', fontSize: '12px', fontWeight: '700', cursor: 'pointer', boxShadow: '0 4px 10px rgba(27, 101, 110, 0.22)' },
+  countBadge: {
+    background: '#e5f3f5',
+    color: '#154d55',
+    padding: '6px 12px',
+    borderRadius: '999px',
+    fontSize: '12px',
+    fontWeight: '700',
+  },
+  clearBtn: {
+    padding: '7px 14px',
+    borderRadius: '999px',
+    border: '1px solid #cde2e6',
+    background: 'white',
+    color: '#1b656e',
+    fontSize: '12px',
+    fontWeight: '700',
+    cursor: 'pointer',
+  },
+  cardRow: { display: 'flex', gap: '16px', marginBottom: '18px', flexWrap: 'wrap' },
+  card: {
+    flex: '1 1 200px',
+    background: 'white',
+    border: '1px solid #d5e8eb',
+    borderTop: '4px solid #237882',
+    borderRadius: '14px',
+    padding: '16px 20px',
+    boxShadow: '0 4px 14px rgba(11, 45, 51, 0.05)',
+  },
+  cardLabel: { fontSize: '12px', fontWeight: '700', color: '#4c757d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '10px' },
+  cardValue: { fontSize: '26px', fontWeight: '800', color: '#0e3b43' },
+  avgValue: { fontSize: '26px', fontWeight: '800', color: '#0e3b43', display: 'flex', alignItems: 'center', gap: '10px' },
   breakdownRow: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' },
-  breakdownLabel: { fontSize: '12px', color: '#02457A', fontWeight: 'bold', width: '24px' },
-  breakdownBarTrack: { flex: 1, height: '8px', background: '#D6EBEE', borderRadius: '4px', overflow: 'hidden' },
-  breakdownBarFill: { height: '100%', background: '#FFB800', borderRadius: '4px', transition: 'width 0.2s' },
-  breakdownCount: { fontSize: '12px', color: '#5B6B70', width: '24px', textAlign: 'right' },
-  controlsRow: { display: 'flex', alignItems: 'flex-end', gap: '20px', flexWrap: 'wrap', marginBottom: '20px' },
-  fieldLabel: { display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', fontWeight: 'bold', color: '#001B48' },
-  dateInput: { padding: '10px 12px', border: '1.5px solid #D6EBEE', borderRadius: '8px', fontSize: '14px', color: '#001B48' },
-  selectInput: { padding: '10px 12px', border: '1.5px solid #D6EBEE', borderRadius: '8px', fontSize: '14px', color: '#001B48', minWidth: '110px' },
-  table: { width: '100%', borderCollapse: 'collapse', background: 'white', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
-  tableHeader: { background: '#02457A' },
-  th: { padding: '14px 16px', textAlign: 'left', color: 'white', fontWeight: 'bold' },
-  tr: { borderBottom: '1px solid #D6EBEE' },
-  td: { padding: '14px 16px', fontSize: '14px', color: '#001B48' },
-  commentCell: { maxWidth: '320px' },
-  noComment: { color: '#97CADB' },
-  loading: { padding: '40px', textAlign: 'center', color: '#5B6B70' },
-  empty: { padding: '40px', textAlign: 'center', color: '#5B6B70', background: 'white', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
+  breakdownLabel: { fontSize: '12px', color: '#154d55', fontWeight: '700', width: '24px' },
+  breakdownBarTrack: { flex: 1, height: '8px', background: '#e5f3f5', borderRadius: '999px', overflow: 'hidden' },
+  breakdownBarFill: { height: '100%', background: 'linear-gradient(90deg, #f4b400 0%, #f9c74f 100%)', borderRadius: '999px', transition: 'width 0.2s' },
+  breakdownCount: { fontSize: '12px', fontWeight: '600', color: '#4c757d', width: '24px', textAlign: 'right' },
+  controlsRow: {
+    display: 'flex',
+    alignItems: 'flex-end',
+    gap: '16px',
+    flexWrap: 'wrap',
+    marginBottom: '18px',
+    background: 'white',
+    border: '1px solid #d5e8eb',
+    borderRadius: '14px',
+    padding: '16px 18px',
+    boxShadow: '0 4px 14px rgba(11, 45, 51, 0.05)',
+  },
+  fieldLabel: { display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', fontWeight: '700', color: '#154d55', textTransform: 'uppercase', letterSpacing: '0.04em' },
+  dateInput: { padding: '9px 12px', border: '1.5px solid #cde2e6', borderRadius: '9px', fontSize: '14px', color: '#0e3b43', background: '#f8fcfc' },
+  selectInput: { padding: '9px 12px', border: '1.5px solid #cde2e6', borderRadius: '9px', fontSize: '14px', color: '#0e3b43', background: '#f8fcfc', minWidth: '120px' },
+  tableWrap: {
+    overflowX: 'auto',
+    background: 'white',
+    border: '1px solid #d5e8eb',
+    borderRadius: '16px',
+    boxShadow: '0 6px 20px rgba(11, 45, 51, 0.06)',
+  },
+  table: { width: '100%', borderCollapse: 'collapse' },
+  tableHeader: { background: 'linear-gradient(135deg, #154d55 0%, #247b84 100%)' },
+  th: { padding: '14px 16px', textAlign: 'left', color: 'white', fontWeight: '700', fontSize: '12px', letterSpacing: '0.04em', textTransform: 'uppercase' },
+  tr: { borderBottom: '1px solid #e6f1f3' },
+  td: { padding: '13px 16px', fontSize: '13.5px', color: '#0e3b43', verticalAlign: 'middle' },
+  billBadge: { background: '#e5f3f5', color: '#154d55', padding: '4px 10px', borderRadius: '999px', fontSize: '12px', fontWeight: '700', whiteSpace: 'nowrap' },
+  commentCell: { maxWidth: '340px', lineHeight: '1.5' },
+  noComment: { color: '#83aab0' },
+  loading: { padding: '40px', textAlign: 'center', color: '#1b656e', fontWeight: '600' },
+  empty: { padding: '40px', textAlign: 'center', color: '#4c757d', fontWeight: '600', background: 'white', border: '1px solid #d5e8eb', borderRadius: '16px', boxShadow: '0 4px 14px rgba(11, 45, 51, 0.05)' },
 };
