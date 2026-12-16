@@ -1,0 +1,221 @@
+const pool = require('../config/db');
+
+const todayIST = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+
+// POST /api/orders/admin-orders — admin only.
+exports.createAdminOrder = async (req, res) => {
+  const { client_name, member_name, member_phone, order_date, order_time, notes, items } = req.body;
+  const adminId = req.user.id;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const itemIds = items.map((i) => i.menu_item_id);
+    const menuRes = await client.query(
+      'SELECT id, name, price FROM menu_items WHERE id = ANY($1::int[])',
+      [itemIds]
+    );
+    const menuMap = new Map(menuRes.rows.map((m) => [m.id, m]));
+
+    let totalAmount = 0;
+    const resolvedItems = [];
+    for (const reqItem of items) {
+      const menu = menuMap.get(reqItem.menu_item_id);
+      if (!menu) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ message: `Menu item #${reqItem.menu_item_id} not found` });
+      }
+      const price = Number(menu.price);
+      totalAmount += price * reqItem.quantity;
+      resolvedItems.push({
+        menu_item_id: menu.id,
+        item_name: menu.name,
+        quantity: reqItem.quantity,
+        price,
+      });
+    }
+
+    const tempBill = `AO-TMP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const year = new Date().toLocaleString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 4);
+    const orderRes = await client.query(
+      `INSERT INTO admin_orders
+         (bill_number, client_name, member_name, member_phone, order_date, order_time, notes, total_amount, created_by)
+       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8, $9)
+       RETURNING id, bill_number, client_name, member_name, member_phone,
+                 order_date::text AS order_date, order_time, notes, total_amount,
+                 qr_token, status, collected_at, created_at`,
+      [
+        tempBill,
+        client_name,
+        member_name,
+        member_phone || null,
+        order_date,
+        order_time,
+        notes || null,
+        totalAmount.toFixed(2),
+        adminId,
+      ]
+    );
+    const order = orderRes.rows[0];
+    const billNumber = `AO${year}-${String(order.id).padStart(4, '0')}`;
+    await client.query('UPDATE admin_orders SET bill_number = $1 WHERE id = $2', [billNumber, order.id]);
+    order.bill_number = billNumber;
+
+    const insertedItems = [];
+    for (const item of resolvedItems) {
+      const itRes = await client.query(
+        `INSERT INTO admin_order_items (admin_order_id, menu_item_id, item_name, quantity, price)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING *`,
+        [order.id, item.menu_item_id, item.item_name, item.quantity, item.price.toFixed(2)]
+      );
+      insertedItems.push(itRes.rows[0]);
+    }
+
+    await client.query('COMMIT');
+    res.status(201).json({ order, items: insertedItems });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('createAdminOrder error:', err.message);
+    res.status(500).json({ message: 'Could not create admin order' });
+  } finally {
+    client.release();
+  }
+};
+
+// GET /api/orders/admin-orders — admin only.
+exports.listAdminOrders = async (req, res) => {
+  const { status, from, to } = req.query;
+  const conditions = [];
+  const params = [];
+
+  if (status && ['pending', 'collected', 'cancelled'].includes(status)) {
+    params.push(status);
+    conditions.push(`o.status = $${params.length}`);
+  }
+  if (from) {
+    params.push(from);
+    conditions.push(`o.order_date >= $${params.length}::date`);
+  }
+  if (to) {
+    params.push(to);
+    conditions.push(`o.order_date <= $${params.length}::date`);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  try {
+    const result = await pool.query(
+      `SELECT o.id, o.bill_number, o.client_name, o.member_name, o.member_phone,
+              o.order_date::text AS order_date, o.order_time, o.notes, o.total_amount,
+              o.qr_token, o.status, o.collected_at, o.created_at,
+              COALESCE(
+                json_agg(
+                  json_build_object(
+                    'id', oi.id,
+                    'menu_item_id', oi.menu_item_id,
+                    'item_name', oi.item_name,
+                    'quantity', oi.quantity,
+                    'price', oi.price
+                  ) ORDER BY oi.id
+                ) FILTER (WHERE oi.id IS NOT NULL),
+                '[]'
+              ) AS items
+       FROM admin_orders o
+       LEFT JOIN admin_order_items oi ON oi.admin_order_id = o.id
+       ${where}
+       GROUP BY o.id
+       ORDER BY o.order_date DESC, o.created_at DESC`,
+      params
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('listAdminOrders error:', err.message);
+    res.status(500).json({ message: 'Could not load admin orders' });
+  }
+};
+
+// GET /api/orders/admin-orders/scan/:token — staff (kitchen/admin).
+exports.scanAdminOrder = async (req, res) => {
+  const { token } = req.params;
+  try {
+    const orderRes = await pool.query(
+      `SELECT id, bill_number, client_name, member_name, member_phone,
+              order_date::text AS order_date, order_time, notes, total_amount,
+              qr_token, status, collected_at, created_at
+       FROM admin_orders
+       WHERE qr_token = $1`,
+      [token]
+    );
+    if (orderRes.rows.length === 0) {
+      return res.status(404).json({ message: 'Admin order QR not found' });
+    }
+    const order = orderRes.rows[0];
+    const today = todayIST();
+    if (order.order_date !== today) {
+      return res.status(409).json({
+        message: `This order is scheduled for ${order.order_date}, not today (${today})`,
+        order,
+      });
+    }
+
+    const itemsRes = await pool.query(
+      'SELECT * FROM admin_order_items WHERE admin_order_id = $1 ORDER BY id',
+      [order.id]
+    );
+    res.json({
+      order,
+      items: itemsRes.rows,
+      already_collected: order.status === 'collected',
+    });
+  } catch (err) {
+    console.error('scanAdminOrder error:', err.message);
+    res.status(500).json({ message: 'Could not scan admin order' });
+  }
+};
+
+// POST /api/orders/admin-orders/:id/collect — staff (kitchen/admin).
+exports.collectAdminOrder = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const existing = await pool.query(
+      'SELECT id, order_date::text AS order_date, status FROM admin_orders WHERE id = $1',
+      [id]
+    );
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ message: 'Admin order not found' });
+    }
+    const row = existing.rows[0];
+    const today = todayIST();
+    if (row.order_date !== today) {
+      return res.status(409).json({
+        message: `Cannot collect: order is scheduled for ${row.order_date}, not today (${today})`,
+      });
+    }
+    if (row.status === 'collected') {
+      return res.status(409).json({ message: 'Order already collected' });
+    }
+    if (row.status === 'cancelled') {
+      return res.status(409).json({ message: 'Order was cancelled' });
+    }
+
+    const updated = await pool.query(
+      `UPDATE admin_orders
+       SET status = 'collected', collected_at = NOW()
+       WHERE id = $1 AND status = 'pending'
+       RETURNING id, bill_number, client_name, member_name, member_phone,
+                 order_date::text AS order_date, order_time, notes, total_amount,
+                 qr_token, status, collected_at, created_at`,
+      [id]
+    );
+    const itemsRes = await pool.query(
+      'SELECT * FROM admin_order_items WHERE admin_order_id = $1 ORDER BY id',
+      [id]
+    );
+    res.json({ order: updated.rows[0], items: itemsRes.rows });
+  } catch (err) {
+    console.error('collectAdminOrder error:', err.message);
+    res.status(500).json({ message: 'Could not collect admin order' });
+  }
+};

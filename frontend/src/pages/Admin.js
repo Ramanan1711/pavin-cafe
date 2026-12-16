@@ -108,6 +108,7 @@ export default function Admin() {
 
           <nav className="admin-nav-strip" aria-label="Admin sections">
             <button type="button" className="admin-nav-pill is-featured" onClick={() => navigate('/meal-plans')}>🍽️ Meal Plans</button>
+            <button type="button" className="admin-nav-pill is-featured" onClick={() => navigate('/admin-orders')}>📋 Admin Order</button>
             <button type="button" className="admin-nav-pill" onClick={() => navigate('/preorder-groups')}>📦 Pre-order Groups</button>
             <button type="button" className="admin-nav-pill" onClick={() => navigate('/quantity-control')}>📊 Quantity</button>
             <button type="button" className="admin-nav-pill" onClick={() => navigate('/customers')}>👥 Customers</button>

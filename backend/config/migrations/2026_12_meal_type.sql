@@ -1,0 +1,2 @@
+ALTER TABLE meal_plans
+  ADD COLUMN IF NOT EXISTS meal_type VARCHAR(20) NOT NULL DEFAULT 'lunch';

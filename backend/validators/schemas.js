@@ -144,6 +144,13 @@ module.exports = {
       comment: z.string().trim().max(500).optional().or(z.literal('')).default(''),
     }),
   },
+  submitSubsidyFeedback: {
+    body: z.object({
+      subscription_id: id.optional().nullable().default(null),
+      rating: z.coerce.number().int().min(1).max(5),
+      comment: z.string().trim().max(500).optional().or(z.literal('')).default(''),
+    }),
+  },
   allFeedback: {
     query: z.object({
       rating: z.coerce.number().int().min(1).max(5).optional(),
@@ -155,6 +162,7 @@ module.exports = {
   mealPlan: {
     body: z.object({
       name: z.string().trim().min(1).max(255),
+      meal_type: z.enum(['lunch', 'dinner']).optional().default('lunch'),
       start_date: isoDate,
       end_date: isoDate,
       meal_days: z.array(isoDate).min(1).max(366),
@@ -171,6 +179,7 @@ module.exports = {
     params: idParam,
     body: z.object({
       name: z.string().trim().min(1).max(255),
+      meal_type: z.enum(['lunch', 'dinner']).optional().default('lunch'),
       start_date: isoDate,
       end_date: isoDate,
       meal_days: z.array(isoDate).min(1).max(366),
@@ -207,9 +216,9 @@ module.exports = {
       phone: z.string().trim().regex(/^\d{10}$/, 'Phone number must be 10 digits'),
       phase: z.enum(['Phase 1', 'Phase 2']),
       pis_id: z.string().trim().min(1).max(100),
-      building: z.string().trim().min(1).max(100),
+      building: z.string().trim().max(100).optional().nullable().default(null),
       floor: z.string().trim().min(1).max(100),
-      department: z.string().trim().min(1).max(100),
+      department: z.string().trim().max(100).optional().nullable().default(null),
       wallet_used: z.coerce.number().nonnegative().max(10000000).optional().default(0),
     }),
   },
@@ -223,10 +232,25 @@ module.exports = {
       pis_id: z.string().trim().min(1).max(100),
       phase: z.enum(['Phase 1', 'Phase 2']),
       floor: z.string().trim().min(1).max(100),
-      department: z.string().trim().min(1).max(100),
+      department: z.string().trim().max(100).optional().nullable().default(null),
       collected_dates: z.array(isoDate).max(366).optional().default([]),
       opted_out_dates: z.array(isoDate).max(366).optional().default([]),
       no_show_dates: z.array(isoDate).max(366).optional().default([]),
+    }),
+  },
+
+  createAdminOrder: {
+    body: z.object({
+      client_name: z.string().trim().min(1).max(150),
+      member_name: z.string().trim().min(1).max(150),
+      member_phone: z.string().trim().max(20).optional().or(z.literal('')).default(''),
+      order_date: isoDate,
+      order_time: z.string().trim().min(1).max(50),
+      notes: z.string().trim().max(500).optional().or(z.literal('')).default(''),
+      items: z.array(z.object({
+        menu_item_id: id,
+        quantity: z.coerce.number().int().positive().max(500),
+      })).min(1).max(100),
     }),
   },
   verifyMealPlanPayment: {

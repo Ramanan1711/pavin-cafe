@@ -3,6 +3,7 @@ import API from '../api';
 import StarRating from './StarRating';
 
 export default function AdminFeedback() {
+  const [fbType, setFbType] = useState('order'); // 'order' | 'subsidy'
   const [summary, setSummary] = useState(null);
   const [feedback, setFeedback] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -11,8 +12,9 @@ export default function AdminFeedback() {
   const [to, setTo] = useState('');
 
   const loadSummary = useCallback(() => {
-    API.get('/feedback/summary').then(res => setSummary(res.data));
-  }, []);
+    const endpoint = fbType === 'subsidy' ? '/feedback/subsidy/summary' : '/feedback/summary';
+    API.get(endpoint).then(res => setSummary(res.data)).catch(() => {});
+  }, [fbType]);
 
   const loadFeedback = useCallback(() => {
     setLoading(true);
@@ -20,10 +22,12 @@ export default function AdminFeedback() {
     if (ratingFilter) params.rating = ratingFilter;
     if (from) params.from = from;
     if (to) params.to = to;
-    API.get('/feedback/all', { params })
+    const endpoint = fbType === 'subsidy' ? '/feedback/subsidy/all' : '/feedback/all';
+    API.get(endpoint, { params })
       .then(res => setFeedback(res.data))
+      .catch(() => setFeedback([]))
       .finally(() => setLoading(false));
-  }, [ratingFilter, from, to]);
+  }, [fbType, ratingFilter, from, to]);
 
   useEffect(() => { loadSummary(); }, [loadSummary]);
   useEffect(() => { loadFeedback(); }, [loadFeedback]);
@@ -32,6 +36,22 @@ export default function AdminFeedback() {
 
   return (
     <div>
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '18px' }}>
+        <button
+          type="button"
+          style={fbType === 'order' ? s.typeTabActive : s.typeTab}
+          onClick={() => setFbType('order')}
+        >
+          🧾 Order Feedback
+        </button>
+        <button
+          type="button"
+          style={fbType === 'subsidy' ? s.typeTabActive : s.typeTab}
+          onClick={() => setFbType('subsidy')}
+        >
+          ⭐ Subsidy Feedback
+        </button>
+      </div>
       <div style={s.cardRow}>
         <div style={s.card}>
           <div style={s.cardLabel}>Average Rating</div>
@@ -80,14 +100,20 @@ export default function AdminFeedback() {
         feedback.length === 0 ? <div style={s.empty}>No feedback found.</div> : (
           <table style={s.table}>
             <thead><tr style={s.tableHeader}>
-              <th style={s.th}>Customer</th><th style={s.th}>Bill No</th><th style={s.th}>Rating</th>
+              <th style={s.th}>Customer</th>
+              <th style={s.th}>{fbType === 'subsidy' ? 'PIS ID / Plan' : 'Bill No'}</th>
+              <th style={s.th}>Rating</th>
               <th style={s.th}>Comment</th><th style={s.th}>Date</th>
             </tr></thead>
             <tbody>
               {feedback.map(f => (
                 <tr key={f.id} style={s.tr}>
                   <td style={s.td}>{f.customer_name}</td>
-                  <td style={s.td}>{f.bill_number}</td>
+                  <td style={s.td}>
+                    {fbType === 'subsidy'
+                      ? [f.pis_id, f.plan_name].filter(Boolean).join(' · ') || 'General Subsidy'
+                      : f.bill_number}
+                  </td>
                   <td style={s.td}><StarRating value={f.rating} size={16} /></td>
                   <td style={{ ...s.td, ...s.commentCell }}>{f.comment || <span style={s.noComment}>—</span>}</td>
                   <td style={s.td}>{new Date(f.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
@@ -102,6 +128,8 @@ export default function AdminFeedback() {
 }
 
 const s = {
+  typeTab: { padding: '9px 18px', borderRadius: '999px', border: '1.5px solid #D6EBEE', background: 'white', color: '#02457A', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
+  typeTabActive: { padding: '9px 18px', borderRadius: '999px', border: 'none', background: '#02457A', color: 'white', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
   cardRow: { display: 'flex', gap: '16px', marginBottom: '20px', flexWrap: 'wrap' },
   card: { flex: '1 1 200px', background: 'white', borderRadius: '12px', padding: '18px 20px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
   cardLabel: { fontSize: '13px', color: '#5B6B70', marginBottom: '10px' },
