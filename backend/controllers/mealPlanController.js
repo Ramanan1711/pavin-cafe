@@ -965,7 +965,7 @@ exports.subscribeMealPlan = async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
        RETURNING *`,
       [
-        userId, id, pis_id, building, floor, department,
+        userId, id, pis_id, building || null, floor, department || null,
         name, email, phone, phase,
         plan.total_days, totalAmount.toFixed(2), requestedWalletUse.toFixed(2), amountPaid.toFixed(2),
         fullyCoveredByWallet ? 'paid' : 'pending',

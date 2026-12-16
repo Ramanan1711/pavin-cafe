@@ -36,10 +36,10 @@ export default function MealPlanSubscribe() {
 
   const [subscribeFor, setSubscribeFor] = useState(null);
   const [employeeForm, setEmployeeForm] = useState({
-    name: '', email: '', phone: '', phase: '', pis_id: '', building: '', floor: '', department: '',
+    name: '', email: '', phone: '', phase: '', pis_id: '', floor: '',
   });
   const [formErrors, setFormErrors] = useState({
-    name: false, email: false, phone: false, phase: false, pis_id: false, building: false, floor: false, department: false,
+    name: false, email: false, phone: false, phase: false, pis_id: false, floor: false,
   });
   const [subscribing, setSubscribing] = useState(false);
   const [floors, setFloors] = useState([]);
@@ -102,9 +102,9 @@ export default function MealPlanSubscribe() {
 
   const openSubscribe = (plan) => {
     setSubscribeFor(plan);
-    setEmployeeForm({ name: '', email: '', phone: '', phase: '', pis_id: '', building: '', floor: '', department: '' });
+    setEmployeeForm({ name: '', email: '', phone: '', phase: '', pis_id: '', floor: '' });
     setFormErrors({
-      name: false, email: false, phone: false, phase: false, pis_id: false, building: false, floor: false, department: false,
+      name: false, email: false, phone: false, phase: false, pis_id: false, floor: false,
     });
     loadWallet();
   };
@@ -116,7 +116,7 @@ export default function MealPlanSubscribe() {
   const payNow = Number((totalCost + walletDebt).toFixed(2));
 
   const doSubscribe = async () => {
-    const { name, email, phone, phase, pis_id, building, floor, department } = employeeForm;
+    const { name, email, phone, phase, pis_id, floor } = employeeForm;
     const phoneValid = /^\d{10}$/.test(phone.trim());
     setFormErrors({
       name: !name.trim(),
@@ -124,17 +124,15 @@ export default function MealPlanSubscribe() {
       phone: !phoneValid,
       phase: !phase.trim(),
       pis_id: !pis_id.trim(),
-      building: !building.trim(),
       floor: !floor.trim(),
-      department: !department.trim(),
     });
-    if (!name.trim() || !email.trim() || !phoneValid || !phase.trim() || !pis_id.trim() || !building.trim() || !floor.trim() || !department.trim()) {
+    if (!name.trim() || !email.trim() || !phoneValid || !phase.trim() || !pis_id.trim() || !floor.trim()) {
       return toast.error(phone.trim() && !phoneValid ? 'Phone number must be 10 digits' : 'Please fill in all employee details');
     }
     setSubscribing(true);
     try {
       const res = await API.post(`/meal-plans/${subscribeFor.id}/subscribe`, {
-        name, email, phone, phase, pis_id, building, floor, department, wallet_used: walletToUse,
+        name, email, phone, phase, pis_id, floor, wallet_used: walletToUse,
       });
 
       if (res.data.activated) {
@@ -529,12 +527,6 @@ export default function MealPlanSubscribe() {
                 setEmployeeForm({ ...employeeForm, pis_id: e.target.value });
                 setFormErrors({ ...formErrors, pis_id: false });
               }} />
-            <label style={s.fieldLabel}>Building<span style={{ color: 'red' }}> *</span></label>
-            <input style={{ ...s.input, ...(formErrors.building ? s.inputError : {}) }} value={employeeForm.building}
-              onChange={(e) => {
-                setEmployeeForm({ ...employeeForm, building: e.target.value });
-                setFormErrors({ ...formErrors, building: false });
-              }} />
             <label style={s.fieldLabel}>Floor<span style={{ color: 'red' }}> *</span></label>
             <select
               style={{ ...s.input, ...(formErrors.floor ? s.inputError : {}) }}
@@ -550,12 +542,6 @@ export default function MealPlanSubscribe() {
                 <option key={f.id} value={f.name}>{f.name}</option>
               ))}
             </select>
-            <label style={s.fieldLabel}>Department<span style={{ color: 'red' }}> *</span></label>
-            <input style={{ ...s.input, ...(formErrors.department ? s.inputError : {}) }} value={employeeForm.department}
-              onChange={(e) => {
-                setEmployeeForm({ ...employeeForm, department: e.target.value });
-                setFormErrors({ ...formErrors, department: false });
-              }} />
 
             <div style={s.breakdown}>
               <div style={s.breakdownRow}><span>Plan cost</span><span>₹{totalCost.toFixed(2)}</span></div>
