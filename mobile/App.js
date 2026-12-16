@@ -1,0 +1,168 @@
+import React, { useEffect, useState } from 'react';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { getToken, getUser } from './src/session';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import LoginScreen from './src/screens/LoginScreen';
+import SignupScreen from './src/screens/SignupScreen';
+import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
+import MenuScreen from './src/screens/MenuScreen';
+import OrdersScreen from './src/screens/OrdersScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
+import KitchenScreen from './src/screens/KitchenScreen';
+import AdminScreen from './src/screens/AdminScreen';
+import ReportsScreen from './src/screens/ReportsScreen';
+import PreorderScreen from './src/screens/PreorderScreen';
+import CustomersScreen from './src/screens/CustomersScreen';
+import PreorderAdminScreen from './src/screens/PreorderAdminScreen';
+import QuantityControlScreen from './src/screens/QuantityControlScreen';
+import { Colors } from './src/colors';
+import withRoleGate from './src/roleGate';
+import MealPlanScreen from './src/screens/MealPlanScreen';
+import Toast from 'react-native-toast-message';
+
+const AdminOnly = (Screen) => withRoleGate(Screen, ['admin']);
+const StaffOnly = (Screen) => withRoleGate(Screen, ['admin', 'kitchen']);
+const CustomerOnly = (Screen) => withRoleGate(Screen, ['customer']);
+
+const Stack = createNativeStackNavigator();
+
+// Catches any render-time error below it so the app shows a friendly recovery
+// screen instead of a blank white screen or a native crash.
+class ErrorBoundary extends React.Component {
+  state = { hasError: false, resetKey: 0 };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error, info) {
+    console.error('Unhandled render error:', error, info?.componentStack);
+  }
+
+  handleRetry = () => {
+    this.setState((s) => ({ hasError: false, resetKey: s.resetKey + 1 }));
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <SafeAreaView style={styles.errorContainer}>
+          <View style={styles.errorCard}>
+            <Text style={styles.errorIcon}>😕</Text>
+            <Text style={styles.errorTitle}>Something went wrong</Text>
+            <Text style={styles.errorMessage}>
+              The app ran into an unexpected problem. Please try again, or restart the app.
+            </Text>
+            <TouchableOpacity style={styles.errorButton} onPress={this.handleRetry}>
+              <Text style={styles.errorButtonText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      );
+    }
+    // Bumping the key remounts the tree so a transient failure can recover.
+    return <React.Fragment key={this.state.resetKey}>{this.props.children}</React.Fragment>;
+  }
+}
+
+export default function App() {
+  const [initialRoute, setInitialRoute] = useState(null);
+
+  useEffect(() => {
+    checkLogin();
+  }, []);
+
+  const checkLogin = async () => {
+    try {
+      const token = await getToken();
+      const user = await getUser();
+      if (token && user.role === 'admin') setInitialRoute('Admin');
+      else if (token && user.role === 'kitchen') setInitialRoute('Kitchen');
+      else if (token) setInitialRoute('Menu');
+      else setInitialRoute('Login');
+    } catch {
+      setInitialRoute('Login');
+    }
+  };
+
+  if (!initialRoute) {
+    return (
+      <SafeAreaProvider>
+        <View style={{ flex: 1, backgroundColor: Colors.dark }} />
+      </SafeAreaProvider>
+    );
+  }
+
+  return (
+    <SafeAreaProvider>
+      <ErrorBoundary>
+        <NavigationContainer>
+          <Stack.Navigator initialRouteName={initialRoute} screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="Signup" component={SignupScreen} />
+            <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+            <Stack.Screen name="Menu" component={CustomerOnly(MenuScreen)} />
+            <Stack.Screen name="Orders" component={CustomerOnly(OrdersScreen)} />
+            <Stack.Screen name="Profile" component={CustomerOnly(ProfileScreen)} />
+            <Stack.Screen name="Kitchen" component={StaffOnly(KitchenScreen)} />
+            <Stack.Screen name="Admin" component={AdminOnly(AdminScreen)} />
+            <Stack.Screen name="Reports" component={AdminOnly(ReportsScreen)} />
+            <Stack.Screen name="Preorder" component={CustomerOnly(PreorderScreen)} />
+            <Stack.Screen name="Customers" component={AdminOnly(CustomersScreen)} />
+            <Stack.Screen name="PreorderAdmin" component={AdminOnly(PreorderAdminScreen)} />
+            <Stack.Screen name="QuantityControl" component={AdminOnly(QuantityControlScreen)} />
+            <Stack.Screen name="MealPlan" component={CustomerOnly(MealPlanScreen)} />
+          </Stack.Navigator>
+        </NavigationContainer>
+        <Toast />
+      </ErrorBoundary>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  errorContainer: {
+    flex: 1,
+    backgroundColor: Colors.dark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  errorCard: {
+    backgroundColor: Colors.white,
+    borderRadius: 24,
+    padding: 28,
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 400,
+  },
+  errorIcon: { fontSize: 48, marginBottom: 12 },
+  errorTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: Colors.dark,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  errorMessage: {
+    fontSize: 14,
+    color: Colors.subtext,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  errorButton: {
+    backgroundColor: Colors.primary,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 32,
+  },
+  errorButtonText: {
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+  },
+});

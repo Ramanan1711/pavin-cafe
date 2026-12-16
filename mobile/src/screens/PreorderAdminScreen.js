@@ -1,0 +1,578 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View, Text, ScrollView, TouchableOpacity,
+  StyleSheet, StatusBar, Modal, TextInput, Alert, Platform
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import API from '../api';
+import { Colors } from '../colors';
+
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snacks', 'Dinner'];
+
+// The backend's preorder_start / preorder_end / live_start / live_end columns are
+// naive `timestamp` values holding IST wall-clock, and the cron compares them to
+// `now() AT TIME ZONE 'Asia/Kolkata'`. The API serialises them with a trailing
+// "Z" only because the server runs in UTC — the digits ARE the intended IST
+// wall-clock. So the form value is just those digits: never apply a timezone
+// offset on read or on write, or the stored window shifts by 5.5h.
+const toFormValue = (value) => (value ? String(value).slice(0, 16) : '');
+const toFormDate = (value) => (value ? String(value).slice(0, 10) : '');
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// Render a "YYYY-MM-DD[THH:mm...]" wall-clock string for display without letting
+// the device timezone move it.
+const fmtWallClock = (str) => {
+  if (!str) return '';
+  const [datePart, timePart] = String(str).slice(0, 16).split('T');
+  const [y, mo, d] = datePart.split('-');
+  if (!y || !mo || !d) return String(str);
+  const label = `${d} ${MONTHS[Number(mo) - 1] || mo} ${y}`;
+  return timePart ? `${label}, ${timePart}` : label;
+};
+
+export default function PreorderAdminScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
+  const [groups, setGroups] = useState([]);
+  const [menuItems, setMenuItems] = useState([]);
+  const [preorders, setPreorders] = useState([]);
+  const [tab, setTab] = useState('groups');
+  const [showForm, setShowForm] = useState(false);
+  const [showItems, setShowItems] = useState(null);
+  const [groupItems, setGroupItems] = useState([]);
+  const [editGroup, setEditGroup] = useState(null);
+  const [showPicker, setShowPicker] = useState(false);
+  const [pickerField, setPickerField] = useState(null);
+  const [pickerMode, setPickerMode] = useState('date');
+  const [tempDate, setTempDate] = useState(null);
+  const [iosPickerDate, setIosPickerDate] = useState(new Date());
+  const [form, setForm] = useState({
+    name: '',
+    day_of_week: 'Monday',
+    meal_slot: 'Lunch',
+    preorder_start: '',
+    preorder_end: '',
+    pickup_date: '',
+    pickup_slot: 'Lunch',
+    live_start: '',
+    live_end: '',
+  });
+
+  useEffect(() => {
+    fetchGroups();
+    fetchMenuItems();
+    fetchPreorders();
+  }, []);
+
+  const fetchGroups = async () => {
+    const res = await API.get('/preorder-groups');
+    setGroups(res.data);
+  };
+
+  const fetchMenuItems = async () => {
+    const res = await API.get('/menu/admin');
+    setMenuItems(res.data);
+  };
+
+  const fetchPreorders = async () => {
+    const res = await API.get('/preorder/all');
+    setPreorders(res.data);
+  };
+
+  const fetchGroupItems = async (groupId) => {
+    const res = await API.get(`/preorder-groups/${groupId}/items`);
+    setGroupItems(res.data);
+  };
+
+  const openItems = async (group) => {
+    setShowItems(group);
+    await fetchGroupItems(group.id);
+  };
+
+  const openPicker = (field, mode) => {
+    setPickerField(field);
+    if (Platform.OS === 'ios') {
+      // iOS uses a single inline datetime spinner in a modal, seeded with the
+      // field's current value (parsed as device-local wall-clock).
+      const existing = form[field];
+      let seed = new Date();
+      if (existing) {
+        const parsed = new Date(field === 'pickup_date' ? `${existing}T00:00` : existing);
+        if (!isNaN(parsed.getTime())) seed = parsed;
+      }
+      setIosPickerDate(seed);
+      setShowPicker(true);
+      return;
+    }
+    // Android: two-step (date, then time) native dialogs, driven by onPickerChange.
+    setPickerMode('date');
+    setTempDate(null);
+    setShowPicker(true);
+  };
+
+  // iOS "Done" — write the spinner's value back into the form in the same
+  // string shape the Android path and the backend expect. The picker runs in the
+  // device's local zone; admins operate on-site (IST), so the local wall-clock
+  // components are the IST wall-clock the backend stores.
+  const confirmIosPicker = () => {
+    if (!iosPickerDate) { setShowPicker(false); return; }
+    const d = iosPickerDate;
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    if (pickerField === 'pickup_date') {
+      setForm({ ...form, pickup_date: `${year}-${month}-${day}` });
+    } else {
+      const hours = String(d.getHours()).padStart(2, '0');
+      const minutes = String(d.getMinutes()).padStart(2, '0');
+      setForm({ ...form, [pickerField]: `${year}-${month}-${day}T${hours}:${minutes}` });
+    }
+    setShowPicker(false);
+  };
+
+  const onPickerChange = (event, selectedDate) => {
+  if (event.type === 'dismissed') {
+    setShowPicker(false);
+    return;
+  }
+  if (!selectedDate) { setShowPicker(false); return; }
+
+  if (pickerField === 'pickup_date') {
+    // For date only - format as YYYY-MM-DD in local time
+    const year = selectedDate.getFullYear();
+    const month = String(selectedDate.getMonth() + 1).padStart(2, '0');
+    const day = String(selectedDate.getDate()).padStart(2, '0');
+    setForm({...form, pickup_date: `${year}-${month}-${day}`});
+    setShowPicker(false);
+  } else if (pickerMode === 'date') {
+    setTempDate(selectedDate);
+    setPickerMode('time');
+  } else if (pickerMode === 'time') {
+    const combined = new Date(tempDate);
+    combined.setHours(selectedDate.getHours());
+    combined.setMinutes(selectedDate.getMinutes());
+    combined.setSeconds(0);
+
+    // Format in local time instead of UTC
+    const year = combined.getFullYear();
+    const month = String(combined.getMonth() + 1).padStart(2, '0');
+    const day = String(combined.getDate()).padStart(2, '0');
+    const hours = String(combined.getHours()).padStart(2, '0');
+    const minutes = String(combined.getMinutes()).padStart(2, '0');
+    const localStr = `${year}-${month}-${day}T${hours}:${minutes}`;
+
+    setForm({...form, [pickerField]: localStr});
+    setShowPicker(false);
+    setTempDate(null);
+  }
+};
+
+  const saveGroup = async () => {
+    if (!form.name) return Alert.alert('Error', 'Group name is required');
+    try {
+      // Send the wall-clock strings exactly as entered — the backend stores them
+      // verbatim as IST wall-clock. Converting to UTC here would shift every
+      // window 5.5h and break the live-menu cron.
+      if (editGroup) {
+        await API.put(`/preorder-groups/${editGroup.id}`, form);
+      } else {
+        await API.post('/preorder-groups', form);
+      }
+      setShowForm(false);
+      setEditGroup(null);
+      setForm({ name: '', day_of_week: 'Monday', meal_slot: 'Lunch', preorder_start: '', preorder_end: '', pickup_date: '', pickup_slot: 'Lunch', live_start: '', live_end: '' });
+      fetchGroups();
+    } catch {
+      Alert.alert('Error', 'Failed to save group');
+    }
+  };
+
+  const toggleGroup = async (id) => {
+    await API.patch(`/preorder-groups/${id}/toggle`);
+    fetchGroups();
+  };
+
+  const deleteGroup = async (id) => {
+    Alert.alert('Delete', 'Delete this group?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+        await API.delete(`/preorder-groups/${id}`);
+        fetchGroups();
+      }},
+    ]);
+  };
+
+  const addItem = async (menuItemId) => {
+    await API.post(`/preorder-groups/${showItems.id}/items`, { menu_item_id: menuItemId });
+    fetchGroupItems(showItems.id);
+  };
+
+  const removeItem = async (menuItemId) => {
+    await API.delete(`/preorder-groups/${showItems.id}/items/${menuItemId}`);
+    fetchGroupItems(showItems.id);
+  };
+
+  const openEdit = (group) => {
+    setEditGroup(group);
+    setForm({
+      name: group.name,
+      day_of_week: group.day_of_week,
+      meal_slot: group.meal_slot,
+      preorder_start: toFormValue(group.preorder_start),
+      preorder_end: toFormValue(group.preorder_end),
+      pickup_date: toFormDate(group.pickup_date),
+      pickup_slot: group.pickup_slot || 'Lunch',
+      live_start: toFormValue(group.live_start),
+      live_end: toFormValue(group.live_end),
+    });
+    setShowForm(true);
+  };
+
+  const groupItemIds = groupItems.map(i => i.id);
+  const availableItems = menuItems.filter(i => !groupItemIds.includes(i.id));
+
+  const statusColor = (s) => {
+    if (s === 'pending') return '#ff9800';
+    if (s === 'preparing') return Colors.medium;
+    if (s === 'ready') return '#4caf50';
+    return '#9e9e9e';
+  };
+
+  const formatDateTime = (str) => (str ? fmtWallClock(str) : 'Select date & time');
+  const formatDate = (str) => (str ? fmtWallClock(str) : 'Select date');
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <Text style={styles.backText}>← Back</Text>
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>📦 Pre-orders</Text>
+        <TouchableOpacity style={styles.addBtn} onPress={() => { setEditGroup(null); setShowForm(true); }}>
+          <Text style={styles.addBtnText}>+ New</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.tabs}>
+        <TouchableOpacity style={tab === 'groups' ? styles.activeTab : styles.tab} onPress={() => setTab('groups')}>
+          <Text style={tab === 'groups' ? styles.activeTabText : styles.tabText}>Groups</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={tab === 'orders' ? styles.activeTab : styles.tab} onPress={() => setTab('orders')}>
+          <Text style={tab === 'orders' ? styles.activeTabText : styles.tabText}>Orders</Text>
+        </TouchableOpacity>
+      </View>
+
+      {tab === 'groups' && (
+        <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          {groups.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyIcon}>📦</Text>
+              <Text style={styles.emptyText}>No groups yet</Text>
+              <Text style={styles.emptySub}>Tap + New to create a group</Text>
+            </View>
+          ) : (
+            groups.map(group => (
+              <View key={group.id} style={styles.card}>
+                <View style={styles.cardTop}>
+                  <View style={{flex: 1}}>
+                    <Text style={styles.groupName}>{group.name}</Text>
+                    <Text style={styles.groupInfo}>{group.day_of_week} · {group.meal_slot}</Text>
+                  </View>
+                  <View style={[styles.statusBadge, {backgroundColor: group.is_active ? '#4caf50' : '#e53935'}]}>
+                    <Text style={styles.statusText}>{group.is_active ? 'Active' : 'Inactive'}</Text>
+                  </View>
+                </View>
+                {group.pickup_date && (
+                  <Text style={styles.pickupInfo}>📅 Pickup: {fmtWallClock(group.pickup_date)}</Text>
+                )}
+                {group.preorder_start && (
+                  <Text style={styles.windowInfo}>
+                    Pre-order: {fmtWallClock(group.preorder_start)} → {fmtWallClock(group.preorder_end)}
+                  </Text>
+                )}
+                {group.live_start && (
+                  <Text style={styles.liveInfo}>
+                    🟢 Live: {fmtWallClock(group.live_start)} → {fmtWallClock(group.live_end)}
+                    {group.live_active ? ' ● LIVE NOW' : ''}
+                  </Text>
+                )}
+                <Text style={styles.itemCount}>{group.item_count || 0} items</Text>
+                <View style={styles.cardActions}>
+                  <TouchableOpacity style={styles.actionBtn} onPress={() => openItems(group)}>
+                    <Text style={styles.actionBtnText}>📝 Items</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.actionBtn} onPress={() => openEdit(group)}>
+                    <Text style={styles.actionBtnText}>✏️ Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.actionBtn, {backgroundColor: group.is_active ? '#e53935' : '#4caf50'}]} onPress={() => toggleGroup(group.id)}>
+                    <Text style={styles.actionBtnText}>{group.is_active ? 'Deactivate' : 'Activate'}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.actionBtn, {backgroundColor: '#e53935'}]} onPress={() => deleteGroup(group.id)}>
+                    <Text style={styles.actionBtnText}>🗑️</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))
+          )}
+          <View style={{height: insets.bottom + 20}} />
+        </ScrollView>
+      )}
+
+      {tab === 'orders' && (
+        <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          {preorders.map(order => (
+            <View key={order.id} style={styles.card}>
+              <View style={styles.cardTop}>
+                <Text style={styles.billNo}>#{order.bill_number}</Text>
+                <View style={[styles.statusBadge, {backgroundColor: statusColor(order.status)}]}>
+                  <Text style={styles.statusText}>{order.status}</Text>
+                </View>
+              </View>
+              <Text style={styles.groupInfo}>{order.customer_name}</Text>
+              {order.slot_name && <Text style={styles.pickupInfo}>🕐 {order.slot_name}</Text>}
+              <Text style={styles.pickupInfo}>📅 {fmtWallClock(order.pickup_date)}</Text>
+              <View style={styles.cardBottom}>
+                <Text style={styles.orderTotal}>₹{order.total_amount}</Text>
+                <Text style={styles.orderDate}>{new Date(order.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</Text>
+              </View>
+            </View>
+          ))}
+          <View style={{height: insets.bottom + 20}} />
+        </ScrollView>
+      )}
+
+      {/* Create/Edit Group Modal */}
+      <Modal visible={showForm} animationType="slide">
+        <View style={[styles.modal, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>{editGroup ? 'Edit Group' : 'New Group'}</Text>
+            <TouchableOpacity onPress={() => { setShowForm(false); setEditGroup(null); }}>
+              <Text style={styles.closeBtn}>✕</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
+
+            <Text style={styles.label}>Group Name</Text>
+            <TextInput style={styles.input} placeholder="e.g. Monday Lunch Special"
+              placeholderTextColor={Colors.light}
+              value={form.name} onChangeText={v => setForm({...form, name: v})} />
+
+            <Text style={styles.label}>Day of Week</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginBottom: 16}}>
+              <View style={{flexDirection: 'row', gap: 8}}>
+                {DAYS.map(d => (
+                  <TouchableOpacity key={d}
+                    style={[styles.optionChip, form.day_of_week === d && styles.optionChipActive]}
+                    onPress={() => setForm({...form, day_of_week: d})}>
+                    <Text style={[styles.optionChipText, form.day_of_week === d && styles.optionChipTextActive]}>
+                      {d.slice(0, 3)}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+
+            <Text style={styles.label}>Meal Type</Text>
+            <View style={{flexDirection: 'row', gap: 8, marginBottom: 16}}>
+              {MEAL_TYPES.map(m => (
+                <TouchableOpacity key={m}
+                  style={[styles.optionChip, form.meal_slot === m && styles.optionChipActive]}
+                  onPress={() => setForm({...form, meal_slot: m, pickup_slot: m})}>
+                  <Text style={[styles.optionChipText, form.meal_slot === m && styles.optionChipTextActive]}>{m}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.sectionBox}>
+              <Text style={styles.sectionBoxTitle}>📦 Pre-order Settings</Text>
+
+              <Text style={styles.label}>Pre-order Window Start</Text>
+              <TouchableOpacity style={styles.dateBtn} onPress={() => openPicker('preorder_start', 'datetime')}>
+                <Text style={styles.dateBtnText}>{formatDateTime(form.preorder_start)}</Text>
+                <Text>📅</Text>
+              </TouchableOpacity>
+
+              <Text style={styles.label}>Pre-order Window End</Text>
+              <TouchableOpacity style={styles.dateBtn} onPress={() => openPicker('preorder_end', 'datetime')}>
+                <Text style={styles.dateBtnText}>{formatDateTime(form.preorder_end)}</Text>
+                <Text>📅</Text>
+              </TouchableOpacity>
+
+              <Text style={styles.label}>Pickup Date</Text>
+              <TouchableOpacity style={styles.dateBtn} onPress={() => openPicker('pickup_date', 'date')}>
+                <Text style={styles.dateBtnText}>{formatDate(form.pickup_date)}</Text>
+                <Text>📅</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.sectionBox}>
+              <Text style={styles.sectionBoxTitle}>🟢 Live Counter Menu Timing</Text>
+
+              <Text style={styles.label}>Live Menu Start</Text>
+              <TouchableOpacity style={styles.dateBtn} onPress={() => openPicker('live_start', 'datetime')}>
+                <Text style={styles.dateBtnText}>{formatDateTime(form.live_start)}</Text>
+                <Text>📅</Text>
+              </TouchableOpacity>
+
+              <Text style={styles.label}>Live Menu End</Text>
+              <TouchableOpacity style={styles.dateBtn} onPress={() => openPicker('live_end', 'datetime')}>
+                <Text style={styles.dateBtnText}>{formatDateTime(form.live_end)}</Text>
+                <Text>📅</Text>
+              </TouchableOpacity>
+              <Text style={styles.hint}>Items turn ON/OFF automatically based on this timing</Text>
+            </View>
+
+            <TouchableOpacity style={styles.saveBtn} onPress={saveGroup}>
+              <Text style={styles.saveBtnText}>{editGroup ? 'Update Group' : 'Create Group'}</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+
+        {showPicker && Platform.OS === 'android' && (
+          <DateTimePicker
+            value={tempDate || new Date()}
+            mode={pickerMode}
+            display="default"
+            onChange={onPickerChange}
+          />
+        )}
+
+        {showPicker && Platform.OS === 'ios' && (
+          <Modal transparent animationType="fade" visible onRequestClose={() => setShowPicker(false)}>
+            <View style={styles.iosPickerBackdrop}>
+              <View style={[styles.iosPickerSheet, { paddingBottom: insets.bottom + 12 }]}>
+                <View style={styles.iosPickerBar}>
+                  <TouchableOpacity onPress={() => setShowPicker(false)}>
+                    <Text style={styles.iosPickerCancel}>Cancel</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.iosPickerTitle}>
+                    {pickerField === 'pickup_date' ? 'Pickup Date' : 'Select Date & Time'}
+                  </Text>
+                  <TouchableOpacity onPress={confirmIosPicker}>
+                    <Text style={styles.iosPickerDone}>Done</Text>
+                  </TouchableOpacity>
+                </View>
+                <DateTimePicker
+                  value={iosPickerDate}
+                  mode={pickerField === 'pickup_date' ? 'date' : 'datetime'}
+                  display="spinner"
+                  themeVariant="light"
+                  onChange={(_event, selectedDate) => {
+                    if (selectedDate) setIosPickerDate(selectedDate);
+                  }}
+                  style={styles.iosPicker}
+                />
+              </View>
+            </View>
+          </Modal>
+        )}
+      </Modal>
+
+      {/* Manage Items Modal */}
+      <Modal visible={!!showItems} animationType="slide">
+        <View style={[styles.modal, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>📝 {showItems?.name}</Text>
+            <TouchableOpacity onPress={() => setShowItems(null)}>
+              <Text style={styles.closeBtn}>✕</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView style={styles.modalBody}>
+            <Text style={styles.subTitle}>Current Items ({groupItems.length})</Text>
+            {groupItems.map(item => (
+              <View key={item.id} style={styles.itemRow}>
+                <Text style={styles.itemRowName}>{item.name} — ₹{item.price}</Text>
+                <TouchableOpacity style={styles.removeBtn} onPress={() => removeItem(item.id)}>
+                  <Text style={styles.removeBtnText}>Remove</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+
+            <Text style={[styles.subTitle, {marginTop: 20}]}>Add Items</Text>
+            {availableItems.map(item => (
+              <View key={item.id} style={styles.itemRow}>
+                <Text style={styles.itemRowName}>{item.name} — ₹{item.price}</Text>
+                <TouchableOpacity style={styles.addItemBtn} onPress={() => addItem(item.id)}>
+                  <Text style={styles.addItemBtnText}>+ Add</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+            {availableItems.length === 0 && <Text style={styles.emptySub}>All items added</Text>}
+          </ScrollView>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.pale },
+  header: { backgroundColor: Colors.dark, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  backBtn: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 8 },
+  backText: { color: Colors.white, fontSize: 14 },
+  headerTitle: { fontSize: 18, color: Colors.white, fontWeight: 'bold' },
+  addBtn: { backgroundColor: '#4caf50', borderRadius: 10, padding: 8, paddingHorizontal: 14 },
+  addBtnText: { color: Colors.white, fontSize: 13, fontWeight: 'bold' },
+  tabs: { flexDirection: 'row', backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: Colors.pale },
+  tab: { flex: 1, padding: 14, alignItems: 'center' },
+  activeTab: { flex: 1, padding: 14, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: Colors.primary },
+  tabText: { color: Colors.subtext, fontSize: 14 },
+  activeTabText: { color: Colors.primary, fontSize: 14, fontWeight: 'bold' },
+  body: { flex: 1, padding: 16 },
+  empty: { alignItems: 'center', paddingTop: 60 },
+  emptyIcon: { fontSize: 48, marginBottom: 12 },
+  emptyText: { fontSize: 18, color: Colors.dark, fontWeight: 'bold', marginBottom: 8 },
+  emptySub: { fontSize: 14, color: Colors.subtext },
+  card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, elevation: 2 },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
+  groupName: { fontSize: 16, fontWeight: 'bold', color: Colors.dark, marginBottom: 4 },
+  groupInfo: { fontSize: 13, color: Colors.subtext },
+  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  statusText: { color: Colors.white, fontSize: 11, fontWeight: 'bold' },
+  pickupInfo: { fontSize: 13, color: Colors.primary, marginBottom: 4 },
+  windowInfo: { fontSize: 11, color: Colors.medium, marginBottom: 4 },
+  liveInfo: { fontSize: 11, color: '#4caf50', marginBottom: 4 },
+  itemCount: { fontSize: 12, color: Colors.subtext, marginBottom: 10 },
+  cardActions: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  actionBtn: { backgroundColor: Colors.primary, borderRadius: 8, padding: 8, paddingHorizontal: 12 },
+  actionBtnText: { color: Colors.white, fontSize: 12, fontWeight: 'bold' },
+  billNo: { fontSize: 16, fontWeight: 'bold', color: Colors.dark },
+  cardBottom: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  orderTotal: { fontSize: 16, fontWeight: 'bold', color: Colors.primary },
+  orderDate: { fontSize: 12, color: Colors.subtext },
+  modal: { flex: 1, backgroundColor: Colors.white },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: Colors.pale },
+  modalTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.dark, flex: 1 },
+  closeBtn: { fontSize: 20, color: Colors.subtext, padding: 4 },
+  modalBody: { flex: 1, padding: 20 },
+  label: { fontSize: 13, color: Colors.primary, fontWeight: '600', marginBottom: 8, marginTop: 12 },
+  input: { borderWidth: 1.5, borderColor: Colors.pale, borderRadius: 12, padding: 12, fontSize: 14, color: Colors.dark, backgroundColor: '#f8fbfc', marginBottom: 4 },
+  dateBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1.5, borderColor: Colors.pale, borderRadius: 12, padding: 12, marginBottom: 4, backgroundColor: '#f8fbfc' },
+  dateBtnText: { fontSize: 14, color: Colors.dark, flex: 1 },
+  sectionBox: { backgroundColor: '#f8fbfc', borderRadius: 12, padding: 16, marginTop: 12, marginBottom: 8, borderWidth: 1, borderColor: Colors.pale },
+  sectionBoxTitle: { fontSize: 14, fontWeight: 'bold', color: Colors.dark, marginBottom: 4 },
+  hint: { fontSize: 12, color: Colors.subtext, marginTop: 6 },
+  optionChip: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: 1.5, borderColor: Colors.pale, backgroundColor: Colors.white },
+  optionChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  optionChipText: { fontSize: 13, color: Colors.subtext, fontWeight: '500' },
+  optionChipTextActive: { color: Colors.white, fontWeight: 'bold' },
+  saveBtn: { backgroundColor: Colors.primary, borderRadius: 14, padding: 16, alignItems: 'center', marginTop: 24, marginBottom: 20, elevation: 4 },
+  saveBtnText: { color: Colors.white, fontSize: 17, fontWeight: 'bold' },
+  subTitle: { fontSize: 15, fontWeight: 'bold', color: Colors.dark, marginBottom: 12 },
+  itemRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: Colors.pale },
+  itemRowName: { fontSize: 14, color: Colors.dark, flex: 1 },
+  removeBtn: { backgroundColor: '#e53935', borderRadius: 8, padding: 6, paddingHorizontal: 12 },
+  removeBtnText: { color: Colors.white, fontSize: 12, fontWeight: 'bold' },
+  addItemBtn: { backgroundColor: '#4caf50', borderRadius: 8, padding: 6, paddingHorizontal: 12 },
+  addItemBtnText: { color: Colors.white, fontSize: 12, fontWeight: 'bold' },
+  iosPickerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  iosPickerSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 8 },
+  iosPickerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: Colors.pale },
+  iosPickerTitle: { fontSize: 14, fontWeight: '600', color: Colors.dark },
+  iosPickerCancel: { fontSize: 15, color: Colors.subtext },
+  iosPickerDone: { fontSize: 15, color: Colors.primary, fontWeight: 'bold' },
+  iosPicker: { alignSelf: 'stretch' },
+});

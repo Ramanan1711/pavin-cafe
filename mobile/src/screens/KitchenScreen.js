@@ -1,0 +1,643 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  View, Text, ScrollView, TouchableOpacity,
+  StyleSheet, StatusBar, Modal, Alert
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import { File, Paths } from 'expo-file-system';
+import * as XLSX from 'xlsx';
+import API from '../api';
+import { Colors } from '../colors';
+import { clearSession } from '../session';
+
+const fmtIST = (date, opts) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', ...opts }).format(date);
+const formatPickupDate = (value) =>
+  value ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value)) : '';
+// Assembled field-by-field so the order ("DD Mon YYYY") and 3-letter month
+// stay fixed regardless of locale conventions.
+const formatGeneratedAt = () => {
+  const now = new Date();
+  const day = fmtIST(now, { day: '2-digit' });
+  const month = fmtIST(now, { month: 'short' });
+  const year = fmtIST(now, { year: 'numeric' });
+  const time = fmtIST(now, { hour: 'numeric', minute: '2-digit', hour12: true });
+  return `${day} ${month} ${year}, ${time}`;
+};
+const inr = (n) => `Rs ${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+const safeName = (s) => String(s).replace(/[^a-zA-Z0-9]+/g, '_');
+
+export default function KitchenScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
+  const [tab, setTab] = useState('live');
+
+  // --- Live Orders (KOT) ---
+  const [orders, setOrders] = useState([]);
+  const [showScanner, setShowScanner] = useState(false);
+  const [scannedOrder, setScannedOrder] = useState(null);
+  const [scanLoading, setScanLoading] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+  const scannedRef = useRef(false);
+
+  // --- Pre-orders ---
+  const [groups, setGroups] = useState([]);
+  const [selectedGroupId, setSelectedGroupId] = useState(null);
+  const [summary, setSummary] = useState(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    fetchOrders();
+    const interval = setInterval(fetchOrders, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const fetchOrders = async () => {
+    try {
+      const res = await API.get('/orders/kot');
+      setOrders(res.data);
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (tab === 'preorders') fetchTomorrowGroups();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+
+  const fetchTomorrowGroups = async () => {
+    try {
+      const res = await API.get('/kitchen/preorder-groups-today');
+      setGroups(res.data);
+      if (res.data.length && !selectedGroupId) setSelectedGroupId(res.data[0].id);
+    } catch {
+      Alert.alert('Error', "Could not load tomorrow's pre-order groups");
+    }
+  };
+
+  const fetchSummary = async (groupId) => {
+    if (!groupId) { setSummary(null); return; }
+    setSummaryLoading(true);
+    try {
+      const res = await API.get(`/kitchen/preorder-summary?group_id=${groupId}`);
+      setSummary(res.data);
+    } catch {
+      Alert.alert('Error', 'Could not load preorder summary');
+      setSummary(null);
+    }
+    setSummaryLoading(false);
+  };
+
+  useEffect(() => {
+    fetchSummary(selectedGroupId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedGroupId]);
+
+  const openScanner = async () => {
+    if (!permission?.granted) {
+      const result = await requestPermission();
+      if (!result.granted) {
+        Alert.alert('Permission needed', 'Camera permission is required to scan QR codes');
+        return;
+      }
+    }
+    scannedRef.current = false;
+    setShowScanner(true);
+  };
+
+  const handleScan = async ({ data }) => {
+    if (scannedRef.current) return;
+    scannedRef.current = true;
+    setShowScanner(false);
+    setScanLoading(true);
+    try {
+      const res = await API.get(`/orders/scan/${encodeURIComponent(data)}`);
+      setScannedOrder(res.data);
+    } catch {
+      Alert.alert('Error', 'Invalid QR code or order not found');
+    }
+    setScanLoading(false);
+  };
+
+  const markDelivered = async (order) => {
+    try {
+      await API.patch(`/orders/${order.id}/deliver`);
+      Alert.alert('Delivered', `${order.customer_name} — #${order.bill_number}`);
+      setScannedOrder(null);
+      fetchOrders();
+      if (tab === 'preorders') fetchSummary(selectedGroupId);
+    } catch {
+      Alert.alert('Error', 'Failed to update order');
+    }
+  };
+
+  const logout = async () => {
+    await clearSession();
+    navigation.replace('Login');
+  };
+
+  const updateStatus = async (orderId, status) => {
+    try {
+      await API.patch(`/orders/${orderId}/status`, { status });
+      fetchOrders();
+    } catch {}
+  };
+
+  const statusColor = (s) => {
+    if (s === 'pending') return '#ff9800';
+    if (s === 'preparing') return Colors.medium;
+    if (s === 'ready') return '#4caf50';
+    return '#9e9e9e';
+  };
+
+  // ---- PDF (expo-print) / Excel (expo-file-system + xlsx) exports ----
+
+  const buildPdfHtml = (includeOrders) => {
+    const { group, items, orders: preorders, totals } = summary;
+    const itemRows = items.map((i) => `
+      <tr>
+        <td>${i.item_name}</td>
+        <td style="text-align:center">${i.total_quantity} pcs</td>
+      </tr>`).join('');
+
+    const orderBlocks = includeOrders ? `
+      <h3>INDIVIDUAL ORDERS</h3>
+      <hr/>
+      ${preorders.map((o) => `
+        <p class="orderLine"><b>#${o.bill_number}</b> | ${o.customer_name} | ${o.slot_name || '-'} | ${o.status}</p>
+        <p class="itemsLine">${o.items.map((it) => `${it.name} x${it.quantity}`).join('<br/>')}</p>
+      `).join('')}
+    ` : '';
+
+    return `
+      <html><head><style>
+        body { font-family: Arial; padding: 20px; color: #001B48; }
+        h1 { text-align: center; color: #001B48; margin-bottom: 4px; }
+        h2 { text-align: center; color: #018ABE; font-size: 16px; margin: 4px 0; }
+        h3 { color: #001B48; margin-top: 20px; }
+        .meta { text-align: center; color: #02457A; font-size: 13px; margin: 2px 0; }
+        .gen { text-align: center; color: #999; font-size: 12px; margin-bottom: 10px; }
+        hr { border-color: #02457A; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { background: #02457A; color: white; padding: 8px; text-align: left; }
+        td { padding: 6px 8px; border-bottom: 1px solid #D6EBEE; }
+        .totals { font-weight: bold; font-size: 15px; text-align: center; margin-top: 14px; }
+        .orderLine { margin-bottom: 2px; font-size: 13px; }
+        .itemsLine { margin: 0 0 10px 12px; font-size: 12px; color: #333; }
+      </style></head><body>
+        <h1>PAVIN CAFETERIA</h1>
+        <h2>Pre-order ${includeOrders ? 'Full List' : 'Summary'} — ${group.name}</h2>
+        <p class="meta">Pickup Date: ${formatPickupDate(group.pickup_date)} | Slot: ${group.pickup_slot || group.meal_slot}</p>
+        <p class="gen">Generated: ${formatGeneratedAt()}</p>
+        <hr/>
+        <h3>ITEM SUMMARY</h3>
+        <table>
+          <thead><tr><th>Item</th><th style="text-align:center">Qty</th></tr></thead>
+          <tbody>${itemRows}</tbody>
+        </table>
+        <hr/>
+        <p class="totals">TOTAL ORDERS: ${totals.total_orders} | TOTAL ITEMS: ${totals.total_items}</p>
+        ${orderBlocks}
+      </body></html>
+    `;
+  };
+
+  const sharePdf = async (includeOrders) => {
+    if (!summary) return;
+    setExporting(true);
+    try {
+      const html = buildPdfHtml(includeOrders);
+      const { uri } = await Print.printToFileAsync({ html });
+      await Sharing.shareAsync(uri, {
+        mimeType: 'application/pdf',
+        dialogTitle: includeOrders ? 'Preorder Full List' : 'Preorder Summary',
+      });
+    } catch {
+      Alert.alert('Error', 'Could not generate PDF');
+    }
+    setExporting(false);
+  };
+
+  const shareExcel = async () => {
+    if (!summary) return;
+    setExporting(true);
+    try {
+      const summarySheet = XLSX.utils.json_to_sheet(
+        summary.items.map((i) => ({
+          'Item Name': i.item_name,
+          'Total Quantity': i.total_quantity,
+        }))
+      );
+      const orderRows = [];
+      summary.orders.forEach((o) => {
+        o.items.forEach((it, idx) => {
+          orderRows.push({
+            'Bill Number': idx === 0 ? o.bill_number : '',
+            'Customer': idx === 0 ? o.customer_name : '',
+            'Slot': idx === 0 ? (o.slot_name || '') : '',
+            'Status': idx === 0 ? o.status : '',
+            'Item': it.name,
+            'Quantity': it.quantity,
+          });
+        });
+      });
+      const ordersSheet = XLSX.utils.json_to_sheet(orderRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, summarySheet, 'Summary');
+      XLSX.utils.book_append_sheet(wb, ordersSheet, 'Orders');
+      const bytes = new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+
+      const fileName = `Preorder_${safeName(summary.group.name)}_${formatPickupDate(summary.group.pickup_date)}.xlsx`;
+      const file = new File(Paths.cache, fileName);
+      file.create({ overwrite: true });
+      file.write(bytes);
+
+      await Sharing.shareAsync(file.uri, {
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        dialogTitle: 'Preorder Excel',
+      });
+    } catch {
+      Alert.alert('Error', 'Could not generate Excel file');
+    }
+    setExporting(false);
+  };
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#001B48" />
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <View style={styles.headerLeft}>
+          <Text style={styles.headerTitle}>🍳 Kitchen</Text>
+          {tab === 'live' && (
+            <View style={styles.countBadge}>
+              <Text style={styles.countText}>{orders.length} orders</Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.headerRight}>
+          {tab === 'live' && (
+            <TouchableOpacity style={styles.scanBtn} onPress={openScanner}>
+              <Text style={styles.scanBtnText}>📷 Scan QR</Text>
+            </TouchableOpacity>
+          )}
+          {navigation.canGoBack() ? (
+            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+              <Text style={styles.backText}>Admin</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity style={styles.backBtn} onPress={logout}>
+              <Text style={styles.backText}>Logout</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
+      <View style={styles.tabs}>
+        <TouchableOpacity style={tab === 'live' ? styles.activeTab : styles.tab} onPress={() => setTab('live')}>
+          <Text style={tab === 'live' ? styles.activeTabText : styles.tabText}>Live Orders</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={tab === 'preorders' ? styles.activeTab : styles.tab} onPress={() => setTab('preorders')}>
+          <Text style={tab === 'preorders' ? styles.activeTabText : styles.tabText}>Pre-orders</Text>
+        </TouchableOpacity>
+      </View>
+
+      {tab === 'live' && (
+        <ScrollView
+          style={styles.body}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
+          showsVerticalScrollIndicator={false}>
+          {orders.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyIcon}>✅</Text>
+              <Text style={styles.emptyText}>No active orders</Text>
+            </View>
+          ) : (
+            orders.map(order => (
+              <View key={order.id} style={styles.kot}>
+                <View style={styles.kotHeader}>
+                  <View>
+                    <Text style={styles.kotBill}>#{order.bill_number}</Text>
+                    <Text style={styles.kotCustomer}>{order.customer_name}</Text>
+                    <Text style={styles.kotTime}>{new Date(order.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}</Text>
+                  </View>
+                  <View style={styles.kotBadges}>
+                    <View style={[styles.statusBadge, { backgroundColor: statusColor(order.status) }]}>
+                      <Text style={styles.statusText}>{order.status}</Text>
+                    </View>
+                    {order.order_type === 'preorder' && (
+                      <View style={styles.preorderBadge}>
+                        <Text style={styles.preorderText}>PRE-ORDER</Text>
+                      </View>
+                    )}
+                    {order.slot_name && (
+                      <View style={styles.slotBadge}>
+                        <Text style={styles.slotText}>🕐 {order.slot_name}</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+                <View style={styles.kotItems}>
+                  {order.items && order.items.map((item, i) => (
+                    <View key={i} style={styles.kotItem}>
+                      <Text style={styles.kotItemName}>{item.name}</Text>
+                      <Text style={styles.kotItemQty}>×{item.quantity}</Text>
+                    </View>
+                  ))}
+                </View>
+                <View style={styles.kotActions}>
+                  {order.status === 'pending' && (
+                    <TouchableOpacity style={styles.preparingBtn} onPress={() => updateStatus(order.id, 'preparing')}>
+                      <Text style={styles.actionBtnText}>👨‍🍳 Preparing</Text>
+                    </TouchableOpacity>
+                  )}
+                  {order.status === 'preparing' && (
+                    <TouchableOpacity style={styles.readyBtn} onPress={() => updateStatus(order.id, 'ready')}>
+                      <Text style={styles.actionBtnText}>✅ Ready</Text>
+                    </TouchableOpacity>
+                  )}
+                  {order.status === 'ready' && (
+                    <TouchableOpacity style={styles.deliverBtn} onPress={() => markDelivered(order)}>
+                      <Text style={styles.actionBtnText}>🚀 Delivered</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            ))
+          )}
+        </ScrollView>
+      )}
+
+      {tab === 'preorders' && (
+        <ScrollView
+          style={styles.body}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
+          showsVerticalScrollIndicator={false}>
+          <Text style={styles.sectionLabel}>Tomorrow's pre-order groups</Text>
+          {groups.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyIcon}>📦</Text>
+              <Text style={styles.emptyText}>No pre-order groups scheduled for tomorrow</Text>
+            </View>
+          ) : (
+            <>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.groupScroller}>
+                {groups.map((g) => (
+                  <TouchableOpacity
+                    key={g.id}
+                    style={[styles.groupChip, selectedGroupId === g.id && styles.groupChipActive]}
+                    onPress={() => setSelectedGroupId(g.id)}>
+                    <Text style={[styles.groupChipText, selectedGroupId === g.id && styles.groupChipTextActive]}>
+                      {g.name}
+                    </Text>
+                    <Text style={[styles.groupChipSub, selectedGroupId === g.id && styles.groupChipSubActive]}>
+                      {formatPickupDate(g.pickup_date)} · {g.pickup_slot || g.meal_slot}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {summaryLoading && <Text style={styles.emptyText}>Loading summary...</Text>}
+
+              {!summaryLoading && summary && (
+                <>
+                  <View style={styles.downloadBar}>
+                    <TouchableOpacity style={styles.pdfBtn} disabled={exporting} onPress={() => sharePdf(false)}>
+                      <Text style={styles.pdfBtnText}>📄 Summary PDF</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.pdfBtn} disabled={exporting} onPress={() => sharePdf(true)}>
+                      <Text style={styles.pdfBtnText}>📄 Full List PDF</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.excelBtn} disabled={exporting} onPress={shareExcel}>
+                      <Text style={styles.pdfBtnText}>📊 Excel</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={styles.sectionTitle}>Item Summary</Text>
+                  <View style={styles.summaryTable}>
+                    {summary.items.map((i) => (
+                      <View key={i.id} style={styles.summaryRow}>
+                        <Text style={styles.summaryItemName}>{i.item_name}</Text>
+                        <Text style={styles.summaryQty}>{i.total_quantity} pcs</Text>
+                      </View>
+                    ))}
+                    {summary.items.length === 0 && <Text style={styles.emptyText}>No items ordered yet.</Text>}
+                  </View>
+
+                  <View style={styles.totalsBar}>
+                    <Text style={styles.totalsText}>Orders: {summary.totals.total_orders}</Text>
+                    <Text style={styles.totalsText}>Items: {summary.totals.total_items}</Text>
+                  </View>
+
+                  <Text style={styles.sectionTitle}>Individual Orders</Text>
+                  {summary.orders.map((o) => (
+                    <View key={o.bill_number} style={styles.orderCard}>
+                      <View style={styles.orderCardTop}>
+                        <Text style={styles.orderBill}>#{o.bill_number}</Text>
+                        <View style={[styles.statusBadge, { backgroundColor: statusColor(o.status) }]}>
+                          <Text style={styles.statusText}>{o.status}</Text>
+                        </View>
+                      </View>
+                      <Text style={styles.orderCustomer}>{o.customer_name}{o.slot_name ? ` · ${o.slot_name}` : ''}</Text>
+                      <View style={styles.orderItemsRow}>
+                        {o.items.map((it, idx) => (
+                          <View key={idx} style={styles.orderItemChip}>
+                            <Text style={styles.orderItemChipText}>{it.name} ×{it.quantity}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  ))}
+                  {summary.orders.length === 0 && <Text style={styles.emptyText}>No orders yet for this group.</Text>}
+                </>
+              )}
+            </>
+          )}
+        </ScrollView>
+      )}
+
+      {/* QR Scanner */}
+      <Modal visible={showScanner} animationType="slide">
+        <View style={[styles.scannerContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+          <View style={styles.scannerHeader}>
+            <Text style={styles.scannerTitle}>📷 Scan Customer QR</Text>
+            <TouchableOpacity style={styles.closeScanBtn} onPress={() => setShowScanner(false)}>
+              <Text style={styles.closeScanText}>✕ Close</Text>
+            </TouchableOpacity>
+          </View>
+          <CameraView
+            style={styles.camera}
+            facing="back"
+            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+            onBarcodeScanned={handleScan}
+          />
+          <Text style={styles.scanHint}>Point camera at customer's QR code (works for regular orders and pre-orders)</Text>
+        </View>
+      </Modal>
+
+      {/* Loading */}
+      {scanLoading && (
+        <Modal visible={true} transparent animationType="fade">
+          <View style={styles.loadingModal}>
+            <View style={styles.loadingBox}>
+              <Text style={styles.loadingText}>Loading order...</Text>
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      {/* Scanned Order */}
+      {scannedOrder && (
+        <Modal visible={true} animationType="slide" transparent>
+          <View style={styles.scannedModal}>
+            <View style={[styles.scannedContent, { marginBottom: Math.max(insets.bottom, 16) }]}>
+              <View style={styles.scannedHeader}>
+                <Text style={styles.scannedTitle}>📋 Order Details</Text>
+                <TouchableOpacity onPress={() => setScannedOrder(null)}>
+                  <Text style={styles.closeScanned}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.scannedInfo}>
+                <Text style={styles.scannedBill}>Bill #{scannedOrder.order.bill_number}</Text>
+                <Text style={styles.scannedCustomer}>👤 {scannedOrder.order.customer_name}</Text>
+                {scannedOrder.order.slot_name && (
+                  <Text style={styles.scannedSlot}>🕐 {scannedOrder.order.slot_name}</Text>
+                )}
+                {scannedOrder.order.order_type === 'preorder' && (
+                  <View style={[styles.preorderBadge, { alignSelf: 'flex-start', marginBottom: 6 }]}>
+                    <Text style={styles.preorderText}>PRE-ORDER</Text>
+                  </View>
+                )}
+                <View style={[styles.statusBadge, { backgroundColor: statusColor(scannedOrder.order.status), alignSelf: 'flex-start' }]}>
+                  <Text style={styles.statusText}>{scannedOrder.order.status}</Text>
+                </View>
+              </View>
+              <ScrollView style={{ maxHeight: 200 }}>
+                {scannedOrder.items.map((item, i) => (
+                  <View key={i} style={styles.scannedItem}>
+                    <Text style={styles.scannedItemName}>{item.name}</Text>
+                    <Text style={styles.scannedItemQty}>×{item.quantity}</Text>
+                    <Text style={styles.scannedItemPrice}>₹{(item.quantity * parseFloat(item.price)).toFixed(0)}</Text>
+                  </View>
+                ))}
+              </ScrollView>
+              <View style={styles.scannedTotal}>
+                <Text style={styles.scannedTotalLabel}>Total</Text>
+                <Text style={styles.scannedTotalAmount}>₹{parseFloat(scannedOrder.order.total_amount).toFixed(0)}</Text>
+              </View>
+              {scannedOrder.order.status !== 'completed' ? (
+                <TouchableOpacity style={styles.deliverBtn} onPress={() => markDelivered(scannedOrder.order)}>
+                  <Text style={styles.actionBtnText}>🚀 Mark as Delivered</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.completedBox}>
+                  <Text style={styles.completedText}>✅ Already Delivered</Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </Modal>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#0a0a1a' },
+  header: { backgroundColor: '#001B48', paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headerTitle: { fontSize: 20, color: Colors.white, fontWeight: 'bold' },
+  countBadge: { backgroundColor: Colors.primary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  countText: { color: Colors.light, fontSize: 12 },
+  headerRight: { flexDirection: 'row', gap: 8 },
+  scanBtn: { backgroundColor: '#4caf50', borderRadius: 10, padding: 8, paddingHorizontal: 14 },
+  scanBtnText: { color: Colors.white, fontSize: 13, fontWeight: 'bold' },
+  backBtn: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 8, paddingHorizontal: 14 },
+  backText: { color: Colors.white, fontSize: 13 },
+  tabs: { flexDirection: 'row', backgroundColor: '#12122a', borderBottomWidth: 1, borderBottomColor: Colors.primary },
+  tab: { flex: 1, padding: 14, alignItems: 'center' },
+  activeTab: { flex: 1, padding: 14, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: '#018ABE' },
+  tabText: { color: Colors.subtext, fontSize: 15 },
+  activeTabText: { color: Colors.white, fontSize: 15, fontWeight: 'bold' },
+  body: { flex: 1, padding: 16 },
+  empty: { alignItems: 'center', paddingTop: 60 },
+  emptyIcon: { fontSize: 64, marginBottom: 16 },
+  emptyText: { fontSize: 16, color: Colors.subtext, textAlign: 'center' },
+  kot: { backgroundColor: '#1a1a2e', borderRadius: 14, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: Colors.primary },
+  kotHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
+  kotBill: { fontSize: 18, fontWeight: 'bold', color: Colors.white, marginBottom: 2 },
+  kotCustomer: { fontSize: 13, color: Colors.light, marginBottom: 2 },
+  kotTime: { fontSize: 12, color: Colors.subtext },
+  kotBadges: { alignItems: 'flex-end', gap: 4 },
+  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  statusText: { color: Colors.white, fontSize: 11, fontWeight: 'bold' },
+  preorderBadge: { backgroundColor: '#9c27b0', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  preorderText: { color: Colors.white, fontSize: 10, fontWeight: 'bold' },
+  slotBadge: { backgroundColor: Colors.primary, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  slotText: { color: Colors.white, fontSize: 10 },
+  kotItems: { borderTopWidth: 1, borderTopColor: Colors.primary, paddingTop: 10, marginBottom: 10 },
+  kotItem: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },
+  kotItemName: { fontSize: 14, color: Colors.white },
+  kotItemQty: { fontSize: 14, fontWeight: 'bold', color: Colors.light },
+  kotActions: { flexDirection: 'row', gap: 8 },
+  preparingBtn: { flex: 1, backgroundColor: '#ff9800', borderRadius: 10, padding: 10, alignItems: 'center' },
+  readyBtn: { flex: 1, backgroundColor: '#4caf50', borderRadius: 10, padding: 10, alignItems: 'center' },
+  deliverBtn: { flex: 1, backgroundColor: Colors.primary, borderRadius: 10, padding: 12, alignItems: 'center', marginTop: 8 },
+  actionBtnText: { color: Colors.white, fontSize: 13, fontWeight: 'bold' },
+  scannerContainer: { flex: 1, backgroundColor: '#000' },
+  scannerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20 },
+  scannerTitle: { fontSize: 18, color: Colors.white, fontWeight: 'bold' },
+  closeScanBtn: { backgroundColor: '#e53935', borderRadius: 10, padding: 8, paddingHorizontal: 14 },
+  closeScanText: { color: Colors.white, fontSize: 14, fontWeight: 'bold' },
+  camera: { flex: 1 },
+  scanHint: { textAlign: 'center', color: Colors.light, padding: 20, fontSize: 14 },
+  loadingModal: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)' },
+  loadingBox: { backgroundColor: Colors.white, borderRadius: 14, padding: 24 },
+  loadingText: { fontSize: 16, color: Colors.dark },
+  scannedModal: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
+  scannedContent: { backgroundColor: Colors.white, borderRadius: 24, padding: 24, margin: 16 },
+  scannedHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  scannedTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.dark },
+  closeScanned: { fontSize: 20, color: Colors.subtext, padding: 4 },
+  scannedInfo: { backgroundColor: Colors.pale, borderRadius: 10, padding: 14, marginBottom: 14 },
+  scannedBill: { fontSize: 18, fontWeight: 'bold', color: Colors.dark, marginBottom: 4 },
+  scannedCustomer: { fontSize: 14, color: Colors.primary, marginBottom: 4 },
+  scannedSlot: { fontSize: 13, color: Colors.subtext, marginBottom: 8 },
+  scannedItem: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: Colors.pale },
+  scannedItemName: { fontSize: 14, color: Colors.dark, flex: 2 },
+  scannedItemQty: { fontSize: 14, color: Colors.subtext, flex: 1, textAlign: 'center' },
+  scannedItemPrice: { fontSize: 14, fontWeight: 'bold', color: Colors.primary, flex: 1, textAlign: 'right' },
+  scannedTotal: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12, borderTopWidth: 2, borderTopColor: Colors.pale, marginVertical: 8 },
+  scannedTotalLabel: { fontSize: 16, fontWeight: 'bold', color: Colors.dark },
+  scannedTotalAmount: { fontSize: 16, fontWeight: 'bold', color: Colors.primary },
+  completedBox: { backgroundColor: '#e8f5e9', borderRadius: 10, padding: 14, alignItems: 'center' },
+  completedText: { color: '#4caf50', fontWeight: 'bold', fontSize: 15 },
+
+  sectionLabel: { color: Colors.subtext, fontSize: 13, fontWeight: 'bold', marginBottom: 10 },
+  groupScroller: { marginBottom: 16 },
+  groupChip: { backgroundColor: '#1a1a2e', borderRadius: 12, padding: 12, marginRight: 10, minWidth: 160, borderWidth: 1, borderColor: Colors.primary },
+  groupChipActive: { backgroundColor: '#018ABE', borderColor: '#018ABE' },
+  groupChipText: { color: Colors.white, fontWeight: 'bold', fontSize: 14, marginBottom: 4 },
+  groupChipTextActive: { color: Colors.white },
+  groupChipSub: { color: Colors.subtext, fontSize: 11 },
+  groupChipSubActive: { color: '#D6EBEE' },
+  downloadBar: { flexDirection: 'row', gap: 8, marginBottom: 20, flexWrap: 'wrap' },
+  pdfBtn: { backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12 },
+  excelBtn: { backgroundColor: '#1e7e34', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12 },
+  pdfBtnText: { color: Colors.white, fontSize: 12, fontWeight: 'bold' },
+  sectionTitle: { fontSize: 16, fontWeight: 'bold', color: Colors.white, marginTop: 8, marginBottom: 10 },
+  summaryTable: { backgroundColor: '#1a1a2e', borderRadius: 12, borderWidth: 1, borderColor: Colors.primary, overflow: 'hidden' },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', padding: 12, borderTopWidth: 1, borderTopColor: '#0a0a2e' },
+  summaryItemName: { flex: 2, color: Colors.white, fontSize: 13 },
+  summaryQty: { flex: 1, color: Colors.light, fontSize: 13, textAlign: 'center' },
+  summaryValue: { flex: 1, color: Colors.white, fontSize: 13, textAlign: 'right', fontWeight: 'bold' },
+  totalsBar: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: '#12122a', borderWidth: 1, borderColor: Colors.primary, borderRadius: 10, padding: 12, marginVertical: 14 },
+  totalsText: { color: Colors.light, fontSize: 12 },
+  orderCard: { backgroundColor: '#1a1a2e', borderRadius: 10, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: Colors.primary },
+  orderCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  orderBill: { color: Colors.white, fontWeight: 'bold', fontSize: 14 },
+  orderCustomer: { color: Colors.light, fontSize: 12, marginBottom: 8 },
+  orderItemsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  orderItemChip: { backgroundColor: '#0a0a2e', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 4 },
+  orderItemChipText: { color: Colors.subtext, fontSize: 11 },
+});
