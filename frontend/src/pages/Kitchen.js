@@ -39,6 +39,7 @@ export default function Kitchen() {
   const [lastCount, setLastCount] = useState(0);
   const [showScanner, setShowScanner] = useState(false);
   const [scannedOrder, setScannedOrder] = useState(null);
+  const [scannedAdminOrder, setScannedAdminOrder] = useState(null);
   const [scanLoading, setScanLoading] = useState(false);
   const [slotFilter, setSlotFilter] = useState('All');
   const [showLiveSummary, setShowLiveSummary] = useState(true);
@@ -77,14 +78,7 @@ export default function Kitchen() {
         scanner.render(async (decodedText) => {
           scanner.clear();
           setShowScanner(false);
-          setScanLoading(true);
-          try {
-            const res = await API.get(`/orders/scan/${encodeURIComponent(decodedText)}`);
-            setScannedOrder(res.data);
-          } catch {
-            toast.error('Invalid QR code');
-          }
-          setScanLoading(false);
+          await processScannedToken(decodedText);
         }, () => {});
         scannerRef.current = scanner;
       }, 300);
@@ -157,9 +151,34 @@ export default function Kitchen() {
     toast.success('KOTs cleared');
   };
 
-  // Look up an order from a scanned token and open the details modal.
+  const collectAdminOrder = async (order) => {
+    try {
+      await API.post(`/orders/admin-orders/${order.id}/collect`);
+      toast.success(`Collected: ${order.client_name} (${order.member_name}) — ${order.bill_number}`);
+      setScannedAdminOrder(null);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to collect admin order');
+    }
+  };
+
+  // Look up an order (regular, pre-order, or admin order) from a scanned QR payload.
   const processScannedToken = async (raw) => {
-    const match = String(raw || '').match(UUID_RE);
+    const str = String(raw || '').trim();
+    if (!str) return;
+    let parsed = null;
+    try { parsed = JSON.parse(str); } catch {}
+    if (parsed && parsed.type === 'admin_order' && parsed.token) {
+      setScanLoading(true);
+      try {
+        const res = await API.get(`/orders/admin-orders/scan/${encodeURIComponent(parsed.token)}`);
+        setScannedAdminOrder(res.data);
+      } catch (err) {
+        toast.error(err.response?.data?.message || 'Admin order QR invalid');
+      }
+      setScanLoading(false);
+      return;
+    }
+    const match = str.match(UUID_RE);
     if (!match) return; // ignore partial scans / stray Enter
     setScanLoading(true);
     try {
@@ -179,7 +198,7 @@ export default function Kitchen() {
     e.preventDefault();
     const value = e.currentTarget.value;
     e.currentTarget.value = '';
-    if (!scanLoading && !scannedOrder && !showScanner) processScannedToken(value);
+    if (!scanLoading && !scannedOrder && !scannedAdminOrder && !showScanner) processScannedToken(value);
   };
 
   const refocusHidInput = () => {
@@ -189,7 +208,7 @@ export default function Kitchen() {
   // Keep the scanner "armed" whenever the Live Orders tab is showing and no modal
   // is open. Refocus on any click that isn't landing on a real form control.
   useEffect(() => {
-    const armed = tab === 'live' && !showScanner && !scannedOrder && !scanLoading;
+    const armed = tab === 'live' && !showScanner && !scannedOrder && !scannedAdminOrder && !scanLoading;
     if (!armed) return;
     refocusHidInput();
     const onClick = (e) => {
@@ -772,6 +791,45 @@ export default function Kitchen() {
         <div style={styles.modal}>
           <div style={styles.modalContent}>
             <p style={{ ...styles.scanHint, fontSize: '18px', fontWeight: 'bold' }}>🔍 Looking up scanned order…</p>
+          </div>
+        </div>
+      )}
+
+      {scannedAdminOrder && (
+        <div style={styles.modal}>
+          <div style={styles.modalContent}>
+            <div style={styles.modalHeader}>
+              <h2 style={styles.modalTitle}>📋 Admin Order</h2>
+              <button style={styles.closeBtn} onClick={() => setScannedAdminOrder(null)}>✕</button>
+            </div>
+            <div style={styles.scannedInfo}>
+              <p style={styles.scannedBill}>Bill #{scannedAdminOrder.order.bill_number}</p>
+              <p style={styles.scannedCustomer}>🏢 {scannedAdminOrder.order.client_name} — 👤 {scannedAdminOrder.order.member_name}</p>
+              <p style={styles.scannedSlot}>📅 {scannedAdminOrder.order.order_date} · 🕐 {scannedAdminOrder.order.order_time}</p>
+              <span style={{ ...styles.statusBadge, background: scannedAdminOrder.already_collected ? '#4caf50' : '#ff9800' }}>
+                {scannedAdminOrder.order.status}
+              </span>
+            </div>
+            <div style={styles.scannedItems}>
+              {scannedAdminOrder.items.map((item, i) => (
+                <div key={i} style={styles.scannedItem}>
+                  <span style={styles.scannedItemName}>{item.item_name}</span>
+                  <span style={styles.scannedItemQty}>×{item.quantity}</span>
+                  <span style={styles.scannedItemPrice}>₹{(item.quantity * parseFloat(item.price)).toFixed(0)}</span>
+                </div>
+              ))}
+            </div>
+            <div style={styles.scannedTotal}>
+              <span>Total</span>
+              <span>₹{parseFloat(scannedAdminOrder.order.total_amount).toFixed(0)}</span>
+            </div>
+            {!scannedAdminOrder.already_collected ? (
+              <button style={styles.deliverBtn} onClick={() => collectAdminOrder(scannedAdminOrder.order)}>
+                ✅ Mark as Collected
+              </button>
+            ) : (
+              <div style={styles.deliveredBox}>✅ Already Collected</div>
+            )}
           </div>
         </div>
       )}

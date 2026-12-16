@@ -238,6 +238,21 @@ module.exports = {
       no_show_dates: z.array(isoDate).max(366).optional().default([]),
     }),
   },
+
+  createAdminOrder: {
+    body: z.object({
+      client_name: z.string().trim().min(1).max(150),
+      member_name: z.string().trim().min(1).max(150),
+      member_phone: z.string().trim().max(20).optional().or(z.literal('')).default(''),
+      order_date: isoDate,
+      order_time: z.string().trim().min(1).max(50),
+      notes: z.string().trim().max(500).optional().or(z.literal('')).default(''),
+      items: z.array(z.object({
+        menu_item_id: id,
+        quantity: z.coerce.number().int().positive().max(500),
+      })).min(1).max(100),
+    }),
+  },
   verifyMealPlanPayment: {
     params: idParam,
     body: z.object({
