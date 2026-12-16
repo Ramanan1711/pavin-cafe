@@ -162,6 +162,7 @@ module.exports = {
   mealPlan: {
     body: z.object({
       name: z.string().trim().min(1).max(255),
+      meal_type: z.enum(['lunch', 'dinner']).optional().default('lunch'),
       start_date: isoDate,
       end_date: isoDate,
       meal_days: z.array(isoDate).min(1).max(366),
@@ -178,6 +179,7 @@ module.exports = {
     params: idParam,
     body: z.object({
       name: z.string().trim().min(1).max(255),
+      meal_type: z.enum(['lunch', 'dinner']).optional().default('lunch'),
       start_date: isoDate,
       end_date: isoDate,
       meal_days: z.array(isoDate).min(1).max(366),
