@@ -786,7 +786,7 @@ export default function MealPlanScreen({ navigation }) {
                 renderItem={({ item: day }) => {
                   const dayStatusColor =
                     day.status === 'collected' ? '#22c55e' :
-                    day.status === 'confirmed' ? '#018ABE' :
+                    day.status === 'confirmed' ? Colors.medium :
                     day.status === 'opted_out' ? '#94a3b8' :
                     day.status === 'no_show' ? '#ef4444' : '#f59e0b';
                   return (

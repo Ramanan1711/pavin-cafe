@@ -206,8 +206,8 @@ export default function QuantityControlScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.pale },
-  header: { backgroundColor: Colors.dark, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: { backgroundColor: Colors.hero, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   backBtn: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 8 },
   backText: { color: Colors.white, fontSize: 14 },
   headerTitle: { fontSize: 18, color: Colors.white, fontWeight: 'bold' },
@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, padding: 16 },
   section: { marginBottom: 24 },
   catTitle: { fontSize: 16, fontWeight: 'bold', color: Colors.dark, marginBottom: 10 },
-  card: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 10, elevation: 2 },
+  card: { backgroundColor: Colors.white, borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: Colors.border, elevation: 2 },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8 },
   itemName: { fontSize: 15, fontWeight: '600', color: Colors.dark, marginBottom: 2 },
   itemPrice: { fontSize: 13, color: Colors.subtext },

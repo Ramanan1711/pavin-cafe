@@ -39,6 +39,9 @@ export default function PreorderAdminScreen({ navigation }) {
   const [menuItems, setMenuItems] = useState([]);
   const [preorders, setPreorders] = useState([]);
   const [tab, setTab] = useState('groups');
+  const [groupSearch, setGroupSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive' | 'live'
+  const [itemSearch, setItemSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [showItems, setShowItems] = useState(null);
   const [groupItems, setGroupItems] = useState([]);
@@ -231,7 +234,18 @@ export default function PreorderAdminScreen({ navigation }) {
   };
 
   const groupItemIds = groupItems.map(i => i.id);
-  const availableItems = menuItems.filter(i => !groupItemIds.includes(i.id));
+  const availableItems = menuItems.filter(
+    i => !groupItemIds.includes(i.id) && `${i.name} ${i.category || ''}`.toLowerCase().includes(itemSearch.toLowerCase())
+  );
+  const filteredGroups = groups.filter((g) => {
+    const q = groupSearch.trim().toLowerCase();
+    const matchesQ = !q || `${g.name} ${g.day_of_week} ${g.meal_slot}`.toLowerCase().includes(q);
+    if (!matchesQ) return false;
+    if (statusFilter === 'active') return !!g.is_active;
+    if (statusFilter === 'inactive') return !g.is_active;
+    if (statusFilter === 'live') return !!g.live_active;
+    return true;
+  });
 
   const statusColor = (s) => {
     if (s === 'pending') return '#ff9800';
@@ -267,14 +281,33 @@ export default function PreorderAdminScreen({ navigation }) {
 
       {tab === 'groups' && (
         <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
-          {groups.length === 0 ? (
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search groups by name, day, or slot..."
+            placeholderTextColor={Colors.light}
+            value={groupSearch}
+            onChangeText={setGroupSearch}
+          />
+          <View style={styles.filterRow}>
+            {['all', 'active', 'live', 'inactive'].map((st) => (
+              <TouchableOpacity
+                key={st}
+                style={[styles.filterChip, statusFilter === st && styles.filterChipActive]}
+                onPress={() => setStatusFilter(st)}>
+                <Text style={[styles.filterChipText, statusFilter === st && styles.filterChipTextActive]}>
+                  {st.toUpperCase()}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {filteredGroups.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>📦</Text>
-              <Text style={styles.emptyText}>No groups yet</Text>
+              <Text style={styles.emptyText}>No matching groups</Text>
               <Text style={styles.emptySub}>Tap + New to create a group</Text>
             </View>
           ) : (
-            groups.map(group => (
+            filteredGroups.map(group => (
               <View key={group.id} style={styles.card}>
                 <View style={styles.cardTop}>
                   <View style={{flex: 1}}>
@@ -492,6 +525,13 @@ export default function PreorderAdminScreen({ navigation }) {
             ))}
 
             <Text style={[styles.subTitle, {marginTop: 20}]}>Add Items</Text>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search menu items to add..."
+              placeholderTextColor={Colors.light}
+              value={itemSearch}
+              onChangeText={setItemSearch}
+            />
             {availableItems.map(item => (
               <View key={item.id} style={styles.itemRow}>
                 <Text style={styles.itemRowName}>{item.name} — ₹{item.price}</Text>
@@ -509,14 +549,38 @@ export default function PreorderAdminScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.pale },
-  header: { backgroundColor: Colors.dark, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: { backgroundColor: Colors.hero, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   backBtn: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 8 },
+  searchInput: {
+    backgroundColor: Colors.white,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: Colors.dark,
+    marginBottom: 10,
+  },
+  filterRow: { flexDirection: 'row', gap: 6, marginBottom: 12 },
+  filterChip: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 10,
+    alignItems: 'center',
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  filterChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  filterChipText: { fontSize: 11, fontWeight: '700', color: Colors.subtext },
+  filterChipTextActive: { color: Colors.white },
   backText: { color: Colors.white, fontSize: 14 },
   headerTitle: { fontSize: 18, color: Colors.white, fontWeight: 'bold' },
   addBtn: { backgroundColor: '#4caf50', borderRadius: 10, padding: 8, paddingHorizontal: 14 },
   addBtnText: { color: Colors.white, fontSize: 13, fontWeight: 'bold' },
-  tabs: { flexDirection: 'row', backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: Colors.pale },
+  tabs: { flexDirection: 'row', backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: Colors.border },
   tab: { flex: 1, padding: 14, alignItems: 'center' },
   activeTab: { flex: 1, padding: 14, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: Colors.primary },
   tabText: { color: Colors.subtext, fontSize: 14 },
@@ -526,7 +590,7 @@ const styles = StyleSheet.create({
   emptyIcon: { fontSize: 48, marginBottom: 12 },
   emptyText: { fontSize: 18, color: Colors.dark, fontWeight: 'bold', marginBottom: 8 },
   emptySub: { fontSize: 14, color: Colors.subtext },
-  card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, elevation: 2 },
+  card: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: Colors.border, elevation: 2 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 },
   groupName: { fontSize: 16, fontWeight: 'bold', color: Colors.dark, marginBottom: 4 },
   groupInfo: { fontSize: 13, color: Colors.subtext },

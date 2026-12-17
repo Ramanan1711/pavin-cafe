@@ -156,6 +156,14 @@ export default function AdminScreen({ navigation }) {
           <Text style={styles.quickBtnIcon}>🍱</Text>
           <Text style={styles.quickBtnText}>Meal Plans</Text>
         </TouchableOpacity>
+        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Billing')}>
+          <Text style={styles.quickBtnIcon}>🧾</Text>
+          <Text style={styles.quickBtnText}>Billing</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('SlotManagement')}>
+          <Text style={styles.quickBtnIcon}>🕐</Text>
+          <Text style={styles.quickBtnText}>Slots</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Kitchen')}>
           <Text style={styles.quickBtnIcon}>👨‍🍳</Text>
           <Text style={styles.quickBtnText}>Kitchen</Text>

@@ -9,6 +9,8 @@ import {
   Switch,
   Alert,
   ActivityIndicator,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Print from 'expo-print';
@@ -21,6 +23,7 @@ const FULL_MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
+const DAY_STATUSES = ['pending', 'confirmed', 'collected', 'opted_out', 'no_show'];
 
 const fmtDate = (d) => {
   if (!d) return '-';
@@ -31,15 +34,70 @@ const fmtDate = (d) => {
 
 const fmtNegBal = (bal) => (Number(bal) < 0 ? `-₹${Math.abs(Number(bal)).toFixed(2)}` : '—');
 
+// Generate Mon-Fri ISO dates between start and end inclusive.
+const weekdaysBetween = (startStr, endStr) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startStr) || !/^\d{4}-\d{2}-\d{2}$/.test(endStr)) return [];
+  const start = new Date(`${startStr}T00:00:00Z`);
+  const end = new Date(`${endStr}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return [];
+  const days = [];
+  const cur = new Date(start);
+  while (cur <= end && days.length < 90) {
+    const wd = cur.getUTCDay();
+    if (wd !== 0 && wd !== 6) days.push(cur.toISOString().slice(0, 10));
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return days;
+};
+
+const EMPTY_PLAN_FORM = {
+  id: null,
+  name: '',
+  meal_type: 'lunch',
+  start_date: '',
+  end_date: '',
+  customer_price_per_day: '15',
+  employee_subsidy_per_day: '25',
+  penalty_amount: '40',
+  cutoff_time: '08:00',
+  description: '',
+};
+
 export default function MealPlansAdminScreen({ navigation }) {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState('plans'); // 'plans' | 'reports'
+  const [tab, setTab] = useState('plans'); // 'plans' | 'reports' | 'floors' | 'wallets'
   const [plans, setPlans] = useState([]);
   const [loadingPlans, setLoadingPlans] = useState(true);
 
-  // Reports state
+  // Plan Create / Edit Modal
+  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [planForm, setPlanForm] = useState(EMPTY_PLAN_FORM);
+  const [savingPlan, setSavingPlan] = useState(false);
+
+  // Subscribers & Day-Status Override Modals
+  const [subsModalPlan, setSubsModalPlan] = useState(null);
+  const [subscribers, setSubscribers] = useState([]);
+  const [subsLoading, setSubsLoading] = useState(false);
+  const [manageDaysSub, setManageDaysSub] = useState(null);
+  const [manageDays, setManageDays] = useState([]);
+  const [daysLoading, setDaysLoading] = useState(false);
+  const [updatingDayId, setUpdatingDayId] = useState(null);
+
+  // Floors tab
+  const [floors, setFloors] = useState([]);
+  const [floorsLoading, setFloorsLoading] = useState(false);
+  const [floorForm, setFloorForm] = useState(null); // null | { id, name, sort_order }
+
+  // Wallets tab
+  const [wallets, setWallets] = useState([]);
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [walletSearch, setWalletSearch] = useState('');
+  const [adjustModal, setAdjustModal] = useState(null); // { user_id, name, balance, mode, amount, reason }
+  const [adjusting, setAdjusting] = useState(false);
+
+  // Reports tab
   const [reportPlanId, setReportPlanId] = useState('all');
-  const [reportSubTab, setReportSubTab] = useState('employee-wise'); // 'summary' | 'employee-wise' | 'day-wise'
+  const [reportSubTab, setReportSubTab] = useState('employee-wise');
   const [reportData, setReportData] = useState(null);
   const [reportLoading, setReportLoading] = useState(false);
 
@@ -51,11 +109,31 @@ export default function MealPlansAdminScreen({ navigation }) {
       .finally(() => setLoadingPlans(false));
   }, []);
 
+  const loadFloors = useCallback(() => {
+    setFloorsLoading(true);
+    API.get('/meal-plans/floors/all')
+      .then((res) => setFloors(res.data || []))
+      .catch(() => Alert.alert('Error', 'Could not load floors'))
+      .finally(() => setFloorsLoading(false));
+  }, []);
+
+  const loadWallets = useCallback(() => {
+    setWalletLoading(true);
+    API.get('/meal-plans/admin/wallet-overview')
+      .then((res) => setWallets(res.data || []))
+      .catch(() => Alert.alert('Error', 'Could not load wallets'))
+      .finally(() => setWalletLoading(false));
+  }, []);
+
   useEffect(() => {
     loadPlans();
   }, [loadPlans]);
 
-  // Build Month-wise filter options (same grouping as Web MealPlans.js)
+  useEffect(() => {
+    if (tab === 'floors') loadFloors();
+    if (tab === 'wallets') loadWallets();
+  }, [tab, loadFloors, loadWallets]);
+
   const monthOptions = useMemo(() => {
     const map = new Map();
     plans.forEach((p) => {
@@ -93,6 +171,63 @@ export default function MealPlansAdminScreen({ navigation }) {
     if (tab === 'reports') loadReport();
   }, [tab, loadReport]);
 
+  // ── Plan CRUD ───────────────────────────────────────────────────────────────
+
+  const openCreatePlan = () => {
+    setPlanForm(EMPTY_PLAN_FORM);
+    setShowPlanModal(true);
+  };
+
+  const openEditPlan = (p) => {
+    setPlanForm({
+      id: p.id,
+      name: p.name || '',
+      meal_type: p.meal_type || 'lunch',
+      start_date: String(p.start_date || '').slice(0, 10),
+      end_date: String(p.end_date || '').slice(0, 10),
+      customer_price_per_day: String(p.customer_price_per_day ?? '15'),
+      employee_subsidy_per_day: String(p.employee_subsidy_per_day ?? '25'),
+      penalty_amount: String(p.penalty_amount ?? '40'),
+      cutoff_time: String(p.cutoff_time || '08:00').slice(0, 5),
+      description: p.description || '',
+    });
+    setShowPlanModal(true);
+  };
+
+  const savePlan = async () => {
+    if (!planForm.name.trim()) return Alert.alert('Required', 'Enter a plan name.');
+    const days = weekdaysBetween(planForm.start_date.trim(), planForm.end_date.trim());
+    if (days.length === 0) {
+      return Alert.alert('Invalid Dates', 'Enter valid Start and End dates (YYYY-MM-DD) with at least one weekday.');
+    }
+    setSavingPlan(true);
+    const payload = {
+      name: planForm.name.trim(),
+      meal_type: planForm.meal_type,
+      start_date: planForm.start_date.trim(),
+      end_date: planForm.end_date.trim(),
+      meal_days: days,
+      customer_price_per_day: planForm.customer_price_per_day,
+      employee_subsidy_per_day: planForm.employee_subsidy_per_day,
+      penalty_amount: planForm.penalty_amount || 0,
+      cutoff_time: planForm.cutoff_time || '08:00',
+      description: planForm.description.trim(),
+    };
+    try {
+      if (planForm.id) {
+        await API.put(`/meal-plans/${planForm.id}`, payload);
+      } else {
+        await API.post('/meal-plans', payload);
+      }
+      setShowPlanModal(false);
+      loadPlans();
+    } catch (err) {
+      Alert.alert('Error', err.response?.data?.message || 'Could not save plan');
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
   const togglePlan = async (plan) => {
     try {
       const res = await API.patch(`/meal-plans/${plan.id}/toggle`);
@@ -101,6 +236,144 @@ export default function MealPlansAdminScreen({ navigation }) {
       Alert.alert('Error', 'Could not toggle plan status');
     }
   };
+
+  const deletePlan = (plan) => {
+    Alert.alert('Delete Plan', `Delete "${plan.name}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await API.delete(`/meal-plans/${plan.id}`);
+            loadPlans();
+          } catch (err) {
+            Alert.alert('Error', err.response?.data?.message || 'Could not delete plan');
+          }
+        },
+      },
+    ]);
+  };
+
+  // ── Subscribers & Day Status Override ───────────────────────────────────────
+
+  const openSubscribers = async (plan) => {
+    setSubsModalPlan(plan);
+    setSubsLoading(true);
+    try {
+      const res = await API.get(`/meal-plans/${plan.id}/subscriptions`);
+      setSubscribers(res.data || []);
+    } catch {
+      Alert.alert('Error', 'Could not load subscribers');
+      setSubsModalPlan(null);
+    } finally {
+      setSubsLoading(false);
+    }
+  };
+
+  const openManageDays = async (sub) => {
+    setManageDaysSub(sub);
+    setDaysLoading(true);
+    try {
+      const res = await API.get(`/meal-plans/admin/subscriptions/${sub.id}/days`);
+      setManageDays(res.data || []);
+    } catch {
+      Alert.alert('Error', 'Could not load meal days');
+      setManageDaysSub(null);
+    } finally {
+      setDaysLoading(false);
+    }
+  };
+
+  const updateDayStatus = async (dayId, newStatus) => {
+    setUpdatingDayId(dayId);
+    try {
+      const res = await API.patch(`/meal-plans/admin/days/${dayId}/status`, { status: newStatus });
+      setManageDays((prev) => prev.map((d) => (d.id === dayId ? res.data : d)));
+    } catch (err) {
+      Alert.alert('Error', err.response?.data?.message || 'Could not update status');
+    } finally {
+      setUpdatingDayId(null);
+    }
+  };
+
+  // ── Floors CRUD ─────────────────────────────────────────────────────────────
+
+  const saveFloor = async () => {
+    if (!floorForm?.name?.trim()) return Alert.alert('Required', 'Enter floor name.');
+    try {
+      if (floorForm.id) {
+        await API.put(`/meal-plans/floors/${floorForm.id}`, {
+          name: floorForm.name.trim(),
+          sort_order: Number(floorForm.sort_order) || 0,
+        });
+      } else {
+        await API.post('/meal-plans/floors', {
+          name: floorForm.name.trim(),
+          sort_order: Number(floorForm.sort_order) || 0,
+        });
+      }
+      setFloorForm(null);
+      loadFloors();
+    } catch (err) {
+      Alert.alert('Error', err.response?.data?.message || 'Could not save floor');
+    }
+  };
+
+  const toggleFloor = async (f) => {
+    try {
+      await API.put(`/meal-plans/floors/${f.id}`, { name: f.name, is_active: !f.is_active, sort_order: f.sort_order });
+      loadFloors();
+    } catch {
+      Alert.alert('Error', 'Could not update floor');
+    }
+  };
+
+  const deleteFloor = (f) => {
+    Alert.alert('Delete Floor', `Delete "${f.name}"?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await API.delete(`/meal-plans/floors/${f.id}`);
+            loadFloors();
+          } catch {
+            Alert.alert('Error', 'Could not delete floor');
+          }
+        },
+      },
+    ]);
+  };
+
+  // ── Wallet Adjustment ───────────────────────────────────────────────────────
+
+  const submitWalletAdjust = async () => {
+    const num = Number(adjustModal?.amount);
+    if (!adjustModal || Number.isNaN(num)) return Alert.alert('Invalid', 'Enter a valid amount.');
+    if (!adjustModal.reason?.trim()) return Alert.alert('Required', 'Enter a reason.');
+    setAdjusting(true);
+    try {
+      const res = await API.post('/meal-plans/admin/wallet-adjust', {
+        user_id: adjustModal.user_id,
+        mode: adjustModal.mode,
+        amount: num,
+        reason: adjustModal.reason.trim(),
+      });
+      Alert.alert('Updated ✅', `New balance: ₹${Number(res.data.balance).toFixed(2)}`);
+      setWallets((prev) =>
+        prev.map((w) => (w.user_id === adjustModal.user_id ? { ...w, balance: res.data.balance } : w))
+      );
+      setAdjustModal(null);
+    } catch (err) {
+      Alert.alert('Error', err.response?.data?.message || 'Could not adjust wallet');
+    } finally {
+      setAdjusting(false);
+    }
+  };
+
+  // ── PDF Report Export ───────────────────────────────────────────────────────
 
   const shareReportPdf = async () => {
     if (!reportData) return;
@@ -112,33 +385,21 @@ export default function MealPlansAdminScreen({ navigation }) {
       title = 'Subsidy Employee-wise Report';
       head = ['Employee', 'ID', 'Plan', 'Collected', 'Opted Out', 'No Show', 'Pending', 'Neg. Bal'];
       body = (reportData.employees || []).map((e) => [
-        e.name,
-        e.pis_id || '-',
-        e.plan_name || '-',
-        e.collected ?? 0,
-        e.opted_out ?? 0,
-        e.no_show ?? 0,
-        e.pending ?? 0,
-        fmtNegBal(e.wallet_balance),
+        e.name, e.pis_id || '-', e.plan_name || '-',
+        e.collected ?? 0, e.opted_out ?? 0, e.no_show ?? 0, e.pending ?? 0, fmtNegBal(e.wallet_balance),
       ]);
     } else if (reportSubTab === 'day-wise') {
       title = 'Subsidy Day-wise Report';
       head = ['Date', 'Employee', 'ID', 'Plan', 'Status', 'Neg. Bal'];
       body = (reportData.days || []).map((d) => [
-        fmtDate(d.date),
-        d.employee_name || d.name || '-',
-        d.pis_id || '-',
-        d.plan_name || '-',
-        d.status,
-        fmtNegBal(d.wallet_balance),
+        fmtDate(d.date), d.employee_name || d.name || '-', d.pis_id || '-', d.plan_name || '-', d.status, fmtNegBal(d.wallet_balance),
       ]);
     } else {
       title = 'Subsidy Summary Report';
       const list = reportData.plans || [reportData];
       head = ['Plan', 'Subscribers', 'Price/Day', 'Employer', 'Users'];
       body = list.map((p) => [
-        p.plan_name || p.name || '-',
-        p.total_subscribers ?? p.subscribers ?? 0,
+        p.plan_name || p.name || '-', p.total_subscribers ?? p.subscribers ?? 0,
         `₹${Number(p.customer_price_per_day || 0).toFixed(0)}`,
         `₹${Number(p.total_paid_by_employer || 0).toFixed(0)}`,
         `₹${Number(p.total_paid_by_users || 0).toFixed(0)}`,
@@ -170,6 +431,12 @@ export default function MealPlansAdminScreen({ navigation }) {
     }
   };
 
+  const filteredWallets = wallets.filter((w) => {
+    const q = walletSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${w.name || ''} ${w.email || ''}`.toLowerCase().includes(q);
+  });
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
@@ -178,19 +445,26 @@ export default function MealPlansAdminScreen({ navigation }) {
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>🍱 Meal Plans Admin</Text>
-        <View style={{ width: 60 }} />
-      </View>
-
-      <View style={styles.tabs}>
-        <TouchableOpacity style={tab === 'plans' ? styles.activeTab : styles.tab} onPress={() => setTab('plans')}>
-          <Text style={tab === 'plans' ? styles.activeTabText : styles.tabText}>Plans ({plans.length})</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={tab === 'reports' ? styles.activeTab : styles.tab} onPress={() => setTab('reports')}>
-          <Text style={tab === 'reports' ? styles.activeTabText : styles.tabText}>Subsidy Reports</Text>
+        <TouchableOpacity style={styles.newPlanBtn} onPress={openCreatePlan}>
+          <Text style={styles.newPlanBtnText}>+ Plan</Text>
         </TouchableOpacity>
       </View>
 
-      {tab === 'plans' ? (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={{ flexGrow: 1 }}>
+        {[
+          { key: 'plans', label: `Plans (${plans.length})` },
+          { key: 'reports', label: 'Reports' },
+          { key: 'floors', label: 'Floors' },
+          { key: 'wallets', label: 'Wallets' },
+        ].map((t) => (
+          <TouchableOpacity key={t.key} style={tab === t.key ? styles.activeTab : styles.tab} onPress={() => setTab(t.key)}>
+            <Text style={tab === t.key ? styles.activeTabText : styles.tabText}>{t.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      {/* ── PLANS TAB ── */}
+      {tab === 'plans' && (
         <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
           {loadingPlans ? (
             <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: 32 }} />
@@ -219,12 +493,30 @@ export default function MealPlansAdminScreen({ navigation }) {
                     thumbColor={Colors.white}
                   />
                 </View>
+                <View style={styles.planActions}>
+                  <TouchableOpacity style={styles.smallBtn} onPress={() => openSubscribers(p)}>
+                    <Text style={styles.smallBtnText}>👥 Subscribers ({p.subscriber_count || 0})</Text>
+                  </TouchableOpacity>
+                  {Number(p.subscriber_count || 0) === 0 && (
+                    <>
+                      <TouchableOpacity style={styles.smallBtnAlt} onPress={() => openEditPlan(p)}>
+                        <Text style={styles.smallBtnText}>✏️ Edit</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.smallBtnDanger} onPress={() => deletePlan(p)}>
+                        <Text style={styles.smallBtnText}>🗑️</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+                </View>
               </View>
             ))
           )}
           <View style={{ height: insets.bottom + 24 }} />
         </ScrollView>
-      ) : (
+      )}
+
+      {/* ── REPORTS TAB ── */}
+      {tab === 'reports' && (
         <View style={{ flex: 1 }}>
           <View style={styles.filterSection}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -331,6 +623,283 @@ export default function MealPlansAdminScreen({ navigation }) {
           </ScrollView>
         </View>
       )}
+
+      {/* ── FLOORS TAB ── */}
+      {tab === 'floors' && (
+        <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          <TouchableOpacity
+            style={styles.pdfBtn}
+            onPress={() => setFloorForm({ id: null, name: '', sort_order: String(floors.length + 1) })}>
+            <Text style={styles.pdfBtnText}>+ Add Floor</Text>
+          </TouchableOpacity>
+          {floorsLoading ? (
+            <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: 24 }} />
+          ) : (
+            floors.map((f) => (
+              <View key={f.id} style={styles.card}>
+                <View style={styles.planTop}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.empName}>{f.name}</Text>
+                    <Text style={styles.planMeta}>Order: {f.sort_order}</Text>
+                  </View>
+                  <Switch
+                    value={!!f.is_active}
+                    onValueChange={() => toggleFloor(f)}
+                    trackColor={{ false: '#ccc', true: Colors.medium }}
+                    thumbColor={Colors.white}
+                  />
+                </View>
+                <View style={styles.planActions}>
+                  <TouchableOpacity
+                    style={styles.smallBtnAlt}
+                    onPress={() => setFloorForm({ id: f.id, name: f.name, sort_order: String(f.sort_order || 0) })}>
+                    <Text style={styles.smallBtnText}>✏️ Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.smallBtnDanger} onPress={() => deleteFloor(f)}>
+                    <Text style={styles.smallBtnText}>🗑️ Delete</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))
+          )}
+          <View style={{ height: insets.bottom + 24 }} />
+        </ScrollView>
+      )}
+
+      {/* ── WALLETS TAB ── */}
+      {tab === 'wallets' && (
+        <View style={{ flex: 1 }}>
+          <View style={styles.filterSection}>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search employee name or email..."
+              placeholderTextColor={Colors.light}
+              value={walletSearch}
+              onChangeText={setWalletSearch}
+            />
+          </View>
+          <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+            {walletLoading ? (
+              <ActivityIndicator size="large" color={Colors.primary} style={{ marginTop: 24 }} />
+            ) : (
+              filteredWallets.map((w) => (
+                <View key={w.user_id} style={styles.card}>
+                  <View style={styles.empTop}>
+                    <Text style={styles.empName}>{w.name}</Text>
+                    <Text style={[styles.negBal, { color: Number(w.balance) < 0 ? Colors.error : Colors.success }]}>
+                      ₹{Number(w.balance || 0).toFixed(2)}
+                    </Text>
+                  </View>
+                  <Text style={styles.planMeta}>{w.email}</Text>
+                  <TouchableOpacity
+                    style={[styles.smallBtn, { marginTop: 8, alignSelf: 'flex-start' }]}
+                    onPress={() =>
+                      setAdjustModal({
+                        user_id: w.user_id,
+                        name: w.name,
+                        balance: w.balance,
+                        mode: 'add',
+                        amount: '',
+                        reason: '',
+                      })
+                    }>
+                    <Text style={styles.smallBtnText}>💳 Adjust Wallet</Text>
+                  </TouchableOpacity>
+                </View>
+              ))
+            )}
+            <View style={{ height: insets.bottom + 24 }} />
+          </ScrollView>
+        </View>
+      )}
+
+      {/* ── Create / Edit Plan Modal ── */}
+      <Modal visible={showPlanModal} animationType="slide" transparent onRequestClose={() => setShowPlanModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <Text style={styles.modalTitle}>{planForm.id ? 'Edit Meal Plan' : 'Create Meal Plan'}</Text>
+              <Text style={styles.label}>Meal Type</Text>
+              <View style={styles.subTabsRow}>
+                {['lunch', 'dinner'].map((mt) => (
+                  <TouchableOpacity
+                    key={mt}
+                    style={[styles.subTabBtn, planForm.meal_type === mt && styles.subTabBtnActive]}
+                    onPress={() => setPlanForm((f) => ({ ...f, meal_type: mt }))}>
+                    <Text style={[styles.subTabText, planForm.meal_type === mt && styles.subTabTextActive]}>
+                      {mt === 'dinner' ? '🌙 Dinner' : '🌞 Lunch'}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.label}>Plan Name *</Text>
+              <TextInput style={styles.input} value={planForm.name} onChangeText={(v) => setPlanForm((f) => ({ ...f, name: v }))} placeholder="e.g. January Lunch Plan" placeholderTextColor={Colors.light} />
+              <View style={styles.row2}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Start Date *</Text>
+                  <TextInput style={styles.input} value={planForm.start_date} onChangeText={(v) => setPlanForm((f) => ({ ...f, start_date: v }))} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.light} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>End Date *</Text>
+                  <TextInput style={styles.input} value={planForm.end_date} onChangeText={(v) => setPlanForm((f) => ({ ...f, end_date: v }))} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.light} />
+                </View>
+              </View>
+              <View style={styles.row2}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Employee ₹/day</Text>
+                  <TextInput style={styles.input} value={planForm.customer_price_per_day} onChangeText={(v) => setPlanForm((f) => ({ ...f, customer_price_per_day: v }))} keyboardType="decimal-pad" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Subsidy ₹/day</Text>
+                  <TextInput style={styles.input} value={planForm.employee_subsidy_per_day} onChangeText={(v) => setPlanForm((f) => ({ ...f, employee_subsidy_per_day: v }))} keyboardType="decimal-pad" />
+                </View>
+              </View>
+              <View style={styles.row2}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>No-show Penalty ₹</Text>
+                  <TextInput style={styles.input} value={planForm.penalty_amount} onChangeText={(v) => setPlanForm((f) => ({ ...f, penalty_amount: v }))} keyboardType="decimal-pad" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Cutoff (HH:MM)</Text>
+                  <TextInput style={styles.input} value={planForm.cutoff_time} onChangeText={(v) => setPlanForm((f) => ({ ...f, cutoff_time: v }))} placeholder="08:00" />
+                </View>
+              </View>
+              <Text style={styles.label}>Description</Text>
+              <TextInput style={styles.input} value={planForm.description} onChangeText={(v) => setPlanForm((f) => ({ ...f, description: v }))} placeholder="Optional" placeholderTextColor={Colors.light} />
+              <View style={styles.modalActions}>
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowPlanModal(false)}>
+                  <Text style={styles.cancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.saveBtn, savingPlan && { opacity: 0.6 }]} onPress={savePlan} disabled={savingPlan}>
+                  <Text style={styles.smallBtnText}>{savingPlan ? 'Saving...' : 'Save Plan'}</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Subscribers Modal ── */}
+      <Modal visible={!!subsModalPlan} animationType="slide" transparent onRequestClose={() => setSubsModalPlan(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <Text style={styles.modalTitle}>👥 {subsModalPlan?.name}</Text>
+            <ScrollView style={{ maxHeight: 420 }}>
+              {subsLoading ? (
+                <ActivityIndicator color={Colors.primary} style={{ marginVertical: 20 }} />
+              ) : subscribers.length === 0 ? (
+                <Text style={styles.emptyText}>No subscribers yet.</Text>
+              ) : (
+                subscribers.map((sub) => (
+                  <View key={sub.id} style={styles.card}>
+                    <Text style={styles.empName}>{sub.subscriber_name} ({sub.pis_id || '-'})</Text>
+                    <Text style={styles.planMeta}>{sub.phase} · {sub.floor} · {sub.status}</Text>
+                    <TouchableOpacity
+                      style={[styles.smallBtn, { marginTop: 6, alignSelf: 'flex-start' }]}
+                      onPress={() => openManageDays(sub)}>
+                      <Text style={styles.smallBtnText}>📅 Manage Days</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+            <TouchableOpacity style={[styles.cancelBtn, { marginTop: 10 }]} onPress={() => setSubsModalPlan(null)}>
+              <Text style={styles.cancelText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Manage Subscriber Days Modal ── */}
+      <Modal visible={!!manageDaysSub} animationType="slide" transparent onRequestClose={() => setManageDaysSub(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <Text style={styles.modalTitle}>📅 {manageDaysSub?.subscriber_name}</Text>
+            <ScrollView style={{ maxHeight: 420 }}>
+              {daysLoading ? (
+                <ActivityIndicator color={Colors.primary} style={{ marginVertical: 20 }} />
+              ) : (
+                manageDays.map((day) => (
+                  <View key={day.id} style={styles.dayCard}>
+                    <Text style={styles.empName}>{fmtDate(day.date)} · {day.status}</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 6 }}>
+                      {DAY_STATUSES.map((st) => (
+                        <TouchableOpacity
+                          key={st}
+                          disabled={updatingDayId === day.id}
+                          style={[styles.dayChip, day.status === st && styles.dayChipActive]}
+                          onPress={() => updateDayStatus(day.id, st)}>
+                          <Text style={[styles.dayChipText, day.status === st && styles.dayChipTextActive]}>
+                            {st}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+            <TouchableOpacity style={[styles.cancelBtn, { marginTop: 10 }]} onPress={() => setManageDaysSub(null)}>
+              <Text style={styles.cancelText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Floor Modal ── */}
+      <Modal visible={!!floorForm} animationType="slide" transparent onRequestClose={() => setFloorForm(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <Text style={styles.modalTitle}>{floorForm?.id ? 'Edit Floor' : 'Add Floor'}</Text>
+            <Text style={styles.label}>Floor Name *</Text>
+            <TextInput style={styles.input} value={floorForm?.name || ''} onChangeText={(v) => setFloorForm((f) => ({ ...f, name: v }))} placeholder="e.g. 3rd Floor" />
+            <Text style={styles.label}>Sort Order</Text>
+            <TextInput style={styles.input} value={floorForm?.sort_order || ''} onChangeText={(v) => setFloorForm((f) => ({ ...f, sort_order: v }))} keyboardType="number-pad" />
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setFloorForm(null)}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.saveBtn} onPress={saveFloor}>
+                <Text style={styles.smallBtnText}>Save Floor</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ── Adjust Wallet Modal ── */}
+      <Modal visible={!!adjustModal} animationType="slide" transparent onRequestClose={() => setAdjustModal(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+            <Text style={styles.modalTitle}>💳 Adjust Wallet — {adjustModal?.name}</Text>
+            <Text style={styles.planMeta}>Current Balance: ₹{Number(adjustModal?.balance || 0).toFixed(2)}</Text>
+            <View style={[styles.subTabsRow, { marginTop: 10 }]}>
+              {['add', 'set'].map((mode) => (
+                <TouchableOpacity
+                  key={mode}
+                  style={[styles.subTabBtn, adjustModal?.mode === mode && styles.subTabBtnActive]}
+                  onPress={() => setAdjustModal((m) => ({ ...m, mode }))}>
+                  <Text style={[styles.subTabText, adjustModal?.mode === mode && styles.subTabTextActive]}>
+                    {mode === 'add' ? 'Add / Deduct (+/-)' : 'Set Exact Balance'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={styles.label}>Amount (₹)</Text>
+            <TextInput style={styles.input} value={adjustModal?.amount || ''} onChangeText={(v) => setAdjustModal((m) => ({ ...m, amount: v }))} keyboardType="numbers-and-punctuation" placeholder="e.g. 50 or -15" />
+            <Text style={styles.label}>Reason *</Text>
+            <TextInput style={styles.input} value={adjustModal?.reason || ''} onChangeText={(v) => setAdjustModal((m) => ({ ...m, reason: v }))} placeholder="Manual adjustment reason..." />
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setAdjustModal(null)}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.saveBtn, adjusting && { opacity: 0.6 }]} onPress={submitWalletAdjust} disabled={adjusting}>
+                <Text style={styles.smallBtnText}>{adjusting ? 'Saving...' : 'Update Wallet'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -348,11 +917,13 @@ const styles = StyleSheet.create({
   backBtn: { backgroundColor: 'rgba(214,236,244,0.18)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
   backText: { color: Colors.white, fontSize: 13.5, fontWeight: '600' },
   headerTitle: { fontSize: 18, color: Colors.white, fontWeight: 'bold' },
-  tabs: { flexDirection: 'row', backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  tab: { flex: 1, paddingVertical: 13, alignItems: 'center' },
-  activeTab: { flex: 1, paddingVertical: 13, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: Colors.primary, backgroundColor: Colors.surface },
-  tabText: { color: Colors.subtext, fontSize: 14, fontWeight: '600' },
-  activeTabText: { color: Colors.primary, fontSize: 14, fontWeight: '700' },
+  newPlanBtn: { backgroundColor: Colors.medium, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  newPlanBtnText: { color: Colors.white, fontSize: 13, fontWeight: '700' },
+  tabs: { backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: Colors.border, flexGrow: 0, flexShrink: 0 },
+  tab: { flex: 1, minWidth: 88, paddingVertical: 13, paddingHorizontal: 10, alignItems: 'center' },
+  activeTab: { flex: 1, minWidth: 88, paddingVertical: 13, paddingHorizontal: 10, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: Colors.primary, backgroundColor: Colors.surface },
+  tabText: { color: Colors.subtext, fontSize: 13.5, fontWeight: '600' },
+  activeTabText: { color: Colors.primary, fontSize: 13.5, fontWeight: '700' },
   body: { flex: 1, padding: 14 },
   card: {
     backgroundColor: Colors.white,
@@ -366,8 +937,23 @@ const styles = StyleSheet.create({
   planName: { fontSize: 15.5, fontWeight: '700', color: Colors.dark, marginBottom: 4 },
   planMeta: { fontSize: 12.5, color: Colors.subtext, marginBottom: 3 },
   planPrice: { fontSize: 12.5, color: Colors.primary, fontWeight: '600' },
-  filterSection: { backgroundColor: Colors.white, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  chipRow: { paddingHorizontal: 12, gap: 8, marginBottom: 10 },
+  planActions: { flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' },
+  smallBtn: { backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
+  smallBtnAlt: { backgroundColor: Colors.medium, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
+  smallBtnDanger: { backgroundColor: Colors.error, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 },
+  smallBtnText: { color: Colors.white, fontSize: 12, fontWeight: '700' },
+  filterSection: { backgroundColor: Colors.white, paddingVertical: 10, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  searchInput: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 14,
+    color: Colors.dark,
+  },
+  chipRow: { gap: 8, marginBottom: 10 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -379,7 +965,7 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   chipText: { fontSize: 12, fontWeight: '600', color: Colors.subtext },
   chipTextActive: { color: Colors.white },
-  subTabsRow: { flexDirection: 'row', paddingHorizontal: 12, gap: 8 },
+  subTabsRow: { flexDirection: 'row', gap: 8 },
   subTabBtn: {
     flex: 1,
     paddingVertical: 8,
@@ -399,4 +985,28 @@ const styles = StyleSheet.create({
   negBal: { fontSize: 13.5, fontWeight: '800', color: Colors.error },
   empStats: { fontSize: 12.5, color: Colors.primary, fontWeight: '600', marginTop: 4 },
   emptyText: { textAlign: 'center', color: Colors.subtext, marginTop: 32, fontSize: 14 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(11,45,51,0.55)', justifyContent: 'flex-end' },
+  modalSheet: { backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, maxHeight: '88%' },
+  modalTitle: { fontSize: 19, fontWeight: '800', color: Colors.dark, marginBottom: 10 },
+  label: { fontSize: 12.5, fontWeight: '700', color: Colors.primary, marginBottom: 5, marginTop: 10 },
+  input: {
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: Colors.dark,
+    backgroundColor: Colors.surface,
+  },
+  row2: { flexDirection: 'row', gap: 10 },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  cancelBtn: { flex: 1, backgroundColor: Colors.pale, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
+  cancelText: { color: Colors.primary, fontWeight: '700', fontSize: 14 },
+  saveBtn: { flex: 1, backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
+  dayCard: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  dayChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
+  dayChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  dayChipText: { fontSize: 11.5, color: Colors.subtext, fontWeight: '600' },
+  dayChipTextActive: { color: Colors.white },
 });
