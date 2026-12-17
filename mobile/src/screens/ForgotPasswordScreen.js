@@ -84,7 +84,7 @@ export default function ForgotPasswordScreen({ navigation }) {
 
   return (
     <AuthShell
-      kicker="Sorgavasal"
+      kicker="Pavin Cafeteria"
       title="Reset your password"
       tagline="Enter your registered email to receive a 6-digit verification code.">
       {error ? (

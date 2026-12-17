@@ -154,7 +154,7 @@ export default function AdminOrdersScreen({ navigation }) {
         td { padding: 8px 9px; border-bottom: 1px solid #d6e7ea; }
         .total { font-size: 16px; font-weight: bold; text-align: right; margin-top: 12px; }
       </style></head><body>
-        <h1>Sorgavasal</h1>
+        <h1>Pavin Cafeteria</h1>
         <h3>Admin Order Invoice — #${order.bill_number}</h3>
         <hr/>
         <p><b>Client:</b> ${order.client_name}</p>

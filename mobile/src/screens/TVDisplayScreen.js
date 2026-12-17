@@ -99,7 +99,7 @@ export default function TVDisplayScreen({ navigation }) {
       <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View style={styles.brandBlock}>
-          <Text style={styles.brand}>🍽️ SORGAVASAL</Text>
+          <Text style={styles.brand}>🍽️ PAVIN CAFETERIA</Text>
           <Text style={styles.subtitle}>Order Status</Text>
         </View>
         <View style={styles.clockBlock}>

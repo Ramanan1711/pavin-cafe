@@ -35,7 +35,7 @@ export default function LoginScreen({ navigation }) {
 
   return (
     <AuthShell
-      kicker="Sorgavasal"
+      kicker="Pavin Cafeteria"
       title="Good food, fast service"
       tagline="Fresh daily meals, seamless QR pickup, and smart meal-plan wallet management."
       showPills

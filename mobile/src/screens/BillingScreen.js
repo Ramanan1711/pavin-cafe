@@ -101,7 +101,7 @@ export default function BillingScreen({ navigation }) {
         td { padding: 7px 8px; border-bottom: 1px solid #d6e7ea; }
         .total { font-size: 16px; font-weight: bold; text-align: right; margin-top: 12px; }
       </style></head><body>
-        <h1>Sorgavasal</h1>
+        <h1>Pavin Cafeteria</h1>
         <h3>Counter Bill #${bill.bill_number || bill.id}</h3>
         <hr/>
         <p><b>Payment Mode:</b> ${String(bill.payment_mode || paymentMode).toUpperCase()}</p>

@@ -198,7 +198,7 @@ export default function MealPlanScreen({ navigation }) {
           key: razorpay.key_id,
           amount: razorpay.amount,
           order_id: razorpay.razorpay_order_id,
-          name: 'Sorgavasal',
+          name: 'Pavin Cafeteria',
           prefill: {},
           theme: { color: Colors.primary },
         };

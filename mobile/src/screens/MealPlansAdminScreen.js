@@ -468,7 +468,7 @@ export default function MealPlansAdminScreen({ navigation }) {
         th { background: #154d55; color: #fff; padding: 7px; text-align: left; }
         td { padding: 6px 7px; border-bottom: 1px solid #d6e7ea; }
       </style></head><body>
-        <h1>Sorgavasal</h1>
+        <h1>Pavin Cafeteria</h1>
         <h3>${title}</h3>
         <table>
           <thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>

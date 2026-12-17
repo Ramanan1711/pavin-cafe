@@ -250,7 +250,7 @@ export default function KitchenScreen({ navigation }) {
         .orderLine { margin-bottom: 2px; font-size: 13px; }
         .itemsLine { margin: 0 0 10px 12px; font-size: 12px; color: #333; }
       </style></head><body>
-        <h1>SORGAVASAL</h1>
+        <h1>PAVIN CAFETERIA</h1>
         <h2>Pre-order ${includeOrders ? 'Full List' : 'Summary'} — ${group.name}</h2>
         <p class="meta">Pickup Date: ${formatPickupDate(group.pickup_date)} | Slot: ${group.pickup_slot || group.meal_slot}</p>
         <p class="gen">Generated: ${formatGeneratedAt()}</p>

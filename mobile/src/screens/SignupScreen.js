@@ -77,7 +77,7 @@ export default function SignupScreen({ navigation }) {
 
   return (
     <AuthShell
-      kicker="Sorgavasal"
+      kicker="Pavin Cafeteria"
       title="Create your account"
       tagline="Order daily meals, subscribe to lunch & dinner plans, and scan QR at pickup.">
       {step === 'details' ? (

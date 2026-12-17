@@ -18,7 +18,7 @@ const FEATURE_PILLS = ['Daily Menu', 'Instant QR', 'Meal Wallet'];
  * Shared Sorgavasal peacock-teal layout shell for Login, Signup, and Forgot Password screens.
  */
 export default function AuthShell({
-  kicker = 'Sorgavasal',
+  kicker = 'Pavin Cafeteria',
   title = 'Good food, fast service',
   tagline,
   showPills = false,
