@@ -16,6 +16,10 @@ export default function AdminScreen({ navigation }) {
   const [orders, setOrders] = useState([]);
   const [tab, setTab] = useState('menu');
 
+  // Menu search / category filter
+  const [menuSearch, setMenuSearch] = useState('');
+  const [menuCategory, setMenuCategory] = useState('All');
+
   // Menu item add/edit modal
   const [showItemModal, setShowItemModal] = useState(false);
   const [itemForm, setItemForm] = useState(emptyItemForm);
@@ -23,6 +27,9 @@ export default function AdminScreen({ navigation }) {
 
   // Feedback tab
   const [fbType, setFbType] = useState('order'); // 'order' | 'subsidy'
+  const [fbRating, setFbRating] = useState('');
+  const [fbFrom, setFbFrom] = useState('');
+  const [fbTo, setFbTo] = useState('');
   const [feedbackSummary, setFeedbackSummary] = useState(null);
   const [feedbackList, setFeedbackList] = useState([]);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
@@ -33,34 +40,57 @@ export default function AdminScreen({ navigation }) {
   }, []);
 
   useEffect(() => {
-    if (tab === 'feedback') fetchFeedback(fbType);
-  }, [tab, fbType]);
+    if (tab === 'feedback') fetchFeedback(fbType, fbRating, fbFrom, fbTo);
+  }, [tab, fbType, fbRating, fbFrom, fbTo]);
 
   const fetchMenu = async () => {
     const res = await API.get('/menu/admin');
-    setMenuItems(res.data);
+    setMenuItems(Array.isArray(res.data) ? res.data : []);
   };
 
   const fetchOrders = async () => {
     const res = await API.get('/orders/all');
-    setOrders(res.data);
+    setOrders(Array.isArray(res.data) ? res.data : []);
   };
 
-  const fetchFeedback = async (type = fbType) => {
+  const fetchFeedback = async (type = fbType, rating = fbRating, from = fbFrom, to = fbTo) => {
     setFeedbackLoading(true);
     const summaryUrl = type === 'subsidy' ? '/feedback/subsidy/summary' : '/feedback/summary';
     const listUrl = type === 'subsidy' ? '/feedback/subsidy/all' : '/feedback/all';
+    const params = {};
+    if (rating) params.rating = rating;
+    if (from.trim()) params.from = from.trim();
+    if (to.trim()) params.to = to.trim();
     try {
       const [summaryRes, listRes] = await Promise.all([
         API.get(summaryUrl),
-        API.get(listUrl),
+        API.get(listUrl, { params }),
       ]);
       setFeedbackSummary(summaryRes.data);
-      setFeedbackList(listRes.data);
+      setFeedbackList(Array.isArray(listRes.data) ? listRes.data : []);
     } catch (_) {
     } finally {
       setFeedbackLoading(false);
     }
+  };
+
+  const clearKOTs = () => {
+    Alert.alert('Clear KOTs', 'Clear all pending KOTs? This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear KOTs',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await API.post('/orders/clear-kot');
+            await fetchOrders();
+            Alert.alert('Done', 'Pending KOTs cleared.');
+          } catch (err) {
+            Alert.alert('Error', err.response?.data?.message || 'Could not clear KOTs.');
+          }
+        },
+      },
+    ]);
   };
 
   const toggleItem = async (id) => {
@@ -211,10 +241,38 @@ export default function AdminScreen({ navigation }) {
               </TouchableOpacity>
             </View>
           </View>
-          <TouchableOpacity style={styles.addItemBtn} onPress={openAddItem}>
-            <Text style={styles.addItemBtnText}>+ Add Item</Text>
-          </TouchableOpacity>
-          {menuItems.map(item => (
+          <View style={styles.menuActionRow}>
+            <TouchableOpacity style={[styles.addItemBtn, { flex: 1, marginBottom: 0 }]} onPress={openAddItem}>
+              <Text style={styles.addItemBtnText}>+ Add Item</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.clearKotBtn} onPress={clearKOTs}>
+              <Text style={styles.addItemBtnText}>🗑️ Clear KOTs</Text>
+            </TouchableOpacity>
+          </View>
+          <TextInput
+            style={styles.filterInput}
+            placeholder="Search menu items..."
+            placeholderTextColor={Colors.light}
+            value={menuSearch}
+            onChangeText={setMenuSearch}
+          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
+            {['All', ...new Set(menuItems.map((i) => i.category).filter(Boolean))].map((cat) => (
+              <TouchableOpacity
+                key={cat}
+                style={[styles.catChip, menuCategory === cat && styles.catChipActive]}
+                onPress={() => setMenuCategory(cat)}>
+                <Text style={[styles.catChipText, menuCategory === cat && styles.catChipTextActive]}>{cat}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          {menuItems
+            .filter((item) => {
+              const matchesCat = menuCategory === 'All' || item.category === menuCategory;
+              const matchesQ = !menuSearch.trim() || `${item.name} ${item.category || ''}`.toLowerCase().includes(menuSearch.trim().toLowerCase());
+              return matchesCat && matchesQ;
+            })
+            .map(item => (
             <View key={item.id} style={styles.menuCard}>
               <View style={styles.menuCardInfo}>
                 <Text style={styles.menuItemName}>{item.name}</Text>
@@ -278,6 +336,43 @@ export default function AdminScreen({ navigation }) {
                 ⭐ Subsidy Feedback
               </Text>
             </TouchableOpacity>
+          </View>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
+            {['', '5', '4', '3', '2', '1'].map((r) => (
+              <TouchableOpacity
+                key={r || 'all'}
+                style={[styles.catChip, fbRating === r && styles.catChipActive]}
+                onPress={() => setFbRating(r)}>
+                <Text style={[styles.catChipText, fbRating === r && styles.catChipTextActive]}>
+                  {r ? `${r} ★` : 'All Ratings'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <View style={styles.fbDateRow}>
+            <TextInput
+              style={[styles.filterInput, { flex: 1, marginBottom: 0 }]}
+              placeholder="From YYYY-MM-DD"
+              placeholderTextColor={Colors.light}
+              value={fbFrom}
+              onChangeText={setFbFrom}
+            />
+            <TextInput
+              style={[styles.filterInput, { flex: 1, marginBottom: 0 }]}
+              placeholder="To YYYY-MM-DD"
+              placeholderTextColor={Colors.light}
+              value={fbTo}
+              onChangeText={setFbTo}
+            />
+            {(fbRating || fbFrom || fbTo) ? (
+              <TouchableOpacity
+                style={styles.resetFilterBtn}
+                onPress={() => { setFbRating(''); setFbFrom(''); setFbTo(''); }}>
+                <Text style={styles.resetFilterText}>Reset</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           {feedbackLoading || !feedbackSummary ? (
@@ -387,6 +482,34 @@ const styles = StyleSheet.create({
   menuItemCat: { fontSize: 13, color: Colors.subtext },
   menuCardActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   addItemBtn: { backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginBottom: 14 },
+  menuActionRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  clearKotBtn: { backgroundColor: Colors.error, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center' },
+  filterInput: {
+    backgroundColor: Colors.white,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13.5,
+    color: Colors.dark,
+    marginBottom: 10,
+  },
+  catRow: { gap: 8, marginBottom: 12 },
+  catChip: {
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  catChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  catChipText: { fontSize: 12, fontWeight: '600', color: Colors.subtext },
+  catChipTextActive: { color: Colors.white },
+  fbDateRow: { flexDirection: 'row', gap: 8, marginBottom: 12, alignItems: 'center' },
+  resetFilterBtn: { backgroundColor: Colors.pale, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  resetFilterText: { fontSize: 12.5, fontWeight: '700', color: Colors.primary },
   addItemBtnText: { color: Colors.white, fontWeight: 'bold', fontSize: 14 },
   smallBtn: { backgroundColor: Colors.medium, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
   smallBtnDanger: { backgroundColor: '#e53935', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },

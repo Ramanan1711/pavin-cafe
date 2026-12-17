@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, StatusBar, Modal, Alert
+  StyleSheet, StatusBar, Modal, Alert, TextInput
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -41,6 +41,9 @@ export default function KitchenScreen({ navigation }) {
   const [scanLoading, setScanLoading] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const scannedRef = useRef(false);
+  const hidInputRef = useRef(null);
+  const [hidValue, setHidValue] = useState('');
+  const [hidFocused, setHidFocused] = useState(false);
 
   // --- Pre-orders ---
   const [groups, setGroups] = useState([]);
@@ -107,11 +110,8 @@ export default function KitchenScreen({ navigation }) {
     setShowScanner(true);
   };
 
-  const handleScan = async ({ data }) => {
-    if (scannedRef.current) return;
-    scannedRef.current = true;
-    setShowScanner(false);
-    const str = String(data || '').trim();
+  const processScannedToken = async (raw) => {
+    const str = String(raw || '').trim();
     if (!str) return;
 
     let parsed = null;
@@ -130,6 +130,21 @@ export default function KitchenScreen({ navigation }) {
       Alert.alert('Error', err.response?.data?.message || 'Invalid QR code or order not found');
     }
     setScanLoading(false);
+  };
+
+  const handleScan = async ({ data }) => {
+    if (scannedRef.current) return;
+    scannedRef.current = true;
+    setShowScanner(false);
+    await processScannedToken(data);
+  };
+
+  const handleHidSubmit = () => {
+    const val = hidValue;
+    setHidValue('');
+    if (!scanLoading && !scannedOrder && !scannedAdminOrder && !showScanner) {
+      processScannedToken(val);
+    }
   };
 
   const collectAdminOrder = async (order) => {
@@ -332,6 +347,26 @@ export default function KitchenScreen({ navigation }) {
           style={styles.body}
           contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
           showsVerticalScrollIndicator={false}>
+          <TouchableOpacity
+            style={[styles.hidPill, hidFocused ? styles.hidPillReady : styles.hidPillIdle]}
+            onPress={() => hidInputRef.current?.focus()}>
+            <Text style={[styles.hidPillText, { color: hidFocused ? '#4caf50' : '#ff9800' }]}>
+              {hidFocused ? '🔍 USB / BT Scanner Ready' : '⌨️ Tap to arm USB / BT Scanner'}
+            </Text>
+            <TextInput
+              ref={hidInputRef}
+              value={hidValue}
+              onChangeText={setHidValue}
+              onSubmitEditing={handleHidSubmit}
+              onFocus={() => setHidFocused(true)}
+              onBlur={() => setHidFocused(false)}
+              showSoftInputOnFocus={false}
+              blurOnSubmit={false}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={styles.hidHiddenInput}
+            />
+          </TouchableOpacity>
           {orders.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>✅</Text>
@@ -649,6 +684,21 @@ const styles = StyleSheet.create({
   tabText: { color: Colors.light, fontSize: 15 },
   activeTabText: { color: Colors.white, fontSize: 15, fontWeight: 'bold' },
   body: { flex: 1, padding: 16 },
+  hidPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    alignSelf: 'flex-start',
+  },
+  hidPillReady: { backgroundColor: 'rgba(76,175,80,0.14)', borderColor: 'rgba(76,175,80,0.45)' },
+  hidPillIdle: { backgroundColor: 'rgba(255,152,0,0.14)', borderColor: 'rgba(255,152,0,0.45)' },
+  hidPillText: { fontSize: 12, fontWeight: '700' },
+  hidHiddenInput: { width: 1, height: 1, opacity: 0, position: 'absolute' },
   empty: { alignItems: 'center', paddingTop: 60 },
   emptyIcon: { fontSize: 64, marginBottom: 16 },
   emptyText: { fontSize: 16, color: Colors.light, textAlign: 'center' },

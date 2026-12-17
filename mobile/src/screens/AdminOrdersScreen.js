@@ -17,6 +17,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import API from '../api';
 import { Colors } from '../colors';
+import { shareExcelSheets } from '../utils/excel';
 
 const todayStr = () => {
   const pad = (n) => String(n).padStart(2, '0');
@@ -52,6 +53,8 @@ export default function AdminOrdersScreen({ navigation }) {
 
   // List & QR modal
   const [statusFilter, setStatusFilter] = useState('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [search, setSearch] = useState('');
   const [qrOrder, setQrOrder] = useState(null);
 
@@ -59,11 +62,13 @@ export default function AdminOrdersScreen({ navigation }) {
     setLoading(true);
     const params = {};
     if (statusFilter !== 'all') params.status = statusFilter;
+    if (fromDate.trim()) params.from = fromDate.trim();
+    if (toDate.trim()) params.to = toDate.trim();
     API.get('/orders/admin-orders', { params })
-      .then((res) => setOrders(res.data || []))
+      .then((res) => setOrders(Array.isArray(res.data) ? res.data : []))
       .catch(() => Alert.alert('Error', 'Could not load admin orders'))
       .finally(() => setLoading(false));
-  }, [statusFilter]);
+  }, [statusFilter, fromDate, toDate]);
 
   useEffect(() => {
     API.get('/menu/admin').then((res) => setMenuItems(res.data || [])).catch(() => {});
@@ -169,6 +174,21 @@ export default function AdminOrdersScreen({ navigation }) {
     } catch {
       Alert.alert('Error', 'Could not generate invoice PDF');
     }
+  };
+
+  const shareOrdersExcel = async () => {
+    const rows = filteredOrders.map((o) => ({
+      'Bill Number': o.bill_number,
+      'Client': o.client_name,
+      'Member': o.member_name,
+      'Phone': o.member_phone || '',
+      'Order Date': fmtDate(o.order_date),
+      'Order Time': o.order_time,
+      'Status': o.status,
+      'Total': Number(o.total_amount || 0),
+      'Items': (o.items || []).map((i) => `${i.name} x${i.quantity}`).join(', '),
+    }));
+    await shareExcelSheets([{ name: 'Admin Orders', rows }], 'admin_orders.xlsx');
   };
 
   const filteredMenu = menuItems.filter((m) =>
@@ -285,6 +305,22 @@ export default function AdminOrdersScreen({ navigation }) {
               placeholder="Search Bill #, Client, Member..."
               placeholderTextColor={Colors.light}
             />
+            <View style={[styles.row2, { marginBottom: 8 }]}>
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                value={fromDate}
+                onChangeText={setFromDate}
+                placeholder="From YYYY-MM-DD"
+                placeholderTextColor={Colors.light}
+              />
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                value={toDate}
+                onChangeText={setToDate}
+                placeholder="To YYYY-MM-DD"
+                placeholderTextColor={Colors.light}
+              />
+            </View>
             <View style={styles.filterRow}>
               {['all', 'pending', 'collected'].map((st) => (
                 <TouchableOpacity
@@ -296,6 +332,9 @@ export default function AdminOrdersScreen({ navigation }) {
                   </Text>
                 </TouchableOpacity>
               ))}
+              <TouchableOpacity style={styles.excelMiniBtn} onPress={shareOrdersExcel}>
+                <Text style={styles.filterChipTextActive}>📊 Excel</Text>
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -459,6 +498,14 @@ const styles = StyleSheet.create({
   filterChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   filterChipText: { fontSize: 11.5, fontWeight: '700', color: Colors.subtext },
   filterChipTextActive: { color: Colors.white },
+  excelMiniBtn: {
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1e7e34',
+  },
   emptyText: { textAlign: 'center', color: Colors.subtext, marginTop: 32, fontSize: 14 },
   orderTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   billNo: { fontSize: 16, fontWeight: '800', color: Colors.dark },

@@ -8,6 +8,7 @@ import {
   Modal,
   Alert,
   ActivityIndicator,
+  TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -34,6 +35,9 @@ export default function MealPlanKitchenScreen({ navigation }) {
   const [permission, requestPermission] = useCameraPermissions();
   const scannedRef = useRef(false);
   const clearTimerRef = useRef(null);
+  const hidInputRef = useRef(null);
+  const [hidValue, setHidValue] = useState('');
+  const [hidFocused, setHidFocused] = useState(false);
 
   const fetchStats = useCallback(() => {
     API.get('/meal-plans/today-stats')
@@ -69,12 +73,9 @@ export default function MealPlanKitchenScreen({ navigation }) {
     setShowCamera(true);
   };
 
-  const handleBarCodeScanned = async ({ data }) => {
-    if (scannedRef.current) return;
-    const match = String(data || '').match(UUID_RE);
+  const processScannedToken = async (raw) => {
+    const match = String(raw || '').match(UUID_RE);
     if (!match) return;
-    scannedRef.current = true;
-    setShowCamera(false);
     setScanLoading(true);
     try {
       const res = await API.post(`/meal-plans/scan/${match[0]}`);
@@ -90,6 +91,21 @@ export default function MealPlanKitchenScreen({ navigation }) {
     } finally {
       setScanLoading(false);
     }
+  };
+
+  const handleBarCodeScanned = async ({ data }) => {
+    if (scannedRef.current) return;
+    const match = String(data || '').match(UUID_RE);
+    if (!match) return;
+    scannedRef.current = true;
+    setShowCamera(false);
+    await processScannedToken(match[0]);
+  };
+
+  const handleHidSubmit = () => {
+    const val = hidValue;
+    setHidValue('');
+    if (!scanLoading && !result && !showCamera) processScannedToken(val);
   };
 
   const logout = async () => {
@@ -180,6 +196,26 @@ export default function MealPlanKitchenScreen({ navigation }) {
           </View>
         ) : (
           <View style={styles.scanArea}>
+            <TouchableOpacity
+              style={[styles.hidPill, hidFocused ? styles.hidPillReady : styles.hidPillIdle]}
+              onPress={() => hidInputRef.current?.focus()}>
+              <Text style={[styles.hidPillText, { color: hidFocused ? '#4caf50' : '#ff9800' }]}>
+                {hidFocused ? '🔍 USB / BT Scanner Ready' : '⌨️ Tap to arm USB / BT Scanner'}
+              </Text>
+              <TextInput
+                ref={hidInputRef}
+                value={hidValue}
+                onChangeText={setHidValue}
+                onSubmitEditing={handleHidSubmit}
+                onFocus={() => setHidFocused(true)}
+                onBlur={() => setHidFocused(false)}
+                showSoftInputOnFocus={false}
+                blurOnSubmit={false}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.hidHiddenInput}
+              />
+            </TouchableOpacity>
             <Text style={styles.scanIcon}>📷</Text>
             <Text style={styles.scanInstruction}>Scan employee's Lunch or Dinner QR code</Text>
             <TouchableOpacity style={styles.cameraBtn} onPress={openScanner}>
@@ -255,6 +291,17 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 11, color: Colors.light, textTransform: 'uppercase', fontWeight: '700' },
 
   body: { flex: 1, padding: 16, justifyContent: 'center' },
+  hidPill: {
+    borderRadius: 999,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+    borderWidth: 1,
+  },
+  hidPillReady: { backgroundColor: 'rgba(76,175,80,0.14)', borderColor: 'rgba(76,175,80,0.45)' },
+  hidPillIdle: { backgroundColor: 'rgba(255,152,0,0.14)', borderColor: 'rgba(255,152,0,0.45)' },
+  hidPillText: { fontSize: 12, fontWeight: '700' },
+  hidHiddenInput: { width: 1, height: 1, opacity: 0, position: 'absolute' },
   scanArea: {
     backgroundColor: Colors.hero,
     borderWidth: 2,

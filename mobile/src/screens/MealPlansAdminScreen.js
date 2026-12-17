@@ -17,6 +17,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import API from '../api';
 import { Colors } from '../colors';
+import { shareExcelSheets } from '../utils/excel';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL_MONTHS = [
@@ -33,6 +34,23 @@ const fmtDate = (d) => {
 };
 
 const fmtNegBal = (bal) => (Number(bal) < 0 ? `-₹${Math.abs(Number(bal)).toFixed(2)}` : '—');
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const fmtDayChip = (iso) => {
+  const dt = new Date(`${iso}T00:00:00Z`);
+  return `${String(dt.getUTCDate()).padStart(2, '0')} ${MONTHS[dt.getUTCMonth()]} (${WEEKDAY_NAMES[dt.getUTCDay()]})`;
+};
+const localToISTOffset = (val) => {
+  const s = String(val || '').trim().replace(' ', 'T');
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return `${s.slice(0, 16)}:00+05:30`;
+  return null;
+};
+const isoToLocalIST = (iso) => {
+  if (!iso) return '';
+  const dt = new Date(new Date(iso).getTime() + 5.5 * 60 * 60 * 1000);
+  if (Number.isNaN(dt.getTime())) return '';
+  return `${dt.toISOString().slice(0, 10)} ${dt.toISOString().slice(11, 16)}`;
+};
 
 // Generate Mon-Fri ISO dates between start and end inclusive.
 const weekdaysBetween = (startStr, endStr) => {
@@ -61,6 +79,8 @@ const EMPTY_PLAN_FORM = {
   penalty_amount: '40',
   cutoff_time: '08:00',
   description: '',
+  subscription_start: '',
+  subscription_end: '',
 };
 
 export default function MealPlansAdminScreen({ navigation }) {
@@ -72,6 +92,7 @@ export default function MealPlansAdminScreen({ navigation }) {
   // Plan Create / Edit Modal
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [planForm, setPlanForm] = useState(EMPTY_PLAN_FORM);
+  const [selectedDays, setSelectedDays] = useState([]);
   const [savingPlan, setSavingPlan] = useState(false);
 
   // Subscribers & Day-Status Override Modals
@@ -180,30 +201,55 @@ export default function MealPlansAdminScreen({ navigation }) {
 
   const openCreatePlan = () => {
     setPlanForm(EMPTY_PLAN_FORM);
+    setSelectedDays([]);
     setShowPlanModal(true);
   };
 
   const openEditPlan = (p) => {
+    const start = String(p.start_date || '').slice(0, 10);
+    const end = String(p.end_date || '').slice(0, 10);
     setPlanForm({
       id: p.id,
       name: p.name || '',
       meal_type: p.meal_type || 'lunch',
-      start_date: String(p.start_date || '').slice(0, 10),
-      end_date: String(p.end_date || '').slice(0, 10),
+      start_date: start,
+      end_date: end,
       customer_price_per_day: String(p.customer_price_per_day ?? '15'),
       employee_subsidy_per_day: String(p.employee_subsidy_per_day ?? '25'),
       penalty_amount: String(p.penalty_amount ?? '40'),
       cutoff_time: String(p.cutoff_time || '08:00').slice(0, 5),
       description: p.description || '',
+      subscription_start: isoToLocalIST(p.subscription_start),
+      subscription_end: isoToLocalIST(p.subscription_end),
     });
+    setSelectedDays(Array.isArray(p.meal_days) ? p.meal_days : weekdaysBetween(start, end));
     setShowPlanModal(true);
+  };
+
+  const allRangeWeekdays = useMemo(
+    () => weekdaysBetween(planForm.start_date.trim(), planForm.end_date.trim()),
+    [planForm.start_date, planForm.end_date]
+  );
+
+  const updatePlanDates = (field, val) => {
+    setPlanForm((prev) => {
+      const next = { ...prev, [field]: val };
+      const generated = weekdaysBetween(next.start_date.trim(), next.end_date.trim());
+      if (generated.length > 0) setSelectedDays(generated);
+      return next;
+    });
+  };
+
+  const toggleMealDay = (iso) => {
+    setSelectedDays((prev) =>
+      prev.includes(iso) ? prev.filter((d) => d !== iso) : [...prev, iso].sort()
+    );
   };
 
   const savePlan = async () => {
     if (!planForm.name.trim()) return Alert.alert('Required', 'Enter a plan name.');
-    const days = weekdaysBetween(planForm.start_date.trim(), planForm.end_date.trim());
-    if (days.length === 0) {
-      return Alert.alert('Invalid Dates', 'Enter valid Start and End dates (YYYY-MM-DD) with at least one weekday.');
+    if (selectedDays.length === 0) {
+      return Alert.alert('Invalid Dates', 'Select at least one meal day between Start and End dates.');
     }
     setSavingPlan(true);
     const payload = {
@@ -211,12 +257,14 @@ export default function MealPlansAdminScreen({ navigation }) {
       meal_type: planForm.meal_type,
       start_date: planForm.start_date.trim(),
       end_date: planForm.end_date.trim(),
-      meal_days: days,
+      meal_days: selectedDays,
       customer_price_per_day: planForm.customer_price_per_day,
       employee_subsidy_per_day: planForm.employee_subsidy_per_day,
       penalty_amount: planForm.penalty_amount || 0,
       cutoff_time: planForm.cutoff_time || '08:00',
       description: planForm.description.trim(),
+      subscription_start: localToISTOffset(planForm.subscription_start),
+      subscription_end: localToISTOffset(planForm.subscription_end),
     };
     try {
       if (planForm.id) {
@@ -436,6 +484,43 @@ export default function MealPlansAdminScreen({ navigation }) {
     }
   };
 
+  const shareReportExcel = async () => {
+    if (!reportData) return;
+    if (reportSubTab === 'employee-wise') {
+      const rows = (reportData.employees || []).map((e) => ({
+        'Employee Name': e.name,
+        'Employee ID': e.pis_id || '',
+        'Plan': e.plan_name || '',
+        'Collected': e.collected ?? 0,
+        'Opted Out': e.opted_out ?? 0,
+        'No Show': e.no_show ?? 0,
+        'Pending': e.pending ?? 0,
+        'Negative Balance': fmtNegBal(e.wallet_balance),
+      }));
+      await shareExcelSheets([{ name: 'Employee-wise', rows }], 'subsidy_employee_wise.xlsx');
+    } else if (reportSubTab === 'day-wise') {
+      const rows = (reportData.days || []).map((d) => ({
+        'Date': fmtDate(d.date),
+        'Employee Name': d.employee_name || d.name || '',
+        'Employee ID': d.pis_id || '',
+        'Plan': d.plan_name || '',
+        'Status': d.status,
+        'Negative Balance': fmtNegBal(d.wallet_balance),
+      }));
+      await shareExcelSheets([{ name: 'Day-wise', rows }], 'subsidy_day_wise.xlsx');
+    } else {
+      const list = reportData.plans || [reportData];
+      const rows = list.map((p) => ({
+        'Plan': p.plan_name || p.name || '',
+        'Subscribers': p.total_subscribers ?? p.subscribers ?? 0,
+        'Price/Day': Number(p.customer_price_per_day || 0),
+        'Paid by Employer': Number(p.total_paid_by_employer || 0),
+        'Paid by Users': Number(p.total_paid_by_users || 0),
+      }));
+      await shareExcelSheets([{ name: 'Summary', rows }], 'subsidy_summary.xlsx');
+    }
+  };
+
   const filteredWallets = (Array.isArray(wallets) ? wallets : []).filter((w) => {
     const q = walletSearch.trim().toLowerCase();
     if (!q) return true;
@@ -577,9 +662,14 @@ export default function MealPlansAdminScreen({ navigation }) {
               <Text style={styles.emptyText}>No report data available.</Text>
             ) : (
               <>
-                <TouchableOpacity style={styles.pdfBtn} onPress={shareReportPdf}>
-                  <Text style={styles.pdfBtnText}>📄 Export PDF Report</Text>
-                </TouchableOpacity>
+                <View style={styles.exportRow}>
+                  <TouchableOpacity style={[styles.pdfBtn, { flex: 1, marginBottom: 0 }]} onPress={shareReportPdf}>
+                    <Text style={styles.pdfBtnText}>📄 Export PDF</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.excelBtn, { flex: 1 }]} onPress={shareReportExcel}>
+                    <Text style={styles.pdfBtnText}>📊 Export Excel</Text>
+                  </TouchableOpacity>
+                </View>
 
                 {reportSubTab === 'employee-wise' &&
                   (reportData.employees || []).map((e, idx) => (
@@ -742,11 +832,43 @@ export default function MealPlansAdminScreen({ navigation }) {
               <View style={styles.row2}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.label}>Start Date *</Text>
-                  <TextInput style={styles.input} value={planForm.start_date} onChangeText={(v) => setPlanForm((f) => ({ ...f, start_date: v }))} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.light} />
+                  <TextInput style={styles.input} value={planForm.start_date} onChangeText={(v) => updatePlanDates('start_date', v)} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.light} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.label}>End Date *</Text>
-                  <TextInput style={styles.input} value={planForm.end_date} onChangeText={(v) => setPlanForm((f) => ({ ...f, end_date: v }))} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.light} />
+                  <TextInput style={styles.input} value={planForm.end_date} onChangeText={(v) => updatePlanDates('end_date', v)} placeholder="YYYY-MM-DD" placeholderTextColor={Colors.light} />
+                </View>
+              </View>
+              {allRangeWeekdays.length > 0 && (
+                <>
+                  <Text style={styles.label}>
+                    Meal Days — Tap to exclude holidays ({selectedDays.length}/{allRangeWeekdays.length})
+                  </Text>
+                  <View style={styles.daysGrid}>
+                    {allRangeWeekdays.map((d) => {
+                      const active = selectedDays.includes(d);
+                      return (
+                        <TouchableOpacity
+                          key={d}
+                          style={[styles.dayChip, active && styles.dayChipActive]}
+                          onPress={() => toggleMealDay(d)}>
+                          <Text style={[styles.dayChipText, active && styles.dayChipTextActive]}>
+                            {fmtDayChip(d)}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+              <View style={styles.row2}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Sub Opens (IST)</Text>
+                  <TextInput style={styles.input} value={planForm.subscription_start} onChangeText={(v) => setPlanForm((f) => ({ ...f, subscription_start: v }))} placeholder="YYYY-MM-DD HH:MM" placeholderTextColor={Colors.light} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Sub Closes (IST)</Text>
+                  <TextInput style={styles.input} value={planForm.subscription_end} onChangeText={(v) => setPlanForm((f) => ({ ...f, subscription_end: v }))} placeholder="YYYY-MM-DD HH:MM" placeholderTextColor={Colors.light} />
                 </View>
               </View>
               <View style={styles.row2}>
@@ -984,6 +1106,9 @@ const styles = StyleSheet.create({
   subTabText: { fontSize: 12, fontWeight: '600', color: Colors.subtext },
   subTabTextActive: { color: Colors.dark, fontWeight: '700' },
   pdfBtn: { backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 11, alignItems: 'center', marginBottom: 12 },
+  excelBtn: { backgroundColor: '#1e7e34', borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
+  exportRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  daysGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   pdfBtnText: { color: Colors.white, fontSize: 13.5, fontWeight: '700' },
   empTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   empName: { fontSize: 15, fontWeight: '700', color: Colors.dark },
