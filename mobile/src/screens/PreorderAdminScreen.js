@@ -46,6 +46,15 @@ export default function PreorderAdminScreen({ navigation }) {
   const [showItems, setShowItems] = useState(null);
   const [groupItems, setGroupItems] = useState([]);
   const [editGroup, setEditGroup] = useState(null);
+  const [editItemWindow, setEditItemWindow] = useState(null);
+  const [itemWinForm, setItemWinForm] = useState({
+    item_type: 'regular',
+    preorder_available: false,
+    preorder_start: '',
+    preorder_end: '',
+    pickup_date: '',
+    pickup_slot: '',
+  });
   const [showPicker, setShowPicker] = useState(false);
   const [pickerField, setPickerField] = useState(null);
   const [pickerMode, setPickerMode] = useState('date');
@@ -257,6 +266,47 @@ export default function PreorderAdminScreen({ navigation }) {
   const formatDateTime = (str) => (str ? fmtWallClock(str) : 'Select date & time');
   const formatDate = (str) => (str ? fmtWallClock(str) : 'Select date');
 
+  const toggleItemPreorder = async (id) => {
+    try {
+      await API.patch(`/preorder/menu/${id}/toggle`);
+      fetchMenuItems();
+    } catch {
+      Alert.alert('Error', 'Failed to update item');
+    }
+  };
+
+  const openItemWindow = (item) => {
+    setEditItemWindow(item);
+    setItemWinForm({
+      item_type: item.item_type || 'regular',
+      preorder_available: !!item.preorder_available,
+      preorder_start: toFormValue(item.preorder_start).replace('T', ' '),
+      preorder_end: toFormValue(item.preorder_end).replace('T', ' '),
+      pickup_date: toFormDate(item.pickup_date),
+      pickup_slot: item.pickup_slot || '',
+    });
+  };
+
+  const saveItemWindow = async () => {
+    if (!editItemWindow) return;
+    try {
+      await API.patch(`/preorder/menu/${editItemWindow.id}/window`, {
+        ...itemWinForm,
+        preorder_start: itemWinForm.preorder_start ? itemWinForm.preorder_start.replace(' ', 'T') : '',
+        preorder_end: itemWinForm.preorder_end ? itemWinForm.preorder_end.replace(' ', 'T') : '',
+      });
+      setEditItemWindow(null);
+      fetchMenuItems();
+      Alert.alert('Saved ✅', 'Preorder window updated!');
+    } catch {
+      Alert.alert('Error', 'Failed to save preorder window');
+    }
+  };
+
+  const activeGroupsCount = groups.filter((g) => g.is_active).length;
+  const liveGroupsCount = groups.filter((g) => g.live_active).length;
+  const totalGroupItems = groups.reduce((sum, g) => sum + Number(g.item_count || 0), 0);
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
@@ -277,10 +327,31 @@ export default function PreorderAdminScreen({ navigation }) {
         <TouchableOpacity style={tab === 'orders' ? styles.activeTab : styles.tab} onPress={() => setTab('orders')}>
           <Text style={tab === 'orders' ? styles.activeTabText : styles.tabText}>Orders</Text>
         </TouchableOpacity>
+        <TouchableOpacity style={tab === 'items' ? styles.activeTab : styles.tab} onPress={() => setTab('items')}>
+          <Text style={tab === 'items' ? styles.activeTabText : styles.tabText}>Item Windows</Text>
+        </TouchableOpacity>
       </View>
 
       {tab === 'groups' && (
         <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          <View style={styles.statsGrid}>
+            <View style={styles.statMini}>
+              <Text style={styles.statMiniVal}>{groups.length}</Text>
+              <Text style={styles.statMiniLbl}>Total Groups</Text>
+            </View>
+            <View style={styles.statMini}>
+              <Text style={styles.statMiniVal}>{activeGroupsCount}</Text>
+              <Text style={styles.statMiniLbl}>Active</Text>
+            </View>
+            <View style={styles.statMini}>
+              <Text style={[styles.statMiniVal, { color: '#2e7d32' }]}>{liveGroupsCount}</Text>
+              <Text style={styles.statMiniLbl}>Live Now</Text>
+            </View>
+            <View style={styles.statMini}>
+              <Text style={styles.statMiniVal}>{totalGroupItems}</Text>
+              <Text style={styles.statMiniLbl}>Total Items</Text>
+            </View>
+          </View>
           <TextInput
             style={styles.searchInput}
             placeholder="Search groups by name, day, or slot..."
@@ -544,6 +615,87 @@ export default function PreorderAdminScreen({ navigation }) {
           </ScrollView>
         </View>
       </Modal>
+
+      {tab === 'items' && (
+        <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          {menuItems.map((item) => (
+            <View key={item.id} style={styles.card}>
+              <View style={styles.cardTop}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.groupName}>{item.name}</Text>
+                  <Text style={styles.groupInfo}>{item.category} · ₹{item.price}</Text>
+                </View>
+                <View style={[styles.statusBadge, { backgroundColor: item.preorder_available ? '#4caf50' : '#9e9e9e' }]}>
+                  <Text style={styles.statusText}>{item.preorder_available ? 'Pre-order ON' : 'OFF'}</Text>
+                </View>
+              </View>
+              {item.pickup_date ? (
+                <Text style={styles.pickupInfo}>📅 Pickup: {fmtWallClock(item.pickup_date)} · {item.pickup_slot || '-'}</Text>
+              ) : null}
+              <View style={styles.cardActions}>
+                <TouchableOpacity style={styles.actionBtn} onPress={() => openItemWindow(item)}>
+                  <Text style={styles.actionBtnText}>⏱️ Window</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionBtn, { backgroundColor: item.preorder_available ? '#e53935' : '#4caf50' }]}
+                  onPress={() => toggleItemPreorder(item.id)}>
+                  <Text style={styles.actionBtnText}>{item.preorder_available ? 'Disable' : 'Enable'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+          <View style={{ height: insets.bottom + 20 }} />
+        </ScrollView>
+      )}
+
+      {/* Item Preorder Window Modal */}
+      <Modal visible={!!editItemWindow} animationType="slide" transparent onRequestClose={() => setEditItemWindow(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(11,45,51,0.55)', justifyContent: 'flex-end' }}>
+          <View style={{ backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: insets.bottom + 16 }}>
+            <Text style={styles.modalTitle}>⏱️ {editItemWindow?.name}</Text>
+            <Text style={styles.groupInfo}>Preorder Start (YYYY-MM-DD HH:MM)</Text>
+            <TextInput
+              style={[styles.searchInput, { marginTop: 4 }]}
+              value={itemWinForm.preorder_start}
+              onChangeText={(v) => setItemWinForm((f) => ({ ...f, preorder_start: v }))}
+              placeholder="2026-12-18 08:00"
+              placeholderTextColor={Colors.light}
+            />
+            <Text style={styles.groupInfo}>Preorder End (YYYY-MM-DD HH:MM)</Text>
+            <TextInput
+              style={[styles.searchInput, { marginTop: 4 }]}
+              value={itemWinForm.preorder_end}
+              onChangeText={(v) => setItemWinForm((f) => ({ ...f, preorder_end: v }))}
+              placeholder="2026-12-18 20:00"
+              placeholderTextColor={Colors.light}
+            />
+            <Text style={styles.groupInfo}>Pickup Date (YYYY-MM-DD)</Text>
+            <TextInput
+              style={[styles.searchInput, { marginTop: 4 }]}
+              value={itemWinForm.pickup_date}
+              onChangeText={(v) => setItemWinForm((f) => ({ ...f, pickup_date: v }))}
+              placeholder="2026-12-19"
+              placeholderTextColor={Colors.light}
+            />
+            <Text style={styles.groupInfo}>Pickup Slot</Text>
+            <TextInput
+              style={[styles.searchInput, { marginTop: 4 }]}
+              value={itemWinForm.pickup_slot}
+              onChangeText={(v) => setItemWinForm((f) => ({ ...f, pickup_slot: v }))}
+              placeholder="Lunch (12PM - 2PM)"
+              placeholderTextColor={Colors.light}
+            />
+            <View style={styles.cardActions}>
+              <TouchableOpacity style={[styles.actionBtn, { backgroundColor: Colors.pale }]} onPress={() => setEditItemWindow(null)}>
+                <Text style={[styles.actionBtnText, { color: Colors.primary }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.actionBtn} onPress={saveItemWindow}>
+                <Text style={styles.actionBtnText}>Save Window</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -552,6 +704,19 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: { backgroundColor: Colors.hero, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   backBtn: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 8 },
+  statsGrid: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  statMini: {
+    flex: 1,
+    backgroundColor: Colors.white,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  statMiniVal: { fontSize: 18, fontWeight: '800', color: Colors.primary },
+  statMiniLbl: { fontSize: 10, fontWeight: '600', color: Colors.subtext, marginTop: 2, textAlign: 'center' },
   searchInput: {
     backgroundColor: Colors.white,
     borderWidth: 1.5,
