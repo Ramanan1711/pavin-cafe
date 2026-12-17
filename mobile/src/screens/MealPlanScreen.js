@@ -86,7 +86,7 @@ export default function MealPlanScreen({ navigation }) {
   // Subscribe modal
   const [showSubscribeModal, setShowSubscribeModal] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState(null);
-  const [subForm, setSubForm] = useState({ name: '', email: '', phone: '', pisId: '', phase: '', building: '', floor: '', department: '' });
+  const [subForm, setSubForm] = useState({ name: '', email: '', phone: '', pisId: '', phase: '', floor: '' });
   const [floors, setFloors] = useState([]);
   const [useWallet, setUseWallet] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
@@ -139,7 +139,7 @@ export default function MealPlanScreen({ navigation }) {
 
   const openSubscribeModal = async (plan) => {
     setSelectedPlan(plan);
-    setSubForm({ name: '', email: '', phone: '', pisId: '', phase: '', building: '', floor: '', department: '' });
+    setSubForm({ name: '', email: '', phone: '', pisId: '', phase: '', floor: '' });
     setUseWallet(false);
     await fetchFloors();
     setShowSubscribeModal(true);
@@ -154,15 +154,13 @@ export default function MealPlanScreen({ navigation }) {
   const amountDue = planCost - walletDiscount;
 
   const handleSubscribe = async () => {
-    const { name, email, phone, pisId, phase, building, floor, department } = subForm;
+    const { name, email, phone, pisId, phase, floor } = subForm;
     if (!name.trim()) return Alert.alert('Required', 'Please enter your name.');
     if (!email.trim() || !/\S+@\S+\.\S+/.test(email)) return Alert.alert('Required', 'Please enter a valid email address.');
     if (!/^\d{10}$/.test(phone)) return Alert.alert('Required', 'Please enter a valid 10-digit phone number.');
     if (!pisId.trim()) return Alert.alert('Required', 'Please enter your PIS ID.');
     if (!phase) return Alert.alert('Required', 'Please select Phase 1 or Phase 2.');
-    if (!building.trim()) return Alert.alert('Required', 'Please enter your building.');
     if (!floor) return Alert.alert('Required', 'Please select a floor.');
-    if (!department.trim()) return Alert.alert('Required', 'Please enter your department.');
 
     setSubscribing(true);
     try {
@@ -172,9 +170,7 @@ export default function MealPlanScreen({ navigation }) {
         phone,
         pis_id: pisId,
         phase,
-        building,
         floor,
-        department,
         wallet_used: walletDiscount,
       });
 
@@ -231,22 +227,24 @@ export default function MealPlanScreen({ navigation }) {
 
   // ── opt-out ────────────────────────────────────────────────────────────────
 
-  const handleOptOut = async (dayId) => {
+  const handleOptOut = async (dayId, isTomorrow, mealType) => {
+    const mealWord = mealType === 'dinner' ? 'Dinner' : 'Meal';
+    const whenWord = isTomorrow ? "tomorrow's" : "today's";
     Alert.alert(
-      'Opt Out Tomorrow',
-      'Are you sure you want to skip tomorrow\'s meal?',
+      `Opt Out ${isTomorrow ? 'Tomorrow' : 'Today'}`,
+      `Are you sure you want to skip ${whenWord} ${mealWord.toLowerCase()}? (No wallet deduction)`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Skip Meal',
+          text: `Skip ${mealWord}`,
           style: 'destructive',
           onPress: async () => {
             try {
               await API.post(`/meal-plans/days/${dayId}/opt-out`);
-              Alert.alert('Done', 'You have opted out of tomorrow\'s meal.');
+              Alert.alert('Done', `You have opted out of ${whenWord} ${mealWord.toLowerCase()}.`);
               await fetchAll();
             } catch (err) {
-              Alert.alert('Error', err.response?.data?.error || 'Could not opt out.');
+              Alert.alert('Error', err.response?.data?.error || err.response?.data?.message || 'Could not opt out.');
             }
           },
         },
@@ -269,11 +267,18 @@ export default function MealPlanScreen({ navigation }) {
   const renderPlanCard = (plan) => {
     const totalCost = Number(plan.customer_price_per_day) * Number(plan.total_days);
     const alreadySubscribed = !!plan.my_subscription_id;
+    const isDinner = plan.meal_type === 'dinner';
     return (
       <SectionCard key={plan.id} style={styles.planCard}>
         <View style={styles.planHeader}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.planName}>{plan.name}</Text>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <View style={styles.planTitleRow}>
+              <Text style={styles.planName}>{plan.name}</Text>
+              <Badge
+                text={isDinner ? '🌙 Dinner' : '🌞 Lunch'}
+                color={isDinner ? Colors.medium : Colors.primary}
+              />
+            </View>
             <Text style={styles.planDuration}>{plan.total_days} days</Text>
           </View>
           <View style={styles.planPriceBox}>
@@ -298,55 +303,138 @@ export default function MealPlanScreen({ navigation }) {
     );
   };
 
-  // today/tomorrow each look like { id, date, status, plan_name, subscription_id, qr_token, can_opt_out }
-  // (tomorrow only) — see backend mealPlanController.js's getTodayMeal.
+  const renderMealDayCard = (m, isTomorrow) => {
+    const typeLabel = m.meal_type === 'dinner' ? '🌙 Dinner' : '🌞 Lunch';
+    const whenTitle = isTomorrow ? ' Tomorrow' : '';
+    const mealWord = m.meal_type === 'dinner' ? 'Dinner' : 'Meal';
+
+    if (m.status === 'pending' && m.can_opt_out) {
+      return (
+        <View key={m.id} style={[styles.mealSubCard, styles.mealCardPending]}>
+          <Text style={[styles.mealCardHeading, { color: Colors.warning }]}>
+            {typeLabel}{whenTitle} — Opt out by 8:00 AM
+          </Text>
+          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+          <Text style={styles.mealCardDate}>{fmtDate(m.date)}</Text>
+          <TouchableOpacity
+            style={styles.optOutBtn}
+            onPress={() => handleOptOut(m.id, isTomorrow, m.meal_type)}>
+            <Text style={styles.optOutBtnText}>
+              {`⏭️ Opt Out ${isTomorrow ? "Tomorrow's" : "Today's"} ${mealWord} (No Deduction)`}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    if (!isTomorrow && (m.insufficient_balance || (m.status === 'confirmed' && !m.qr_token))) {
+      return (
+        <View key={m.id} style={[styles.mealSubCard, styles.mealCardError]}>
+          <Text style={[styles.mealCardHeading, { color: Colors.error }]}>
+            {typeLabel} — ⚠️ Insufficient Wallet Balance
+          </Text>
+          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+          <Text style={styles.mealCardDate}>
+            Wallet: {fmt(m.wallet_balance ?? 0)} · Meal price: {fmt(m.meal_price ?? 0)}
+          </Text>
+          <TouchableOpacity style={styles.viewPlansMiniBtn} onPress={() => setTab('plans')}>
+            <Text style={styles.viewPlansMiniBtnText}>📋 View Available Plans</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    if (m.status === 'confirmed' && !isTomorrow) {
+      const qrValue = JSON.stringify({ token: m.qr_token, date: m.date });
+      return (
+        <View key={m.id} style={[styles.mealSubCard, styles.mealCardConfirmed]}>
+          <Text style={[styles.mealCardHeading, { color: Colors.success }]}>
+            {typeLabel} — ✅ Confirmed — Show QR to collect
+          </Text>
+          <View style={styles.qrContainer}>
+            <View style={styles.qrBox}>
+              <QRCode value={qrValue} size={185} color={Colors.dark} backgroundColor="#ffffff" />
+            </View>
+          </View>
+          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+          <Text style={styles.mealCardDate}>{fmtDate(m.date)}</Text>
+        </View>
+      );
+    }
+
+    if ((m.status === 'pending' && !m.can_opt_out) || (isTomorrow && m.status === 'confirmed')) {
+      return (
+        <View key={m.id} style={[styles.mealSubCard, styles.mealCardConfirmed]}>
+          <Text style={[styles.mealCardHeading, { color: Colors.success }]}>
+            {typeLabel}{whenTitle} — ✅ {isTomorrow ? 'Confirmed' : "Today's meal confirmed"}
+          </Text>
+          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+          <Text style={styles.mealCardDate}>{fmtDate(m.date)}</Text>
+        </View>
+      );
+    }
+
+    if (m.status === 'collected') {
+      return (
+        <View key={m.id} style={[styles.mealSubCard, styles.mealCardConfirmed]}>
+          <Text style={[styles.mealCardHeading, { color: Colors.success }]}>
+            {typeLabel} — ✅ Collected
+          </Text>
+          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+        </View>
+      );
+    }
+
+    if (m.status === 'no_show') {
+      return (
+        <View key={m.id} style={[styles.mealSubCard, styles.mealCardError]}>
+          <Text style={[styles.mealCardHeading, { color: Colors.error }]}>
+            {typeLabel} — ❌ Missed
+          </Text>
+          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+        </View>
+      );
+    }
+
+    if (m.status === 'opted_out') {
+      return (
+        <View key={m.id} style={[styles.mealSubCard, styles.mealCardOptedOut]}>
+          <Text style={[styles.mealCardHeading, { color: Colors.subtext }]}>
+            {typeLabel}{whenTitle} — ⏭️ Opted out
+          </Text>
+          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+        </View>
+      );
+    }
+
+    return null;
+  };
+
+  // Supports both new meals arrays (today_meals / tomorrow_meals for Lunch + Dinner)
+  // and legacy single today / tomorrow objects from /meal-plans/today-meal.
   const renderTodayCard = () => {
-    if (!todayMeal || (!todayMeal.today && !todayMeal.tomorrow)) return null;
-    const today = todayMeal.today;
-    const tomorrow = todayMeal.tomorrow;
+    if (!todayMeal) return null;
+    const todayList = todayMeal.today_meals || (todayMeal.today ? [todayMeal.today] : []);
+    const tomorrowList = todayMeal.tomorrow_meals || (todayMeal.tomorrow ? [todayMeal.tomorrow] : []);
+    if (todayList.length === 0 && tomorrowList.length === 0) return null;
 
     return (
       <SectionCard style={styles.todayCard}>
         <View style={styles.todayHeader}>
           <Text style={styles.todayTitle}>Today's Meal</Text>
         </View>
-
-        {!today ? (
+        {todayList.length === 0 ? (
           <Text style={styles.emptyText}>No meal scheduled today</Text>
-        ) : today.status === 'confirmed' || today.status === 'collected' ? (
-          <>
-            <Text style={styles.todayMealName}>{today.plan_name}</Text>
-            {today.status === 'collected' ? (
-              <Badge text="Collected ✅" color="#22c55e" />
-            ) : (
-              <View style={styles.qrContainer}>
-                <Text style={styles.qrLabel}>Show this QR at the counter</Text>
-                <View style={styles.qrBox}>
-                  <QRCode value={today.qr_token || 'invalid'} size={180} color="#1a1a1a" backgroundColor="#ffffff" />
-                </View>
-              </View>
-            )}
-          </>
-        ) : today.status === 'no_show' ? (
-          <Badge text="Missed ❌" color="#ef4444" />
-        ) : today.status === 'opted_out' ? (
-          <Badge text="Opted out ⏭" color="#94a3b8" />
         ) : (
-          <Text style={styles.emptyText}>Today's meal isn't confirmed yet</Text>
+          todayList.map((m) => renderMealDayCard(m, false))
         )}
 
         <View style={styles.todayDivider} />
         <Text style={styles.todayTitle}>Tomorrow's Meal</Text>
-        {!tomorrow ? (
+        {tomorrowList.length === 0 ? (
           <Text style={styles.emptyText}>No meal scheduled tomorrow</Text>
-        ) : tomorrow.status === 'opted_out' ? (
-          <Badge text="Opted out ⏭" color="#94a3b8" />
-        ) : tomorrow.can_opt_out ? (
-          <TouchableOpacity style={styles.optOutBtn} onPress={() => handleOptOut(tomorrow.id)}>
-            <Text style={styles.optOutBtnText}>⏭ Skip Tomorrow's Meal</Text>
-          </TouchableOpacity>
         ) : (
-          <Badge text="Confirmed ✅" color="#22c55e" />
+          tomorrowList.map((m) => renderMealDayCard(m, true))
         )}
       </SectionCard>
     );
@@ -411,6 +499,11 @@ export default function MealPlanScreen({ navigation }) {
               {fmt(wallet?.available_balance || 0)} available for a new plan — the rest is reserved for your other active plan's remaining days
             </Text>
           )}
+          <View style={styles.walletNotice}>
+            <Text style={styles.walletNoticeText}>
+              ℹ️ Wallet recharge is disabled. To enroll in a monthly meal plan and generate your daily QR code, please subscribe under Available.
+            </Text>
+          </View>
         </SectionCard>
 
         {/* Transaction history */}
@@ -586,15 +679,6 @@ export default function MealPlanScreen({ navigation }) {
                 ))}
               </View>
 
-              <Text style={styles.fieldLabel}>Building *</Text>
-              <TextInput
-                style={styles.input}
-                value={subForm.building}
-                onChangeText={(v) => setSubForm((f) => ({ ...f, building: v }))}
-                placeholder="e.g. Block A"
-                placeholderTextColor="#999"
-              />
-
               <Text style={styles.fieldLabel}>Floor *</Text>
               <TouchableOpacity style={[styles.input, styles.pickerBtn]} onPress={() => setShowFloorPicker(true)}>
                 <Text style={subForm.floor ? styles.pickerSelected : styles.pickerPlaceholder}>
@@ -602,15 +686,6 @@ export default function MealPlanScreen({ navigation }) {
                 </Text>
                 <Text style={styles.pickerChevron}>▾</Text>
               </TouchableOpacity>
-
-              <Text style={styles.fieldLabel}>Department *</Text>
-              <TextInput
-                style={styles.input}
-                value={subForm.department}
-                onChangeText={(v) => setSubForm((f) => ({ ...f, department: v }))}
-                placeholder="e.g. Engineering"
-                placeholderTextColor="#999"
-              />
 
               {/* Wallet toggle */}
               {walletAvailable > 0 && (
@@ -736,9 +811,9 @@ export default function MealPlanScreen({ navigation }) {
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f7' },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f5f5f7' },
-  loadingText: { marginTop: 12, color: '#666', fontSize: 15 },
+  container: { flex: 1, backgroundColor: Colors.background },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.background },
+  loadingText: { marginTop: 12, color: Colors.subtext, fontSize: 15 },
 
   // Header
   header: {
@@ -746,25 +821,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#fff',
+    backgroundColor: Colors.hero,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e5ea',
+    borderBottomColor: 'rgba(214, 236, 244, 0.16)',
   },
   backBtn: { width: 40, height: 40, justifyContent: 'center' },
-  backIcon: { fontSize: 28, color: Colors.primary, fontWeight: '300', lineHeight: 32 },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600', color: '#1a1a1a' },
+  backIcon: { fontSize: 28, color: Colors.pale, fontWeight: '300', lineHeight: 32 },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: Colors.white },
 
   // Tab bar
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
+    backgroundColor: Colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e5ea',
+    borderBottomColor: Colors.border,
   },
   tab: { flex: 1, paddingVertical: 12, alignItems: 'center' },
-  tabActive: { borderBottomWidth: 2, borderBottomColor: Colors.primary },
-  tabLabel: { fontSize: 13, color: '#888', fontWeight: '500' },
-  tabLabelActive: { color: Colors.primary, fontWeight: '600' },
+  tabActive: { borderBottomWidth: 3, borderBottomColor: Colors.primary, backgroundColor: Colors.surface },
+  tabLabel: { fontSize: 13, color: Colors.subtext, fontWeight: '600' },
+  tabLabelActive: { color: Colors.primary, fontWeight: '700' },
 
   // Scroll
   scroll: { flex: 1 },
@@ -772,13 +847,15 @@ const styles = StyleSheet.create({
 
   // Cards
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
+    backgroundColor: Colors.white,
+    borderRadius: 16,
     padding: 16,
     marginBottom: 14,
-    shadowColor: '#000',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: Colors.dark,
     shadowOpacity: 0.06,
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 0, height: 3 },
     shadowRadius: 8,
     elevation: 2,
   },
@@ -786,81 +863,116 @@ const styles = StyleSheet.create({
   // Plan card
   planCard: {},
   planHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8 },
-  planName: { fontSize: 17, fontWeight: '700', color: '#1a1a1a' },
-  planDuration: { fontSize: 13, color: '#888', marginTop: 2 },
+  planTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  planName: { fontSize: 17, fontWeight: '700', color: Colors.dark },
+  planDuration: { fontSize: 13, color: Colors.subtext, marginTop: 3 },
   planPriceBox: { alignItems: 'flex-end' },
   planPrice: { fontSize: 20, fontWeight: '800', color: Colors.primary },
-  planPerDay: { fontSize: 11, color: '#999', marginTop: 2 },
-  planDesc: { fontSize: 14, color: '#555', lineHeight: 20, marginBottom: 10 },
+  planPerDay: { fontSize: 11, color: Colors.subtext, marginTop: 2 },
+  planDesc: { fontSize: 14, color: Colors.subtext, lineHeight: 20, marginBottom: 10 },
   planMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
-  planMetaText: { fontSize: 13, color: '#666' },
+  planMetaText: { fontSize: 13, color: Colors.subtext },
 
   // Subscribe button
   subscribeBtn: {
     backgroundColor: Colors.primary,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingVertical: 13,
     alignItems: 'center',
     marginTop: 4,
   },
-  subscribeBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  subscribeBtnDisabled: { backgroundColor: '#b9c3cc' },
+  subscribeBtnText: { color: Colors.white, fontSize: 15, fontWeight: '700' },
+  subscribeBtnDisabled: { backgroundColor: Colors.light },
 
-  // Today card
-  todayCard: { borderLeftWidth: 4, borderLeftColor: '#22c55e' },
-  todayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  todayTitle: { fontSize: 13, fontWeight: '600', color: '#22c55e', textTransform: 'uppercase', letterSpacing: 0.5 },
-  todayDivider: { height: 1, backgroundColor: '#e5e5ea', marginVertical: 14 },
-  todayMealName: { fontSize: 18, fontWeight: '700', color: '#1a1a1a', marginBottom: 4 },
-  todayMealDesc: { fontSize: 14, color: '#666', marginBottom: 14 },
-  qrContainer: { alignItems: 'center', paddingVertical: 16 },
-  qrLabel: { fontSize: 13, color: '#666', marginBottom: 14 },
-  qrBox: {
-    padding: 16,
-    backgroundColor: '#fff',
+  // Today / Tomorrow meal cards
+  todayCard: { borderLeftWidth: 4, borderLeftColor: Colors.medium },
+  todayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  todayTitle: { fontSize: 12.5, fontWeight: '800', color: Colors.primary, textTransform: 'uppercase', letterSpacing: 0.7, marginBottom: 8 },
+  todayDivider: { height: 1, backgroundColor: Colors.border, marginVertical: 14 },
+  todayMealName: { fontSize: 16.5, fontWeight: '700', color: Colors.dark, marginBottom: 2 },
+  mealSubCard: {
     borderRadius: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  mealCardPending: { borderColor: '#fcd34d', backgroundColor: '#fffbeb' },
+  mealCardConfirmed: { borderColor: '#bbf7d0', backgroundColor: '#f0fdf4' },
+  mealCardError: { borderColor: '#fecaca', backgroundColor: '#fef2f2' },
+  mealCardOptedOut: { borderColor: Colors.border, backgroundColor: Colors.surface },
+  mealCardHeading: { fontSize: 13.5, fontWeight: '700', marginBottom: 6 },
+  mealCardDate: { fontSize: 13, color: Colors.subtext, marginTop: 2 },
+  qrContainer: { alignItems: 'center', paddingVertical: 12 },
+  qrLabel: { fontSize: 13, color: Colors.subtext, marginBottom: 10 },
+  qrBox: {
+    padding: 14,
+    backgroundColor: Colors.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: Colors.dark,
+    shadowOpacity: 0.08,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 6,
-    elevation: 3,
+    elevation: 2,
   },
-  qrSub: { marginTop: 10, fontSize: 13, color: '#888', fontWeight: '500' },
   optOutBtn: {
     borderWidth: 1.5,
-    borderColor: '#f59e0b',
+    borderColor: Colors.warning,
+    backgroundColor: Colors.white,
     borderRadius: 10,
-    paddingVertical: 11,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     alignItems: 'center',
-    marginTop: 12,
+    marginTop: 10,
   },
-  optOutBtnText: { color: '#f59e0b', fontSize: 14, fontWeight: '600' },
+  optOutBtnText: { color: Colors.warning, fontSize: 13.5, fontWeight: '700' },
+  viewPlansMiniBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  viewPlansMiniBtnText: { color: Colors.white, fontSize: 13.5, fontWeight: '700' },
 
   // Subscription card
   subCard: {},
   subRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 14 },
-  subPlanName: { fontSize: 16, fontWeight: '700', color: '#1a1a1a' },
-  subDate: { fontSize: 12, color: '#888', marginTop: 3 },
-  subStats: { flexDirection: 'row', backgroundColor: '#f8f8fa', borderRadius: 10, padding: 12, marginBottom: 12 },
+  subPlanName: { fontSize: 16, fontWeight: '700', color: Colors.dark },
+  subDate: { fontSize: 12, color: Colors.subtext, marginTop: 3 },
+  subStats: { flexDirection: 'row', backgroundColor: Colors.surface, borderRadius: 12, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: Colors.border },
   subStat: { flex: 1, alignItems: 'center' },
-  subStatVal: { fontSize: 20, fontWeight: '800', color: '#1a1a1a' },
-  subStatLabel: { fontSize: 11, color: '#888', marginTop: 2 },
-  subStatDivider: { width: 1, backgroundColor: '#e5e5ea' },
+  subStatVal: { fontSize: 20, fontWeight: '800', color: Colors.dark },
+  subStatLabel: { fontSize: 11, color: Colors.subtext, marginTop: 2 },
+  subStatDivider: { width: 1, backgroundColor: Colors.border },
   subFinancials: { flexDirection: 'row', gap: 16, marginBottom: 8 },
-  subFinancialText: { fontSize: 12, color: '#888' },
+  subFinancialText: { fontSize: 12, color: Colors.subtext },
   viewDaysBtn: { alignItems: 'center', paddingVertical: 8 },
-  viewDaysBtnText: { color: Colors.primary, fontSize: 14, fontWeight: '600' },
+  viewDaysBtnText: { color: Colors.medium, fontSize: 14, fontWeight: '700' },
 
   // Wallet
-  walletCard: { alignItems: 'center', paddingVertical: 28 },
-  walletLabel: { fontSize: 13, color: '#888', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },
-  walletBalance: { fontSize: 36, fontWeight: '800', color: '#1a1a1a' },
-  walletUpdated: { fontSize: 12, color: '#aaa', marginTop: 6 },
-  walletAvailableNote: { fontSize: 12, color: '#888', marginTop: 8, lineHeight: 17, textAlign: 'center' },
+  walletCard: { alignItems: 'center', paddingVertical: 24, borderTopWidth: 4, borderTopColor: Colors.primary },
+  walletLabel: { fontSize: 12.5, color: Colors.subtext, textTransform: 'uppercase', letterSpacing: 0.7, fontWeight: '700', marginBottom: 8 },
+  walletBalance: { fontSize: 36, fontWeight: '800', color: Colors.dark },
+  walletUpdated: { fontSize: 12, color: Colors.subtext, marginTop: 6 },
+  walletAvailableNote: { fontSize: 12, color: Colors.subtext, marginTop: 8, lineHeight: 17, textAlign: 'center' },
+  walletNotice: {
+    marginTop: 14,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    padding: 12,
+    width: '100%',
+  },
+  walletNoticeText: { fontSize: 12.5, color: Colors.primary, lineHeight: 18, textAlign: 'center', fontWeight: '500' },
   txnCard: { paddingVertical: 12 },
   txnRow: { flexDirection: 'row', alignItems: 'center' },
-  txnDesc: { fontSize: 14, color: '#1a1a1a', fontWeight: '500' },
-  txnDate: { fontSize: 12, color: '#999', marginTop: 2 },
+  txnDesc: { fontSize: 14, color: Colors.dark, fontWeight: '600' },
+  txnDate: { fontSize: 12, color: Colors.subtext, marginTop: 2 },
   txnAmount: { fontSize: 16, fontWeight: '700' },
 
   // Badge
@@ -870,93 +982,93 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 3,
   },
-  badgeText: { fontSize: 11, fontWeight: '600', textTransform: 'capitalize' },
+  badgeText: { fontSize: 11, fontWeight: '700', textTransform: 'capitalize' },
 
   // Section title
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: '#888', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10, marginTop: 4 },
+  sectionTitle: { fontSize: 13, fontWeight: '800', color: Colors.primary, textTransform: 'uppercase', letterSpacing: 0.7, marginBottom: 10, marginTop: 4 },
 
   // Empty state
   emptyCard: { alignItems: 'center', paddingVertical: 40 },
   emptyIcon: { fontSize: 48, marginBottom: 12 },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: '#1a1a1a', marginBottom: 6 },
-  emptyText: { fontSize: 14, color: '#888', textAlign: 'center', lineHeight: 20 },
+  emptyTitle: { fontSize: 17, fontWeight: '700', color: Colors.dark, marginBottom: 6 },
+  emptyText: { fontSize: 14, color: Colors.subtext, textAlign: 'center', lineHeight: 20 },
 
   // Modal
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(11, 45, 51, 0.55)', justifyContent: 'flex-end' },
   modalSheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     padding: 20,
     maxHeight: '90%',
   },
-  modalHandle: { width: 40, height: 4, backgroundColor: '#e5e5ea', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: '#1a1a1a', marginBottom: 16 },
-  modalPlanPreview: { backgroundColor: '#f8f8fa', marginBottom: 18 },
-  modalPlanName: { fontSize: 16, fontWeight: '700', color: '#1a1a1a' },
-  modalPlanPrice: { fontSize: 14, color: '#666', marginTop: 3 },
+  modalHandle: { width: 40, height: 4, backgroundColor: Colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: Colors.dark, marginBottom: 16 },
+  modalPlanPreview: { backgroundColor: Colors.surface, marginBottom: 18 },
+  modalPlanName: { fontSize: 16, fontWeight: '700', color: Colors.dark },
+  modalPlanPrice: { fontSize: 14, color: Colors.medium, fontWeight: '600', marginTop: 3 },
 
   // Form
-  fieldLabel: { fontSize: 13, fontWeight: '600', color: '#555', marginBottom: 6, marginTop: 14 },
+  fieldLabel: { fontSize: 13, fontWeight: '700', color: Colors.primary, marginBottom: 6, marginTop: 14 },
   input: {
     borderWidth: 1.5,
-    borderColor: '#e5e5ea',
-    borderRadius: 10,
+    borderColor: Colors.border,
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    color: '#1a1a1a',
-    backgroundColor: '#fafafa',
+    color: Colors.dark,
+    backgroundColor: Colors.surface,
   },
   pickerBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pickerSelected: { fontSize: 15, color: '#1a1a1a' },
-  pickerPlaceholder: { fontSize: 15, color: '#999' },
-  pickerChevron: { fontSize: 16, color: '#999' },
+  pickerSelected: { fontSize: 15, color: Colors.dark },
+  pickerPlaceholder: { fontSize: 15, color: Colors.light },
+  pickerChevron: { fontSize: 16, color: Colors.subtext },
   phaseRow: { flexDirection: 'row', gap: 10, marginBottom: 4 },
-  phasePill: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
+  phasePill: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
   phasePillActive: { backgroundColor: Colors.primary },
-  phasePillInactive: { backgroundColor: '#f0f0f0' },
-  phasePillTextActive: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  phasePillTextInactive: { color: '#555', fontWeight: '600', fontSize: 14 },
+  phasePillInactive: { backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
+  phasePillTextActive: { color: Colors.white, fontWeight: '700', fontSize: 14 },
+  phasePillTextInactive: { color: Colors.subtext, fontWeight: '600', fontSize: 14 },
 
   // Wallet toggle
-  walletToggleRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderTopWidth: 1, borderTopColor: '#f0f0f0', marginTop: 14 },
-  checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: '#ccc', alignItems: 'center', justifyContent: 'center' },
+  walletToggleRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderTopWidth: 1, borderTopColor: Colors.border, marginTop: 14 },
+  checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: Colors.light, alignItems: 'center', justifyContent: 'center' },
   checkboxChecked: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  checkmark: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  walletToggleLabel: { fontSize: 15, fontWeight: '600', color: '#1a1a1a' },
-  walletToggleSub: { fontSize: 13, color: '#888', marginTop: 1 },
+  checkmark: { color: Colors.white, fontSize: 13, fontWeight: '700' },
+  walletToggleLabel: { fontSize: 15, fontWeight: '600', color: Colors.dark },
+  walletToggleSub: { fontSize: 13, color: Colors.subtext, marginTop: 1 },
 
   // Price breakdown
-  priceBreakdown: { backgroundColor: '#f8f8fa', marginTop: 16, marginBottom: 4 },
+  priceBreakdown: { backgroundColor: Colors.surface, marginTop: 16, marginBottom: 4 },
   priceRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },
-  priceLabel: { fontSize: 14, color: '#666' },
-  priceVal: { fontSize: 14, color: '#1a1a1a', fontWeight: '500' },
-  priceTotalRow: { borderTopWidth: 1, borderTopColor: '#e5e5ea', marginTop: 6, paddingTop: 10 },
-  priceTotalLabel: { fontSize: 15, fontWeight: '700', color: '#1a1a1a' },
+  priceLabel: { fontSize: 14, color: Colors.subtext },
+  priceVal: { fontSize: 14, color: Colors.dark, fontWeight: '600' },
+  priceTotalRow: { borderTopWidth: 1, borderTopColor: Colors.border, marginTop: 6, paddingTop: 10 },
+  priceTotalLabel: { fontSize: 15, fontWeight: '700', color: Colors.dark },
   priceTotalVal: { fontSize: 17, fontWeight: '800', color: Colors.primary },
 
   // Cancel button
   cancelBtn: { paddingVertical: 13, alignItems: 'center', marginTop: 10 },
-  cancelBtnText: { fontSize: 15, color: '#888', fontWeight: '500' },
+  cancelBtnText: { fontSize: 15, color: Colors.subtext, fontWeight: '600' },
 
   // Floor picker sheet
   pickerSheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     padding: 20,
     maxHeight: '70%',
   },
-  pickerTitle: { fontSize: 17, fontWeight: '700', color: '#1a1a1a', marginBottom: 14 },
-  pickerOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  pickerOptionSelected: { backgroundColor: Colors.primary + '11' },
-  pickerOptionText: { fontSize: 15, color: '#1a1a1a' },
-  pickerOptionTextSelected: { color: Colors.primary, fontWeight: '600' },
+  pickerTitle: { fontSize: 17, fontWeight: '700', color: Colors.dark, marginBottom: 14 },
+  pickerOption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  pickerOptionSelected: { backgroundColor: Colors.pale },
+  pickerOptionText: { fontSize: 15, color: Colors.dark },
+  pickerOptionTextSelected: { color: Colors.primary, fontWeight: '700' },
   pickerOptionCheck: { color: Colors.primary, fontSize: 16, fontWeight: '700' },
 
   // Days modal
-  daysSubtitle: { fontSize: 13, color: '#888', marginBottom: 14, marginTop: -10 },
-  dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f5f5f7' },
-  dayDate: { fontSize: 14, color: '#1a1a1a' },
+  daysSubtitle: { fontSize: 13, color: Colors.subtext, marginBottom: 14, marginTop: -10 },
+  dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  dayDate: { fontSize: 14, color: Colors.dark },
 });
