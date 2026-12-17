@@ -27,6 +27,8 @@ export default function MenuScreen({ navigation, route }) {
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [user, setUser] = useState({});
   const [ordering, setOrdering] = useState(false);
+  const [walletAvailable, setWalletAvailable] = useState(0);
+  const [useWallet, setUseWallet] = useState(false);
   const [activeMeal, setActiveMeal] = useState('Lunch');
   const [mealStatus, setMealStatus] = useState({});
 
@@ -36,8 +38,17 @@ export default function MenuScreen({ navigation, route }) {
     fetchMealStatus();
   }, []);
 
+  const fetchWallet = async () => {
+    try {
+      const res = await API.get('/meal-plans/my-wallet');
+      setWalletAvailable(Number(res.data?.available_balance || 0));
+    } catch {}
+  };
+
   const loadUser = async () => {
-    setUser(await getUser());
+    const u = await getUser();
+    setUser(u);
+    if (u?.role === 'customer') fetchWallet();
   };
 
   // Guests can look at the menu but every account action bounces them to login.
@@ -124,12 +135,25 @@ export default function MenuScreen({ navigation, route }) {
       let order;
       try {
         const items = cart.map(i => ({ menu_item_id: i.id, quantity: i.quantity }));
+        const canPayWithWallet = useWallet && walletAvailable >= total;
         const res = await API.post('/orders', {
           items,
           slot_id: selectedSlot?.id || null,
           slot_name: selectedSlot ? `${selectedSlot.slot_name} (${selectedSlot.start_time} - ${selectedSlot.end_time})` : null,
+          use_wallet: canPayWithWallet,
         });
         order = res.data.order;
+        if (res.data.paid_by_wallet) {
+          Alert.alert('Order Placed! 🎉', `Paid via wallet! Bill Number: ${order.bill_number}`);
+          setCart([]);
+          setShowCart(false);
+          setSelectedSlot(null);
+          setUseWallet(false);
+          fetchWallet();
+          fetchMenu();
+          navigation.navigate('Orders');
+          return;
+        }
       } catch (err) {
         return Alert.alert('Error', err.response?.data?.message || 'Order failed');
       }
@@ -414,6 +438,32 @@ export default function MenuScreen({ navigation, route }) {
                 <Text style={styles.cartTotalAmount}>₹{total.toFixed(0)}</Text>
               </View>
 
+              {!isGuest && user.role === 'customer' && walletAvailable > 0 && (
+                <TouchableOpacity
+                  style={styles.walletPayBox}
+                  activeOpacity={0.8}
+                  disabled={walletAvailable < total}
+                  onPress={() => setUseWallet((prev) => !prev)}>
+                  <View style={styles.walletPayRow}>
+                    <View style={[
+                      styles.walletCheckbox,
+                      useWallet && walletAvailable >= total && styles.walletCheckboxActive,
+                      walletAvailable < total && { opacity: 0.5 },
+                    ]}>
+                      {useWallet && walletAvailable >= total ? <Text style={styles.walletCheck}>✓</Text> : null}
+                    </View>
+                    <Text style={[styles.walletPayText, walletAvailable < total && { color: Colors.subtext }]}>
+                      Pay with Wallet (₹{walletAvailable.toFixed(2)} available)
+                    </Text>
+                  </View>
+                  {walletAvailable < total && (
+                    <Text style={styles.walletShortNote}>
+                      Need ₹{(total - walletAvailable).toFixed(2)} more in available wallet to pay via wallet.
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              )}
+
               {slots.length > 0 && (
                 <View style={styles.slotSection}>
                   <Text style={styles.slotTitle}>🕐 Select Pickup Slot</Text>
@@ -479,6 +529,30 @@ const styles = StyleSheet.create({
   mealClosedIcon: { fontSize: 48, marginBottom: 16 },
   mealClosedTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.dark, marginBottom: 8 },
   mealClosedSub: { fontSize: 14, color: Colors.subtext },
+  walletPayBox: {
+    marginTop: 12,
+    marginBottom: 4,
+    padding: 12,
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  walletPayRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  walletCheckbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.white,
+  },
+  walletCheckboxActive: { backgroundColor: Colors.primary },
+  walletCheck: { color: Colors.white, fontSize: 12, fontWeight: 'bold' },
+  walletPayText: { fontSize: 13.5, fontWeight: '700', color: Colors.dark, flex: 1 },
+  walletShortNote: { fontSize: 11.5, color: Colors.subtext, marginTop: 5, marginLeft: 30 },
   body: { flex: 1, padding: 16 },
   empty: { alignItems: 'center', paddingTop: 80 },
   emptyIcon: { fontSize: 64, marginBottom: 16 },
