@@ -2,7 +2,7 @@ import axios from 'axios';
 import { getToken, clearSession } from '../session';
 
 export const SITE_ORIGIN = 'https://sorgavasalmadurai.com';
-export const PRIVACY_URL = `${SITE_ORIGIN}/privacy`;
+export const PRIVACY_URL = `${SITE_ORIGIN}/privacy-policy`;
 
 const API = axios.create({
   baseURL: `${SITE_ORIGIN}/api`,
