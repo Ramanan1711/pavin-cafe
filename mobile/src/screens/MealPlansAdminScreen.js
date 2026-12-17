@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import { shareExcelSheets } from '../utils/excel';
+import AdminShell from '../components/AdminShell';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL_MONTHS = [
@@ -529,18 +530,17 @@ export default function MealPlansAdminScreen({ navigation }) {
   });
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color={Colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Meal Plans Admin</Text>
+    <AdminShell
+      navigation={navigation}
+      activeRoute="MealPlansAdmin"
+      title="Meal Plans"
+      subtitle="Plans, Floors, Wallets & Reports"
+      headerRight={(
         <TouchableOpacity style={[styles.newPlanBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={openCreatePlan}>
           <Ionicons name="add" size={16} color={Colors.white} />
           <Text style={styles.newPlanBtnText}>Plan</Text>
         </TouchableOpacity>
-      </View>
+      )}>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={{ flexGrow: 1 }}>
         {[
@@ -1029,7 +1029,7 @@ export default function MealPlansAdminScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </AdminShell>
   );
 }
 

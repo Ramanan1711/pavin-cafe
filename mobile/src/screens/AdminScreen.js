@@ -5,9 +5,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { clearSession } from '../session';
 import API from '../api';
 import { Colors } from '../colors';
+import AdminShell from '../components/AdminShell';
 
 const emptyItemForm = { id: null, name: '', description: '', price: '', category: '' };
 
@@ -155,11 +155,6 @@ export default function AdminScreen({ navigation }) {
     Alert.alert('Done', 'All items turned OFF');
   };
 
-  const logout = async () => {
-    await clearSession();
-    navigation.replace('Login');
-  };
-
   const statusColor = (s) => {
     if (s === 'pending') return '#ff9800';
     if (s === 'preparing') return Colors.medium;
@@ -168,58 +163,11 @@ export default function AdminScreen({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <Text style={styles.headerTitle}>Admin Panel</Text>
-        <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
-          <Ionicons name="log-out-outline" size={20} color={Colors.white} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Quick Actions */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.quickActions} contentContainerStyle={styles.quickActionsContent}>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('AdminOrders')}>
-          <Ionicons name="briefcase-outline" size={24} color={Colors.primary} />
-          <Text style={styles.quickBtnText}>Admin Orders</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('MealPlansAdmin')}>
-          <Ionicons name="restaurant-outline" size={24} color={Colors.primary} />
-          <Text style={styles.quickBtnText}>Meal Plans</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Billing')}>
-          <Ionicons name="receipt-outline" size={24} color={Colors.primary} />
-          <Text style={styles.quickBtnText}>Billing</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('SlotManagement')}>
-          <Ionicons name="time-outline" size={24} color={Colors.primary} />
-          <Text style={styles.quickBtnText}>Slots</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Kitchen')}>
-          <Ionicons name="flame-outline" size={24} color={Colors.primary} />
-          <Text style={styles.quickBtnText}>Kitchen</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Reports')}>
-          <Ionicons name="bar-chart-outline" size={24} color={Colors.primary} />
-          <Text style={styles.quickBtnText}>Reports</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Customers')}>
-          <Ionicons name="people-outline" size={24} color={Colors.primary} />
-          <Text style={styles.quickBtnText}>Customers</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('PreorderAdmin')}>
-          <Ionicons name="cube-outline" size={24} color={Colors.primary} />
-          <Text style={styles.quickBtnText}>Pre-orders</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('QuantityControl')}>
-          <Ionicons name="layers-outline" size={24} color={Colors.primary} />
-          <Text style={styles.quickBtnText}>Quantity</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('TVDisplay')}>
-          <Ionicons name="tv-outline" size={24} color={Colors.primary} />
-          <Text style={styles.quickBtnText}>TV Board</Text>
-        </TouchableOpacity>
-      </ScrollView>
+    <AdminShell
+      navigation={navigation}
+      activeRoute="Admin"
+      title="Admin Dashboard"
+      subtitle="Menu, Orders & Feedback">
 
       <View style={styles.tabs}>
         <TouchableOpacity style={tab === 'menu' ? styles.activeTab : styles.tab} onPress={() => setTab('menu')}>
@@ -457,7 +405,7 @@ export default function AdminScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </AdminShell>
   );
 }
 

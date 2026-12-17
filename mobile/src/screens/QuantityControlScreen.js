@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
+import AdminShell from '../components/AdminShell';
 
 export default function QuantityControlScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -62,15 +63,11 @@ export default function QuantityControlScreen({ navigation }) {
   const categories = [...new Set(items.map(i => i.category))];
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color={Colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Quantity Control</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <AdminShell
+      navigation={navigation}
+      activeRoute="QuantityControl"
+      title="Quantity Control"
+      subtitle="Daily Stock Limits & Restock">
 
       <View style={styles.infoBar}>
         <Text style={styles.infoText}>💡 Set daily limits. Resets at midnight automatically.</Text>
@@ -202,7 +199,7 @@ export default function QuantityControlScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </AdminShell>
   );
 }
 

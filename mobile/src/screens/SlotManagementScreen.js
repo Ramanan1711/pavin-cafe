@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
+import AdminShell from '../components/AdminShell';
 
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snacks', 'Dinner'];
 const EMPTY_FORM = { meal_type: 'Lunch', slot_name: '', start_time: '', end_time: '', is_active: true };
@@ -107,18 +108,17 @@ export default function SlotManagementScreen({ navigation }) {
   };
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color={Colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Pickup Slots</Text>
+    <AdminShell
+      navigation={navigation}
+      activeRoute="SlotManagement"
+      title="Pickup Slots"
+      subtitle="Breakfast, Lunch, Snacks & Dinner"
+      headerRight={(
         <TouchableOpacity style={[styles.addBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={openCreate}>
           <Ionicons name="add" size={16} color={Colors.white} />
           <Text style={styles.addBtnText}>New</Text>
         </TouchableOpacity>
-      </View>
+      )}>
 
       <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
         {loading ? (
@@ -209,7 +209,7 @@ export default function SlotManagementScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </AdminShell>
   );
 }
 

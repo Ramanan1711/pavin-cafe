@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import API from '../api';
 import { Colors } from '../colors';
+import AdminShell from '../components/AdminShell';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snacks', 'Dinner'];
@@ -309,18 +310,17 @@ export default function PreorderAdminScreen({ navigation }) {
   const totalGroupItems = groups.reduce((sum, g) => sum + Number(g.item_count || 0), 0);
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color={Colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Pre-orders</Text>
+    <AdminShell
+      navigation={navigation}
+      activeRoute="PreorderAdmin"
+      title="Pre-order Groups"
+      subtitle="Groups, Windows & Orders"
+      headerRight={(
         <TouchableOpacity style={[styles.addBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={() => { setEditGroup(null); setShowForm(true); }}>
           <Ionicons name="add" size={16} color={Colors.white} />
           <Text style={styles.addBtnText}>New</Text>
         </TouchableOpacity>
-      </View>
+      )}>
 
       <View style={styles.tabs}>
         <TouchableOpacity style={tab === 'groups' ? styles.activeTab : styles.tab} onPress={() => setTab('groups')}>
@@ -698,7 +698,7 @@ export default function PreorderAdminScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </AdminShell>
   );
 }
 

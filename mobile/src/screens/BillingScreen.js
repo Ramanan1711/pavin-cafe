@@ -17,6 +17,7 @@ import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
+import AdminShell from '../components/AdminShell';
 
 const PAYMENT_MODES = ['cash', 'upi', 'card'];
 
@@ -130,15 +131,11 @@ export default function BillingScreen({ navigation }) {
   });
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color={Colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Counter Billing</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <AdminShell
+      navigation={navigation}
+      activeRoute="Billing"
+      title="Counter Billing"
+      subtitle="Walk-in POS & Receipts">
 
       <View style={styles.searchWrap}>
         <TextInput
@@ -234,7 +231,7 @@ export default function BillingScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </AdminShell>
   );
 }
 

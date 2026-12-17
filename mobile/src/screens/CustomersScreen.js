@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
+import AdminShell from '../components/AdminShell';
 
 export default function CustomersScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -28,15 +29,11 @@ export default function CustomersScreen({ navigation }) {
   );
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color={Colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Customers</Text>
-        <View style={{width: 40}} />
-      </View>
+    <AdminShell
+      navigation={navigation}
+      activeRoute="Customers"
+      title="Customers"
+      subtitle="Registered Users & Spend">
 
       <View style={styles.statsBar}>
         <View style={styles.statChip}>
@@ -93,7 +90,7 @@ export default function CustomersScreen({ navigation }) {
         )}
         <View style={{height: insets.bottom + 20}} />
       </ScrollView>
-    </View>
+    </AdminShell>
   );
 }
 

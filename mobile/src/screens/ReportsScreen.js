@@ -11,6 +11,7 @@ import * as XLSX from 'xlsx';
 import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
+import AdminShell from '../components/AdminShell';
 
 // Same report data the web admin's AdminReports.js uses (GET /orders/reports/*),
 // not the older /reports/* endpoints this screen used to hit — those have no
@@ -34,15 +35,11 @@ export default function ReportsScreen({ navigation }) {
   const [tab, setTab] = useState('daily');
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color={Colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Reports</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <AdminShell
+      navigation={navigation}
+      activeRoute="Reports"
+      title="Reports & Analytics"
+      subtitle="Sales, Items & Meal Plans">
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={styles.tabsContent}>
         {[
@@ -63,7 +60,7 @@ export default function ReportsScreen({ navigation }) {
       {tab === 'monthly' && <MonthlyReport />}
       {tab === 'items' && <ItemsReport />}
       {tab === 'mealplans' && <MealPlanReport />}
-    </View>
+    </AdminShell>
   );
 }
 

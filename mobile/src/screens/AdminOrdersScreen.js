@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import { shareExcelSheets } from '../utils/excel';
+import AdminShell from '../components/AdminShell';
 
 const todayStr = () => {
   const pad = (n) => String(n).padStart(2, '0');
@@ -207,15 +208,11 @@ export default function AdminOrdersScreen({ navigation }) {
   });
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={20} color={Colors.white} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Admin Orders</Text>
-        <View style={{ width: 40 }} />
-      </View>
+    <AdminShell
+      navigation={navigation}
+      activeRoute="AdminOrders"
+      title="Admin Orders"
+      subtitle="Client & Member Orders">
 
       <View style={styles.tabs}>
         <TouchableOpacity style={tab === 'create' ? styles.activeTab : styles.tab} onPress={() => setTab('create')}>
@@ -413,7 +410,7 @@ export default function AdminOrdersScreen({ navigation }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </AdminShell>
   );
 }
 
