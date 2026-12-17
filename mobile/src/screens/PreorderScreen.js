@@ -34,7 +34,21 @@ export default function PreorderScreen({ navigation }) {
   const fetchGroups = async () => {
     try {
       const res = await API.get('/preorder-groups/active');
-      setGroups(res.data);
+      const allGroups = Array.isArray(res.data) ? res.data : [];
+
+      let liveMeal = null;
+      try {
+        const statusRes = await API.get('/menu/meal-status');
+        if (statusRes.data?.breakfast?.is_live) liveMeal = 'breakfast';
+        else if (statusRes.data?.lunch?.is_live) liveMeal = 'lunch';
+        else if (statusRes.data?.dinner?.is_live) liveMeal = 'dinner';
+      } catch {}
+
+      setGroups(
+        liveMeal
+          ? allGroups.filter((g) => g.meal_slot?.toLowerCase().includes(liveMeal))
+          : allGroups
+      );
       setLoading(false);
     } catch {
       setLoading(false);
