@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { getToken, getUser } from './src/session';
+import { getToken, getUser, homeRouteFor } from './src/session';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import LoginScreen from './src/screens/LoginScreen';
 import SignupScreen from './src/screens/SignupScreen';
@@ -22,6 +22,7 @@ import PreorderScreen from './src/screens/PreorderScreen';
 import CustomersScreen from './src/screens/CustomersScreen';
 import PreorderAdminScreen from './src/screens/PreorderAdminScreen';
 import QuantityControlScreen from './src/screens/QuantityControlScreen';
+import TVDisplayScreen from './src/screens/TVDisplayScreen';
 import { Colors } from './src/colors';
 import withRoleGate from './src/roleGate';
 import MealPlanScreen from './src/screens/MealPlanScreen';
@@ -29,6 +30,7 @@ import Toast from 'react-native-toast-message';
 
 const AdminOnly = (Screen) => withRoleGate(Screen, ['admin']);
 const StaffOnly = (Screen) => withRoleGate(Screen, ['admin', 'kitchen']);
+const TvOnly = (Screen) => withRoleGate(Screen, ['admin', 'tv']);
 const CustomerOnly = (Screen) => withRoleGate(Screen, ['customer']);
 
 const Stack = createNativeStackNavigator();
@@ -83,9 +85,7 @@ export default function App() {
     try {
       const token = await getToken();
       const user = await getUser();
-      if (token && user.role === 'admin') setInitialRoute('Admin');
-      else if (token && user.role === 'kitchen') setInitialRoute('Kitchen');
-      else if (token) setInitialRoute('Menu');
+      if (token) setInitialRoute(homeRouteFor(user.role));
       else setInitialRoute('Login');
     } catch {
       setInitialRoute('Login');
@@ -123,6 +123,7 @@ export default function App() {
             <Stack.Screen name="Customers" component={AdminOnly(CustomersScreen)} />
             <Stack.Screen name="PreorderAdmin" component={AdminOnly(PreorderAdminScreen)} />
             <Stack.Screen name="QuantityControl" component={AdminOnly(QuantityControlScreen)} />
+            <Stack.Screen name="TVDisplay" component={TvOnly(TVDisplayScreen)} />
             <Stack.Screen name="MealPlan" component={CustomerOnly(MealPlanScreen)} />
           </Stack.Navigator>
         </NavigationContainer>

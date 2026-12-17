@@ -34,7 +34,7 @@ export async function clearSession() {
   await AsyncStorage.removeItem('user').catch(() => {});
 }
 
-const HOME_ROUTE = { admin: 'Admin', kitchen: 'Kitchen', customer: 'Menu' };
+const HOME_ROUTE = { admin: 'Admin', kitchen: 'Kitchen', tv: 'TVDisplay', customer: 'Menu' };
 
 // Where a freshly logged-in user should land, based on their role.
 export function homeRouteFor(role) {

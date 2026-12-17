@@ -214,6 +214,10 @@ export default function AdminScreen({ navigation }) {
           <Text style={styles.quickBtnIcon}>📊</Text>
           <Text style={styles.quickBtnText}>Quantity</Text>
         </TouchableOpacity>
+        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('TVDisplay')}>
+          <Text style={styles.quickBtnIcon}>📺</Text>
+          <Text style={styles.quickBtnText}>TV Board</Text>
+        </TouchableOpacity>
       </ScrollView>
 
       <View style={styles.tabs}>
