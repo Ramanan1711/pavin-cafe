@@ -45,7 +45,8 @@ export default function KitchenScreen({ navigation }) {
   const [hidValue, setHidValue] = useState('');
   const [hidFocused, setHidFocused] = useState(false);
 
-  // --- Pre-orders ---
+  // --- Pre-orders & Filter ---
+  const [mealFilter, setMealFilter] = useState('all');
   const [groups, setGroups] = useState([]);
   const [selectedGroupId, setSelectedGroupId] = useState(null);
   const [summary, setSummary] = useState(null);
@@ -56,11 +57,13 @@ export default function KitchenScreen({ navigation }) {
     fetchOrders();
     const interval = setInterval(fetchOrders, 10000);
     return () => clearInterval(interval);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mealFilter]);
 
   const fetchOrders = async () => {
     try {
-      const res = await API.get('/orders/kot');
+      const params = mealFilter !== 'all' ? { meal_type: mealFilter } : {};
+      const res = await API.get('/orders/kot', { params });
       setOrders(res.data);
     } catch {}
   };
@@ -68,16 +71,40 @@ export default function KitchenScreen({ navigation }) {
   useEffect(() => {
     if (tab === 'preorders') fetchTomorrowGroups();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+  }, [tab, mealFilter]);
 
   const fetchTomorrowGroups = async () => {
     try {
-      const res = await API.get('/kitchen/preorder-groups-today');
+      const params = mealFilter !== 'all' ? { meal_type: mealFilter } : {};
+      const res = await API.get('/kitchen/preorder-groups-today', { params });
       setGroups(res.data);
-      if (res.data.length && !selectedGroupId) setSelectedGroupId(res.data[0].id);
+      if (res.data.length && !res.data.some((g) => g.id === selectedGroupId)) {
+        setSelectedGroupId(res.data[0].id);
+      } else if (res.data.length === 0) {
+        setSelectedGroupId(null);
+      }
     } catch {
       Alert.alert('Error', "Could not load tomorrow's pre-order groups");
     }
+  };
+
+  const clearKOTs = () => {
+    Alert.alert('Clear KOTs', 'Clear all pending KOTs? This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear KOTs',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await API.post('/orders/clear-kot');
+            fetchOrders();
+            Alert.alert('Done', 'KOTs cleared');
+          } catch {
+            Alert.alert('Error', 'Could not clear KOTs');
+          }
+        },
+      },
+    ]);
   };
 
   const fetchSummary = async (groupId) => {
@@ -342,31 +369,55 @@ export default function KitchenScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.mealFilterBar} contentContainerStyle={styles.mealFilterRow}>
+        {[
+          { key: 'all', label: 'All' },
+          { key: 'Breakfast', label: 'Breakfast' },
+          { key: 'Lunch', label: 'Lunch' },
+          { key: 'Snacks', label: 'Snacks' },
+          { key: 'Dinner', label: 'Dinner' },
+        ].map((m) => (
+          <TouchableOpacity
+            key={m.key}
+            style={[styles.mealFilterChip, mealFilter === m.key && styles.mealFilterChipActive]}
+            onPress={() => setMealFilter(m.key)}>
+            <Text style={[styles.mealFilterText, mealFilter === m.key && styles.mealFilterTextActive]}>
+              {m.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
       {tab === 'live' && (
         <ScrollView
           style={styles.body}
           contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
           showsVerticalScrollIndicator={false}>
-          <TouchableOpacity
-            style={[styles.hidPill, hidFocused ? styles.hidPillReady : styles.hidPillIdle]}
-            onPress={() => hidInputRef.current?.focus()}>
-            <Text style={[styles.hidPillText, { color: hidFocused ? '#4caf50' : '#ff9800' }]}>
-              {hidFocused ? '🔍 USB / BT Scanner Ready' : '⌨️ Tap to arm USB / BT Scanner'}
-            </Text>
-            <TextInput
-              ref={hidInputRef}
-              value={hidValue}
-              onChangeText={setHidValue}
-              onSubmitEditing={handleHidSubmit}
-              onFocus={() => setHidFocused(true)}
-              onBlur={() => setHidFocused(false)}
-              showSoftInputOnFocus={false}
-              blurOnSubmit={false}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={styles.hidHiddenInput}
-            />
-          </TouchableOpacity>
+          <View style={styles.liveToolsRow}>
+            <TouchableOpacity
+              style={[styles.hidPill, hidFocused ? styles.hidPillReady : styles.hidPillIdle]}
+              onPress={() => hidInputRef.current?.focus()}>
+              <Text style={[styles.hidPillText, { color: hidFocused ? '#4caf50' : '#ff9800' }]}>
+                {hidFocused ? '🔍 USB / BT Ready' : '⌨️ Arm Scanner'}
+              </Text>
+              <TextInput
+                ref={hidInputRef}
+                value={hidValue}
+                onChangeText={setHidValue}
+                onSubmitEditing={handleHidSubmit}
+                onFocus={() => setHidFocused(true)}
+                onBlur={() => setHidFocused(false)}
+                showSoftInputOnFocus={false}
+                blurOnSubmit={false}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.hidHiddenInput}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.clearKotBtn} onPress={clearKOTs}>
+              <Text style={styles.clearKotText}>🗑️ Clear KOTs</Text>
+            </TouchableOpacity>
+          </View>
           {orders.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>✅</Text>
@@ -684,6 +735,29 @@ const styles = StyleSheet.create({
   tabText: { color: Colors.light, fontSize: 15 },
   activeTabText: { color: Colors.white, fontSize: 15, fontWeight: 'bold' },
   body: { flex: 1, padding: 16 },
+  mealFilterBar: { backgroundColor: Colors.dark, flexGrow: 0, flexShrink: 0, borderBottomWidth: 1, borderBottomColor: Colors.primary },
+  mealFilterRow: { paddingHorizontal: 14, paddingVertical: 8, gap: 8, alignItems: 'center' },
+  mealFilterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: Colors.hero,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  mealFilterChipActive: { backgroundColor: Colors.medium, borderColor: Colors.medium },
+  mealFilterText: { fontSize: 12, fontWeight: '600', color: Colors.light },
+  mealFilterTextActive: { color: Colors.white },
+  liveToolsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 },
+  clearKotBtn: {
+    backgroundColor: 'rgba(229, 57, 53, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 57, 53, 0.5)',
+    borderRadius: 999,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+  },
+  clearKotText: { color: '#ff8a80', fontSize: 12, fontWeight: '700' },
   hidPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -691,9 +765,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingVertical: 7,
     paddingHorizontal: 14,
-    marginBottom: 12,
     borderWidth: 1,
-    alignSelf: 'flex-start',
   },
   hidPillReady: { backgroundColor: 'rgba(76,175,80,0.14)', borderColor: 'rgba(76,175,80,0.45)' },
   hidPillIdle: { backgroundColor: 'rgba(255,152,0,0.14)', borderColor: 'rgba(255,152,0,0.45)' },
