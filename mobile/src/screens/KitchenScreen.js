@@ -37,6 +37,7 @@ export default function KitchenScreen({ navigation }) {
   const [orders, setOrders] = useState([]);
   const [showScanner, setShowScanner] = useState(false);
   const [scannedOrder, setScannedOrder] = useState(null);
+  const [scannedAdminOrder, setScannedAdminOrder] = useState(null);
   const [scanLoading, setScanLoading] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
   const scannedRef = useRef(false);
@@ -110,14 +111,35 @@ export default function KitchenScreen({ navigation }) {
     if (scannedRef.current) return;
     scannedRef.current = true;
     setShowScanner(false);
+    const str = String(data || '').trim();
+    if (!str) return;
+
+    let parsed = null;
+    try { parsed = JSON.parse(str); } catch {}
+
     setScanLoading(true);
     try {
-      const res = await API.get(`/orders/scan/${encodeURIComponent(data)}`);
-      setScannedOrder(res.data);
-    } catch {
-      Alert.alert('Error', 'Invalid QR code or order not found');
+      if (parsed && parsed.type === 'admin_order' && parsed.token) {
+        const res = await API.get(`/orders/admin-orders/scan/${encodeURIComponent(parsed.token)}`);
+        setScannedAdminOrder(res.data);
+      } else {
+        const res = await API.get(`/orders/scan/${encodeURIComponent(str)}`);
+        setScannedOrder(res.data);
+      }
+    } catch (err) {
+      Alert.alert('Error', err.response?.data?.message || 'Invalid QR code or order not found');
     }
     setScanLoading(false);
+  };
+
+  const collectAdminOrder = async (order) => {
+    try {
+      await API.post(`/orders/admin-orders/${order.id}/collect`);
+      Alert.alert('Collected ✅', `${order.client_name} (${order.member_name}) — #${order.bill_number}`);
+      setScannedAdminOrder(null);
+    } catch (err) {
+      Alert.alert('Error', err.response?.data?.message || 'Failed to collect admin order');
+    }
   };
 
   const markDelivered = async (order) => {
@@ -172,21 +194,21 @@ export default function KitchenScreen({ navigation }) {
 
     return `
       <html><head><style>
-        body { font-family: Arial; padding: 20px; color: #001B48; }
-        h1 { text-align: center; color: #001B48; margin-bottom: 4px; }
-        h2 { text-align: center; color: #018ABE; font-size: 16px; margin: 4px 0; }
-        h3 { color: #001B48; margin-top: 20px; }
-        .meta { text-align: center; color: #02457A; font-size: 13px; margin: 2px 0; }
+        body { font-family: Arial; padding: 20px; color: #0b2d33; }
+        h1 { text-align: center; color: #0b2d33; margin-bottom: 4px; }
+        h2 { text-align: center; color: #21737c; font-size: 16px; margin: 4px 0; }
+        h3 { color: #0b2d33; margin-top: 20px; }
+        .meta { text-align: center; color: #154d55; font-size: 13px; margin: 2px 0; }
         .gen { text-align: center; color: #999; font-size: 12px; margin-bottom: 10px; }
-        hr { border-color: #02457A; }
+        hr { border-color: #154d55; }
         table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th { background: #02457A; color: white; padding: 8px; text-align: left; }
-        td { padding: 6px 8px; border-bottom: 1px solid #D6EBEE; }
+        th { background: #154d55; color: white; padding: 8px; text-align: left; }
+        td { padding: 6px 8px; border-bottom: 1px solid #d6e7ea; }
         .totals { font-weight: bold; font-size: 15px; text-align: center; margin-top: 14px; }
         .orderLine { margin-bottom: 2px; font-size: 13px; }
         .itemsLine { margin: 0 0 10px 12px; font-size: 12px; color: #333; }
       </style></head><body>
-        <h1>PAVIN CAFETERIA</h1>
+        <h1>SORGAVASAL</h1>
         <h2>Pre-order ${includeOrders ? 'Full List' : 'Summary'} — ${group.name}</h2>
         <p class="meta">Pickup Date: ${formatPickupDate(group.pickup_date)} | Slot: ${group.pickup_slot || group.meal_slot}</p>
         <p class="gen">Generated: ${formatGeneratedAt()}</p>
@@ -265,7 +287,7 @@ export default function KitchenScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#001B48" />
+      <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>🍳 Kitchen</Text>
@@ -276,9 +298,12 @@ export default function KitchenScreen({ navigation }) {
           )}
         </View>
         <View style={styles.headerRight}>
+          <TouchableOpacity style={styles.mealPlanBtn} onPress={() => navigation.navigate('MealPlanKitchen')}>
+            <Text style={styles.scanBtnText}>🍽️ Meals</Text>
+          </TouchableOpacity>
           {tab === 'live' && (
             <TouchableOpacity style={styles.scanBtn} onPress={openScanner}>
-              <Text style={styles.scanBtnText}>📷 Scan QR</Text>
+              <Text style={styles.scanBtnText}>📷 Scan</Text>
             </TouchableOpacity>
           )}
           {navigation.canGoBack() ? (
@@ -471,7 +496,7 @@ export default function KitchenScreen({ navigation }) {
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
             onBarcodeScanned={handleScan}
           />
-          <Text style={styles.scanHint}>Point camera at customer's QR code (works for regular orders and pre-orders)</Text>
+          <Text style={styles.scanHint}>Point camera at customer's QR code (regular, pre-order, or admin order)</Text>
         </View>
       </Modal>
 
@@ -538,32 +563,96 @@ export default function KitchenScreen({ navigation }) {
           </View>
         </Modal>
       )}
+
+      {/* Scanned Admin Order */}
+      {scannedAdminOrder && (
+        <Modal visible={true} animationType="slide" transparent>
+          <View style={styles.scannedModal}>
+            <View style={[styles.scannedContent, { marginBottom: Math.max(insets.bottom, 16) }]}>
+              <View style={styles.scannedHeader}>
+                <Text style={styles.scannedTitle}>🏢 Admin Order</Text>
+                <TouchableOpacity onPress={() => setScannedAdminOrder(null)}>
+                  <Text style={styles.closeScanned}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.scannedInfo}>
+                <Text style={styles.scannedBill}>Bill #{scannedAdminOrder.order.bill_number}</Text>
+                <Text style={styles.scannedCustomer}>
+                  🏢 {scannedAdminOrder.order.client_name} — 👤 {scannedAdminOrder.order.member_name}
+                </Text>
+                <Text style={styles.scannedSlot}>
+                  📅 {scannedAdminOrder.order.order_date} · 🕐 {scannedAdminOrder.order.order_time}
+                </Text>
+                <View
+                  style={[
+                    styles.statusBadge,
+                    {
+                      backgroundColor: scannedAdminOrder.already_collected ? '#4caf50' : '#ff9800',
+                      alignSelf: 'flex-start',
+                    },
+                  ]}>
+                  <Text style={styles.statusText}>{scannedAdminOrder.order.status}</Text>
+                </View>
+              </View>
+              <ScrollView style={{ maxHeight: 200 }}>
+                {scannedAdminOrder.items.map((item, i) => (
+                  <View key={i} style={styles.scannedItem}>
+                    <Text style={styles.scannedItemName}>{item.name}</Text>
+                    <Text style={styles.scannedItemQty}>×{item.quantity}</Text>
+                    <Text style={styles.scannedItemPrice}>
+                      ₹{(item.quantity * parseFloat(item.price)).toFixed(0)}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+              <View style={styles.scannedTotal}>
+                <Text style={styles.scannedTotalLabel}>Total</Text>
+                <Text style={styles.scannedTotalAmount}>
+                  ₹{parseFloat(scannedAdminOrder.order.total_amount).toFixed(0)}
+                </Text>
+              </View>
+              {!scannedAdminOrder.already_collected ? (
+                <TouchableOpacity
+                  style={styles.deliverBtn}
+                  onPress={() => collectAdminOrder(scannedAdminOrder.order)}>
+                  <Text style={styles.actionBtnText}>✅ Mark Collected</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.completedBox}>
+                  <Text style={styles.completedText}>✅ Already Collected</Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0a0a1a' },
-  header: { backgroundColor: '#001B48', paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerTitle: { fontSize: 20, color: Colors.white, fontWeight: 'bold' },
+  container: { flex: 1, backgroundColor: '#071b20' },
+  header: { backgroundColor: Colors.dark, paddingHorizontal: 16, paddingBottom: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headerTitle: { fontSize: 19, color: Colors.white, fontWeight: 'bold' },
   countBadge: { backgroundColor: Colors.primary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
-  countText: { color: Colors.light, fontSize: 12 },
-  headerRight: { flexDirection: 'row', gap: 8 },
-  scanBtn: { backgroundColor: '#4caf50', borderRadius: 10, padding: 8, paddingHorizontal: 14 },
-  scanBtnText: { color: Colors.white, fontSize: 13, fontWeight: 'bold' },
-  backBtn: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 8, paddingHorizontal: 14 },
-  backText: { color: Colors.white, fontSize: 13 },
-  tabs: { flexDirection: 'row', backgroundColor: '#12122a', borderBottomWidth: 1, borderBottomColor: Colors.primary },
+  countText: { color: Colors.pale, fontSize: 12 },
+  headerRight: { flexDirection: 'row', gap: 6 },
+  mealPlanBtn: { backgroundColor: Colors.medium, borderRadius: 10, padding: 8, paddingHorizontal: 10 },
+  scanBtn: { backgroundColor: '#4caf50', borderRadius: 10, padding: 8, paddingHorizontal: 12 },
+  scanBtnText: { color: Colors.white, fontSize: 12.5, fontWeight: 'bold' },
+  backBtn: { backgroundColor: 'rgba(214,236,244,0.16)', borderRadius: 10, padding: 8, paddingHorizontal: 12 },
+  backText: { color: Colors.white, fontSize: 12.5 },
+  tabs: { flexDirection: 'row', backgroundColor: Colors.hero, borderBottomWidth: 1, borderBottomColor: Colors.primary },
   tab: { flex: 1, padding: 14, alignItems: 'center' },
-  activeTab: { flex: 1, padding: 14, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: '#018ABE' },
-  tabText: { color: Colors.subtext, fontSize: 15 },
+  activeTab: { flex: 1, padding: 14, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: Colors.accent },
+  tabText: { color: Colors.light, fontSize: 15 },
   activeTabText: { color: Colors.white, fontSize: 15, fontWeight: 'bold' },
   body: { flex: 1, padding: 16 },
   empty: { alignItems: 'center', paddingTop: 60 },
   emptyIcon: { fontSize: 64, marginBottom: 16 },
-  emptyText: { fontSize: 16, color: Colors.subtext, textAlign: 'center' },
-  kot: { backgroundColor: '#1a1a2e', borderRadius: 14, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: Colors.primary },
+  emptyText: { fontSize: 16, color: Colors.light, textAlign: 'center' },
+  kot: { backgroundColor: Colors.hero, borderRadius: 14, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: Colors.primary },
   kotHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
   kotBill: { fontSize: 18, fontWeight: 'bold', color: Colors.white, marginBottom: 2 },
   kotCustomer: { fontSize: 13, color: Colors.light, marginBottom: 2 },
