@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, SafeAreaView, TextInput, Alert, ActivityIndicator,
+  StyleSheet, TextInput, Alert, ActivityIndicator, StatusBar,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
@@ -28,11 +29,13 @@ const monthStartStr = (d = todayStr()) => `${d.slice(0, 7)}-01`;
 const money = (n) => `₹${Number(n || 0).toFixed(0)}`;
 
 export default function ReportsScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
   const [tab, setTab] = useState('daily');
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
@@ -59,7 +62,7 @@ export default function ReportsScreen({ navigation }) {
       {tab === 'monthly' && <MonthlyReport />}
       {tab === 'items' && <ItemsReport />}
       {tab === 'mealplans' && <MealPlanReport />}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -110,13 +113,13 @@ function ExportButtons({ onPdf, onExcel, disabled }) {
 // Shared PDF builder: title, subtitle, summary lines, a single table.
 const buildPdfHtml = ({ title, subtitle, summaryLines, head, body }) => `
   <html><head><style>
-    body { font-family: Arial; padding: 20px; color: #001B48; }
-    h1 { text-align: center; color: #001B48; margin-bottom: 4px; }
-    h2 { text-align: center; color: #018ABE; font-size: 15px; margin: 4px 0; }
-    .meta { text-align: center; color: #02457A; font-size: 13px; margin: 2px 0; }
+    body { font-family: Arial; padding: 20px; color: #0b2d33; }
+    h1 { text-align: center; color: #0b2d33; margin-bottom: 4px; }
+    h2 { text-align: center; color: #21737c; font-size: 15px; margin: 4px 0; }
+    .meta { text-align: center; color: #154d55; font-size: 13px; margin: 2px 0; }
     table { width: 100%; border-collapse: collapse; margin-top: 14px; }
-    th { background: #02457A; color: white; padding: 8px; text-align: left; font-size: 12px; }
-    td { padding: 6px 8px; border-bottom: 1px solid #D6EBEE; font-size: 12px; }
+    th { background: #154d55; color: white; padding: 8px; text-align: left; font-size: 12px; }
+    td { padding: 6px 8px; border-bottom: 1px solid #d6e7ea; font-size: 12px; }
   </style></head><body>
     <h1>PAVIN CAFETERIA</h1>
     <h2>${title}</h2>
@@ -507,8 +510,8 @@ function MealPlanReport() {
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.pale },
-  header: { backgroundColor: Colors.dark, padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: { backgroundColor: Colors.hero, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   backBtn: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 10, padding: 8 },
   backText: { color: Colors.white, fontSize: 14 },
   headerTitle: { fontSize: 20, color: Colors.white, fontWeight: 'bold' },

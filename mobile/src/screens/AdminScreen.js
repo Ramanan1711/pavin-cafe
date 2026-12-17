@@ -22,6 +22,7 @@ export default function AdminScreen({ navigation }) {
   const [savingItem, setSavingItem] = useState(false);
 
   // Feedback tab
+  const [fbType, setFbType] = useState('order'); // 'order' | 'subsidy'
   const [feedbackSummary, setFeedbackSummary] = useState(null);
   const [feedbackList, setFeedbackList] = useState([]);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
@@ -32,8 +33,8 @@ export default function AdminScreen({ navigation }) {
   }, []);
 
   useEffect(() => {
-    if (tab === 'feedback') fetchFeedback();
-  }, [tab]);
+    if (tab === 'feedback') fetchFeedback(fbType);
+  }, [tab, fbType]);
 
   const fetchMenu = async () => {
     const res = await API.get('/menu/admin');
@@ -45,12 +46,14 @@ export default function AdminScreen({ navigation }) {
     setOrders(res.data);
   };
 
-  const fetchFeedback = async () => {
+  const fetchFeedback = async (type = fbType) => {
     setFeedbackLoading(true);
+    const summaryUrl = type === 'subsidy' ? '/feedback/subsidy/summary' : '/feedback/summary';
+    const listUrl = type === 'subsidy' ? '/feedback/subsidy/all' : '/feedback/all';
     try {
       const [summaryRes, listRes] = await Promise.all([
-        API.get('/feedback/summary'),
-        API.get('/feedback/all'),
+        API.get(summaryUrl),
+        API.get(listUrl),
       ]);
       setFeedbackSummary(summaryRes.data);
       setFeedbackList(listRes.data);
@@ -145,6 +148,14 @@ export default function AdminScreen({ navigation }) {
 
       {/* Quick Actions */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.quickActions} contentContainerStyle={styles.quickActionsContent}>
+        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('AdminOrders')}>
+          <Text style={styles.quickBtnIcon}>🏢</Text>
+          <Text style={styles.quickBtnText}>Admin Orders</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('MealPlansAdmin')}>
+          <Text style={styles.quickBtnIcon}>🍱</Text>
+          <Text style={styles.quickBtnText}>Meal Plans</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Kitchen')}>
           <Text style={styles.quickBtnIcon}>👨‍🍳</Text>
           <Text style={styles.quickBtnText}>Kitchen</Text>
@@ -244,6 +255,23 @@ export default function AdminScreen({ navigation }) {
 
       {tab === 'feedback' && (
         <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          <View style={styles.fbToggleRow}>
+            <TouchableOpacity
+              style={[styles.fbToggleBtn, fbType === 'order' && styles.fbToggleBtnActive]}
+              onPress={() => setFbType('order')}>
+              <Text style={[styles.fbToggleText, fbType === 'order' && styles.fbToggleTextActive]}>
+                🧾 Order Feedback
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.fbToggleBtn, fbType === 'subsidy' && styles.fbToggleBtnActive]}
+              onPress={() => setFbType('subsidy')}>
+              <Text style={[styles.fbToggleText, fbType === 'subsidy' && styles.fbToggleTextActive]}>
+                ⭐ Subsidy Feedback
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           {feedbackLoading || !feedbackSummary ? (
             <ActivityIndicator color={Colors.primary} style={{ marginTop: 24 }} />
           ) : (
@@ -272,7 +300,11 @@ export default function AdminScreen({ navigation }) {
                 feedbackList.map((f) => (
                   <View key={f.id} style={styles.orderCard}>
                     <View style={styles.orderCardTop}>
-                      <Text style={styles.billNo}>#{f.bill_number}</Text>
+                      <Text style={styles.billNo}>
+                        {fbType === 'subsidy'
+                          ? [f.pis_id, f.plan_name].filter(Boolean).join(' · ') || 'General Subsidy'
+                          : `#${f.bill_number}`}
+                      </Text>
                       <Text style={styles.feedbackStars}>{'⭐'.repeat(f.rating)}</Text>
                     </View>
                     <Text style={styles.customerName}>{f.customer_name}</Text>
@@ -318,8 +350,8 @@ export default function AdminScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.pale },
-  header: { backgroundColor: Colors.dark, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: { backgroundColor: Colors.hero, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   headerTitle: { fontSize: 18, color: Colors.white, fontWeight: 'bold' },
   logoutBtn: { backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 10, padding: 8 },
   logoutText: { color: Colors.white, fontSize: 13 },
@@ -362,6 +394,19 @@ const styles = StyleSheet.create({
   orderDate: { fontSize: 12, color: Colors.subtext },
 
   // Feedback tab
+  fbToggleRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  fbToggleBtn: {
+    flex: 1,
+    backgroundColor: Colors.white,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  fbToggleBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  fbToggleText: { fontSize: 13, fontWeight: '700', color: Colors.subtext },
+  fbToggleTextActive: { color: Colors.white },
   feedbackSummaryCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 24, alignItems: 'center', marginBottom: 16, elevation: 2 },
   feedbackAvg: { fontSize: 32, fontWeight: 'bold', color: Colors.primary },
   feedbackTotal: { fontSize: 13, color: Colors.subtext, marginTop: 4 },

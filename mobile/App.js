@@ -13,6 +13,8 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import KitchenScreen from './src/screens/KitchenScreen';
 import MealPlanKitchenScreen from './src/screens/MealPlanKitchenScreen';
 import AdminScreen from './src/screens/AdminScreen';
+import AdminOrdersScreen from './src/screens/AdminOrdersScreen';
+import MealPlansAdminScreen from './src/screens/MealPlansAdminScreen';
 import ReportsScreen from './src/screens/ReportsScreen';
 import PreorderScreen from './src/screens/PreorderScreen';
 import CustomersScreen from './src/screens/CustomersScreen';
@@ -110,6 +112,8 @@ export default function App() {
             <Stack.Screen name="Kitchen" component={StaffOnly(KitchenScreen)} />
             <Stack.Screen name="MealPlanKitchen" component={StaffOnly(MealPlanKitchenScreen)} />
             <Stack.Screen name="Admin" component={AdminOnly(AdminScreen)} />
+            <Stack.Screen name="AdminOrders" component={AdminOnly(AdminOrdersScreen)} />
+            <Stack.Screen name="MealPlansAdmin" component={AdminOnly(MealPlansAdminScreen)} />
             <Stack.Screen name="Reports" component={AdminOnly(ReportsScreen)} />
             <Stack.Screen name="Preorder" component={CustomerOnly(PreorderScreen)} />
             <Stack.Screen name="Customers" component={AdminOnly(CustomersScreen)} />
