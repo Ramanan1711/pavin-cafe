@@ -1,7 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, StatusBar, Alert,
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  StatusBar,
+  Alert,
+  Modal,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import API from '../api';
@@ -13,6 +21,16 @@ export default function ProfileScreen({ navigation }) {
   const [user, setUser] = useState({});
   const [deleting, setDeleting] = useState(false);
 
+  // Subsidy Meal Feedback modal state
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [fbLoading, setFbLoading] = useState(false);
+  const [mySubs, setMySubs] = useState([]);
+  const [fbSubId, setFbSubId] = useState('');
+  const [fbRating, setFbRating] = useState(5);
+  const [fbComment, setFbComment] = useState('');
+  const [submittingFb, setSubmittingFb] = useState(false);
+  const [mySubsidyFb, setMySubsidyFb] = useState([]);
+
   useEffect(() => {
     getUser().then(setUser);
   }, []);
@@ -20,6 +38,46 @@ export default function ProfileScreen({ navigation }) {
   const logout = async () => {
     await clearSession();
     navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+  };
+
+  const openSubsidyFeedback = async () => {
+    setShowFeedback(true);
+    setFbRating(5);
+    setFbComment('');
+    setFbLoading(true);
+    try {
+      const [subsRes, fbRes] = await Promise.all([
+        API.get('/meal-plans/my-subscriptions').catch(() => ({ data: { subscriptions: [] } })),
+        API.get('/feedback/subsidy/my').catch(() => ({ data: [] })),
+      ]);
+      const subs = subsRes.data?.subscriptions || [];
+      setMySubs(subs);
+      setFbSubId(subs[0]?.id ? String(subs[0].id) : '');
+      setMySubsidyFb(fbRes.data || []);
+    } finally {
+      setFbLoading(false);
+    }
+  };
+
+  const submitSubsidyFb = async () => {
+    if (!fbRating) return Alert.alert('Required', 'Please select a star rating.');
+    setSubmittingFb(true);
+    try {
+      await API.post('/feedback/subsidy', {
+        subscription_id: fbSubId ? Number(fbSubId) : null,
+        rating: fbRating,
+        comment: fbComment.trim(),
+      });
+      Alert.alert('Thank you! ⭐', 'Your subsidy meal feedback has been submitted.');
+      setFbComment('');
+      setFbRating(5);
+      const fbRes = await API.get('/feedback/subsidy/my').catch(() => ({ data: [] }));
+      setMySubsidyFb(fbRes.data || []);
+    } catch (err) {
+      Alert.alert('Error', err.response?.data?.message || 'Could not submit feedback');
+    } finally {
+      setSubmittingFb(false);
+    }
   };
 
   const confirmDeleteAccount = () => {
@@ -50,7 +108,7 @@ export default function ProfileScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
+      <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Text style={styles.backText}>← Back</Text>
@@ -75,6 +133,12 @@ export default function ProfileScreen({ navigation }) {
           <Text style={styles.rowChevron}>›</Text>
         </TouchableOpacity>
 
+        <TouchableOpacity style={styles.row} onPress={openSubsidyFeedback}>
+          <Text style={styles.rowIcon}>⭐</Text>
+          <Text style={styles.rowLabel}>Subsidy Meal Feedback</Text>
+          <Text style={styles.rowChevron}>›</Text>
+        </TouchableOpacity>
+
         <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('ForgotPassword')}>
           <Text style={styles.rowIcon}>🔑</Text>
           <Text style={styles.rowLabel}>Change Password</Text>
@@ -88,7 +152,7 @@ export default function ProfileScreen({ navigation }) {
         </TouchableOpacity>
 
         <View style={styles.dangerZone}>
-          <Text style={styles.dangerTitle}>Danger Zone</Text>
+          <Text style={styles.dangerTitle}>DANGER ZONE</Text>
           <TouchableOpacity
             style={[styles.deleteAccountBtn, deleting && { opacity: 0.5 }]}
             onPress={confirmDeleteAccount}
@@ -105,29 +169,277 @@ export default function ProfileScreen({ navigation }) {
 
         <View style={{ height: insets.bottom + 24 }} />
       </ScrollView>
+
+      {/* Subsidy Meal Feedback Modal */}
+      <Modal
+        visible={showFeedback}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowFeedback(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 18 }]}>
+            <View style={styles.modalHandle} />
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <Text style={styles.modalTitle}>⭐ Subsidy Meal Feedback</Text>
+              <Text style={styles.modalSub}>
+                Share your feedback on our subsidized meal service.
+              </Text>
+
+              {fbLoading ? (
+                <ActivityIndicator size="large" color={Colors.primary} style={{ marginVertical: 24 }} />
+              ) : (
+                <>
+                  {mySubs.length > 0 && (
+                    <>
+                      <Text style={styles.fbLabel}>Meal Plan</Text>
+                      <View style={styles.subPickerWrap}>
+                        {mySubs.map((sub) => {
+                          const active = fbSubId === String(sub.id);
+                          return (
+                            <TouchableOpacity
+                              key={sub.id}
+                              style={[styles.subChip, active && styles.subChipActive]}
+                              onPress={() => setFbSubId(String(sub.id))}>
+                              <Text style={[styles.subChipText, active && styles.subChipTextActive]}>
+                                {sub.plan_name} ({sub.pis_id || 'Subscribed'})
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                        <TouchableOpacity
+                          style={[styles.subChip, fbSubId === '' && styles.subChipActive]}
+                          onPress={() => setFbSubId('')}>
+                          <Text style={[styles.subChipText, fbSubId === '' && styles.subChipTextActive]}>
+                            General Subsidy Meal
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  )}
+
+                  <Text style={styles.fbLabel}>Rating</Text>
+                  <View style={styles.starsRow}>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <TouchableOpacity
+                        key={star}
+                        style={styles.starBtn}
+                        onPress={() => setFbRating(star)}>
+                        <Text style={[styles.starIcon, star <= fbRating && styles.starIconActive]}>
+                          ★
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  <Text style={styles.fbLabel}>Comments (Optional)</Text>
+                  <TextInput
+                    style={styles.fbTextarea}
+                    multiline
+                    maxLength={500}
+                    placeholder="Share your experience (food quality, taste, portion, service)..."
+                    placeholderTextColor={Colors.light}
+                    value={fbComment}
+                    onChangeText={setFbComment}
+                    textAlignVertical="top"
+                  />
+
+                  <View style={styles.fbActions}>
+                    <TouchableOpacity
+                      style={[styles.fbSubmitBtn, submittingFb && { opacity: 0.6 }]}
+                      onPress={submitSubsidyFb}
+                      disabled={submittingFb}>
+                      <Text style={styles.fbSubmitText}>
+                        {submittingFb ? 'Submitting...' : 'Submit Feedback'}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.fbCloseBtn}
+                      onPress={() => setShowFeedback(false)}>
+                      <Text style={styles.fbCloseText}>Close</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {mySubsidyFb.length > 0 && (
+                    <View style={styles.historySection}>
+                      <Text style={styles.historyTitle}>Your Recent Subsidy Feedback</Text>
+                      {mySubsidyFb.map((item) => (
+                        <View key={item.id} style={styles.historyCard}>
+                          <View style={styles.historyHeader}>
+                            <Text style={styles.historyStars}>
+                              {'★'.repeat(item.rating)}{'☆'.repeat(Math.max(0, 5 - item.rating))}
+                            </Text>
+                            <Text style={styles.historyDate}>
+                              {new Date(item.created_at).toLocaleDateString('en-IN', {
+                                timeZone: 'Asia/Kolkata',
+                              })}
+                            </Text>
+                          </View>
+                          {!!item.plan_name && (
+                            <Text style={styles.historyPlan}>{item.plan_name}</Text>
+                          )}
+                          {!!item.comment && (
+                            <Text style={styles.historyComment}>{item.comment}</Text>
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.pale },
-  header: { backgroundColor: Colors.primary, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  backBtn: { backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 10, padding: 8 },
-  backText: { color: Colors.white, fontSize: 14 },
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: {
+    backgroundColor: Colors.hero,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  backBtn: { backgroundColor: 'rgba(214,236,244,0.18)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  backText: { color: Colors.white, fontSize: 14, fontWeight: '600' },
   headerTitle: { fontSize: 20, color: Colors.white, fontWeight: 'bold' },
   body: { flex: 1, padding: 16 },
-  identityCard: { backgroundColor: Colors.white, borderRadius: 16, padding: 24, alignItems: 'center', marginBottom: 20, elevation: 2 },
-  avatar: { width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  identityCard: {
+    backgroundColor: Colors.white,
+    borderRadius: 18,
+    padding: 24,
+    alignItems: 'center',
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    elevation: 2,
+  },
+  avatar: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
   avatarText: { color: Colors.white, fontSize: 30, fontWeight: 'bold' },
   name: { fontSize: 20, fontWeight: 'bold', color: Colors.dark, marginBottom: 4 },
   email: { fontSize: 14, color: Colors.subtext, marginTop: 2 },
-  row: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, flexDirection: 'row', alignItems: 'center', marginBottom: 10, elevation: 1 },
+  row: {
+    backgroundColor: Colors.white,
+    borderRadius: 14,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    elevation: 1,
+  },
   rowIcon: { fontSize: 18, marginRight: 14 },
   rowLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: Colors.dark },
   rowChevron: { fontSize: 22, color: Colors.light },
-  dangerZone: { marginTop: 24, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#b9d7dc' },
-  dangerTitle: { fontSize: 13, fontWeight: 'bold', color: '#c62828', marginBottom: 12, letterSpacing: 0.5 },
-  deleteAccountBtn: { borderWidth: 1.5, borderColor: '#c62828', borderRadius: 12, paddingVertical: 14, alignItems: 'center', backgroundColor: '#fff5f5' },
+  dangerZone: { marginTop: 24, paddingTop: 20, borderTopWidth: 1, borderTopColor: Colors.border },
+  dangerTitle: { fontSize: 12, fontWeight: 'bold', color: '#c62828', marginBottom: 12, letterSpacing: 0.6 },
+  deleteAccountBtn: {
+    borderWidth: 1.5,
+    borderColor: '#c62828',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    backgroundColor: '#fff5f5',
+  },
   deleteAccountText: { color: '#c62828', fontSize: 15, fontWeight: 'bold' },
-  dangerNote: { fontSize: 12, color: '#6a8b91', textAlign: 'center', marginTop: 12, lineHeight: 18 },
+  dangerNote: { fontSize: 12, color: Colors.subtext, textAlign: 'center', marginTop: 12, lineHeight: 18 },
+
+  // Modal
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(11, 45, 51, 0.55)', justifyContent: 'flex-end' },
+  modalSheet: {
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    maxHeight: '88%',
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    backgroundColor: Colors.border,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: Colors.dark, marginBottom: 4 },
+  modalSub: { fontSize: 13, color: Colors.subtext, marginBottom: 16 },
+  fbLabel: { fontSize: 13, fontWeight: '700', color: Colors.primary, marginBottom: 8, marginTop: 10 },
+  subPickerWrap: { gap: 8, marginBottom: 6 },
+  subChip: {
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: Colors.surface,
+  },
+  subChipActive: { borderColor: Colors.primary, backgroundColor: Colors.pale },
+  subChipText: { fontSize: 13.5, color: Colors.subtext, fontWeight: '600' },
+  subChipTextActive: { color: Colors.dark, fontWeight: '700' },
+  starsRow: { flexDirection: 'row', gap: 10, marginBottom: 6 },
+  starBtn: { padding: 4 },
+  starIcon: { fontSize: 32, color: Colors.border },
+  starIconActive: { color: '#f59e0b' },
+  fbTextarea: {
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    padding: 12,
+    minHeight: 88,
+    fontSize: 14,
+    color: Colors.dark,
+    backgroundColor: Colors.surface,
+  },
+  fbActions: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  fbSubmitBtn: {
+    flex: 2,
+    backgroundColor: Colors.primary,
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  fbSubmitText: { color: Colors.white, fontSize: 14.5, fontWeight: '700' },
+  fbCloseBtn: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+  },
+  fbCloseText: { color: Colors.subtext, fontSize: 14.5, fontWeight: '600' },
+  historySection: {
+    marginTop: 20,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  historyTitle: { fontSize: 13.5, fontWeight: '800', color: Colors.dark, marginBottom: 10 },
+  historyCard: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+  },
+  historyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  historyStars: { fontSize: 14, color: '#f59e0b', letterSpacing: 1 },
+  historyDate: { fontSize: 11.5, color: Colors.subtext },
+  historyPlan: { fontSize: 12.5, fontWeight: '700', color: Colors.primary, marginBottom: 2 },
+  historyComment: { fontSize: 13, color: Colors.dark, lineHeight: 18 },
 });

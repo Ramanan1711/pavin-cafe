@@ -108,15 +108,15 @@ export default function OrdersScreen({ navigation }) {
 
     const html = `
       <html><head><style>
-        body { font-family: Arial; padding: 20px; color: #001B48; }
-        h1 { text-align: center; color: #001B48; }
-        h3 { text-align: center; color: #018ABE; }
-        hr { border-color: #02457A; }
+        body { font-family: Arial; padding: 20px; color: #0b2d33; }
+        h1 { text-align: center; color: #0b2d33; }
+        h3 { text-align: center; color: #21737c; }
+        hr { border-color: #154d55; }
         table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-        th { background: #02457A; color: white; padding: 10px; text-align: left; }
-        td { padding: 8px 10px; border-bottom: 1px solid #D6EBEE; }
+        th { background: #154d55; color: white; padding: 10px; text-align: left; }
+        td { padding: 8px 10px; border-bottom: 1px solid #d6e7ea; }
         .total { font-weight: bold; font-size: 16px; text-align: right; margin-top: 10px; }
-        .footer { text-align: center; color: #018ABE; margin-top: 30px; }
+        .footer { text-align: center; color: #21737c; margin-top: 30px; }
       </style></head><body>
         <h1>Sorgavasal</h1>
         <h3>Invoice / Receipt</h3>
@@ -333,7 +333,7 @@ export default function OrdersScreen({ navigation }) {
             <Text style={styles.modalSub}>₹{showQR?.total_amount}</Text>
             <View style={styles.qrContainer}>
               {showQR && (
-                <QRCode value={String(showQR.public_token)} size={220} color="#001B48" backgroundColor="white" />
+                <QRCode value={String(showQR.public_token)} size={220} color={Colors.dark} backgroundColor="white" />
               )}
             </View>
             <Text style={styles.qrHint}>Show this QR to the staff at the counter</Text>
@@ -348,8 +348,8 @@ export default function OrdersScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.pale },
-  header: { backgroundColor: Colors.primary, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: { backgroundColor: Colors.hero, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   backBtn: { backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 10, padding: 8 },
   backText: { color: Colors.white, fontSize: 14 },
   headerTitle: { fontSize: 20, color: Colors.white, fontWeight: 'bold' },
@@ -374,7 +374,7 @@ const styles = StyleSheet.create({
   detailsBtn: { backgroundColor: Colors.pale, borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12 },
   detailsBtnText: { color: Colors.primary, fontSize: 13, fontWeight: 'bold' },
   itemsList: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: Colors.pale },
-  itemRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#f0f6f8' },
+  itemRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: Colors.border },
   itemName: { fontSize: 14, color: Colors.dark, flex: 2 },
   itemQty: { fontSize: 14, color: Colors.subtext, flex: 1, textAlign: 'center' },
   itemAmount: { fontSize: 14, fontWeight: 'bold', color: Colors.primary, flex: 1, textAlign: 'right' },
@@ -392,8 +392,8 @@ const styles = StyleSheet.create({
   closeBtn: { backgroundColor: Colors.dark, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 32 },
   closeBtnText: { color: Colors.white, fontSize: 15, fontWeight: 'bold' },
   rateBtn: { backgroundColor: '#FFB800', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12 },
-  rateBtnText: { color: '#001B48', fontSize: 13, fontWeight: 'bold' },
-  ratedBadge: { backgroundColor: '#f0f6f8', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 10 },
+  rateBtnText: { color: Colors.dark, fontSize: 13, fontWeight: 'bold' },
+  ratedBadge: { backgroundColor: Colors.surface, borderRadius: 8, paddingVertical: 6, paddingHorizontal: 10 },
   ratedBadgeText: { color: '#4caf50', fontSize: 12, fontWeight: 'bold' },
   starRow: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginVertical: 16 },
   starBtn: { padding: 4 },

@@ -162,7 +162,7 @@ export default function MenuScreen({ navigation, route }) {
           contact: user.phone || '',
           name: user.name || '',
         },
-        theme: { color: '#02457A' },
+        theme: { color: Colors.primary },
       };
 
       try {
@@ -455,8 +455,8 @@ export default function MenuScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.pale },
-  header: { backgroundColor: Colors.primary, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: { backgroundColor: Colors.hero, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   headerTitle: { fontSize: 20, color: Colors.white, fontWeight: 'bold' },
   headerSub: { fontSize: 13, color: Colors.light, marginTop: 2 },
   headerRight: { flexDirection: 'row', gap: 8 },
@@ -465,20 +465,20 @@ const styles = StyleSheet.create({
   loginPillText: { color: Colors.primary, fontWeight: 'bold', fontSize: 14 },
   guestBanner: { backgroundColor: '#FFF3E0', paddingVertical: 10, paddingHorizontal: 20, alignItems: 'center' },
   guestBannerText: { color: '#9c5700', fontSize: 13, fontWeight: '600' },
-  mealTabs: { flexDirection: 'row', backgroundColor: 'white', borderBottomWidth: 1, borderBottomColor: '#D6EBEE' },
+  mealTabs: { flexDirection: 'row', backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: Colors.border },
   mealTab: { flex: 1, paddingVertical: 12, alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  mealTabActive: { borderBottomWidth: 3, borderBottomColor: '#02457A' },
-  mealTabText: { fontSize: 14, color: '#018ABE' },
-  mealTabTextActive: { color: '#001B48', fontWeight: 'bold' },
+  mealTabActive: { borderBottomWidth: 3, borderBottomColor: Colors.primary },
+  mealTabText: { fontSize: 14, color: Colors.medium },
+  mealTabTextActive: { color: Colors.dark, fontWeight: 'bold' },
   liveDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#4caf50', position: 'absolute', top: 6, right: 12 },
   mealBanner: { textAlign: 'center', fontSize: 13, fontWeight: '600', paddingVertical: 8, paddingHorizontal: 16 },
   mealBannerOpen: { backgroundColor: '#e8f5e9', color: '#2e7d32' },
   mealBannerClosed: { backgroundColor: '#f5f5f5', color: '#757575' },
-  mealBannerDefault: { backgroundColor: '#D6EBEE', color: '#001B48' },
+  mealBannerDefault: { backgroundColor: Colors.pale, color: Colors.dark },
   mealClosedState: { alignItems: 'center', paddingVertical: 60, paddingHorizontal: 20 },
   mealClosedIcon: { fontSize: 48, marginBottom: 16 },
-  mealClosedTitle: { fontSize: 18, fontWeight: 'bold', color: '#001B48', marginBottom: 8 },
-  mealClosedSub: { fontSize: 14, color: '#97CADB' },
+  mealClosedTitle: { fontSize: 18, fontWeight: 'bold', color: Colors.dark, marginBottom: 8 },
+  mealClosedSub: { fontSize: 14, color: Colors.subtext },
   body: { flex: 1, padding: 16 },
   empty: { alignItems: 'center', paddingTop: 80 },
   emptyIcon: { fontSize: 64, marginBottom: 16 },

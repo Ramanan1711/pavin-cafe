@@ -148,7 +148,7 @@ export default function PreorderScreen({ navigation }) {
           contact: user.phone || '',
           name: user.name || '',
         },
-        theme: { color: '#02457A' },
+        theme: { color: Colors.primary },
       };
 
       try {
@@ -360,10 +360,10 @@ export default function PreorderScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.pale },
+  container: { flex: 1, backgroundColor: Colors.background },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { color: Colors.primary, fontSize: 16 },
-  header: { backgroundColor: Colors.dark, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  header: { backgroundColor: Colors.hero, paddingHorizontal: 20, paddingBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   headerTitle: { fontSize: 20, color: Colors.white, fontWeight: 'bold' },
   headerSub: { fontSize: 13, color: Colors.light, marginTop: 2 },
   headerRight: { flexDirection: 'row', gap: 8 },
