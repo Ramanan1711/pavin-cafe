@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import AuthShell, { authStyles } from '../components/AuthShell';
@@ -100,7 +101,7 @@ export default function ForgotPasswordScreen({ navigation }) {
 
           <Text style={authStyles.label}>Email Address</Text>
           <View style={authStyles.inputBox}>
-            <Text style={authStyles.inputIcon}>✉️</Text>
+            <Ionicons name="mail-outline" size={18} color={Colors.medium} style={{ marginRight: 10 }} />
             <TextInput
               style={authStyles.input}
               placeholder="you@email.com"
@@ -132,7 +133,7 @@ export default function ForgotPasswordScreen({ navigation }) {
 
           <Text style={authStyles.label}>Verification Code</Text>
           <View style={authStyles.inputBox}>
-            <Text style={authStyles.inputIcon}>🔑</Text>
+            <Ionicons name="key-outline" size={18} color={Colors.medium} style={{ marginRight: 10 }} />
             <TextInput
               style={[authStyles.input, authStyles.otpInput]}
               placeholder="123456"
@@ -150,7 +151,7 @@ export default function ForgotPasswordScreen({ navigation }) {
 
           <Text style={authStyles.label}>New Password</Text>
           <View style={authStyles.inputBox}>
-            <Text style={authStyles.inputIcon}>🔒</Text>
+            <Ionicons name="lock-closed-outline" size={18} color={Colors.medium} style={{ marginRight: 10 }} />
             <TextInput
               style={authStyles.input}
               placeholder="Min. 6 characters"
@@ -160,13 +161,13 @@ export default function ForgotPasswordScreen({ navigation }) {
               secureTextEntry={!showPassword}
             />
             <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={authStyles.eyeBtn}>
-              <Text style={authStyles.eyeText}>{showPassword ? 'Hide' : 'Show'}</Text>
+              <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={Colors.medium} />
             </TouchableOpacity>
           </View>
 
           <Text style={authStyles.label}>Confirm New Password</Text>
           <View style={authStyles.inputBox}>
-            <Text style={authStyles.inputIcon}>🔒</Text>
+            <Ionicons name="lock-closed-outline" size={18} color={Colors.medium} style={{ marginRight: 10 }} />
             <TextInput
               style={authStyles.input}
               placeholder="Re-enter new password"
@@ -199,7 +200,7 @@ export default function ForgotPasswordScreen({ navigation }) {
 
       {step === 'done' && (
         <View style={styles.doneBox}>
-          <Text style={styles.doneIcon}>✅</Text>
+          <Ionicons name="checkmark-circle" size={54} color={Colors.success} style={{ marginBottom: 12 }} />
           <Text style={authStyles.title}>Password Updated</Text>
           <Text style={authStyles.subtitle}>Redirecting you to sign in...</Text>
           <TouchableOpacity onPress={() => navigation.replace('Login')}>

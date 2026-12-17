@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import { clearSession } from '../session';
@@ -124,12 +125,13 @@ export default function MealPlanKitchenScreen({ navigation }) {
           </View>
         </View>
         <View style={styles.headerRight}>
-          <TouchableOpacity style={styles.navBtn} onPress={() => navigation.goBack()}>
-            <Text style={styles.navBtnText}>← Kitchen</Text>
+          <TouchableOpacity style={[styles.navBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={() => navigation.goBack()}>
+            <Ionicons name="arrow-back" size={15} color={Colors.white} />
+            <Text style={styles.navBtnText}>Kitchen</Text>
           </TouchableOpacity>
           {!navigation.canGoBack() && (
             <TouchableOpacity style={styles.navBtn} onPress={logout}>
-              <Text style={styles.navBtnText}>Logout</Text>
+              <Ionicons name="log-out-outline" size={17} color={Colors.white} />
             </TouchableOpacity>
           )}
         </View>
@@ -218,8 +220,9 @@ export default function MealPlanKitchenScreen({ navigation }) {
             </TouchableOpacity>
             <Text style={styles.scanIcon}>📷</Text>
             <Text style={styles.scanInstruction}>Scan employee's Lunch or Dinner QR code</Text>
-            <TouchableOpacity style={styles.cameraBtn} onPress={openScanner}>
-              <Text style={styles.cameraBtnText}>📷 Scan with Camera</Text>
+            <TouchableOpacity style={[styles.cameraBtn, { flexDirection: 'row', alignItems: 'center', gap: 8 }]} onPress={openScanner}>
+              <Ionicons name="qr-code-outline" size={18} color={Colors.white} />
+              <Text style={styles.cameraBtnText}>Scan with Camera</Text>
             </TouchableOpacity>
           </View>
         )}

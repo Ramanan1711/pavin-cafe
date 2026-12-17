@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import { clearSession } from '../session';
@@ -188,10 +189,10 @@ export default function OrdersScreen({ navigation }) {
       <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back</Text>
+          <Ionicons name="arrow-back" size={20} color={Colors.white} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>My Orders</Text>
-        <View style={{ width: 60 }} />
+        <View style={{ width: 40 }} />
       </View>
 
       <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
@@ -221,8 +222,9 @@ export default function OrdersScreen({ navigation }) {
                 <Text style={styles.total}>₹{order.total_amount}</Text>
                 <View style={styles.cardActions}>
                   {isOpen(order.status) && (
-                    <TouchableOpacity style={styles.qrBtn} onPress={() => setShowQR(order)}>
-                      <Text style={styles.btnText}>📱 QR</Text>
+                    <TouchableOpacity style={[styles.qrBtn, styles.inlineBtn]} onPress={() => setShowQR(order)}>
+                      <Ionicons name="qr-code-outline" size={14} color={Colors.white} />
+                      <Text style={styles.btnText}>QR</Text>
                     </TouchableOpacity>
                   )}
                   <TouchableOpacity style={styles.detailsBtn} onPress={() => toggleOrder(order.id)}>
@@ -236,8 +238,9 @@ export default function OrdersScreen({ navigation }) {
                         </Text>
                       </View>
                     ) : (
-                      <TouchableOpacity style={styles.rateBtn} onPress={() => openRatingModal(order)}>
-                        <Text style={styles.rateBtnText}>⭐ Rate</Text>
+                      <TouchableOpacity style={[styles.rateBtn, styles.inlineBtn]} onPress={() => openRatingModal(order)}>
+                        <Ionicons name="star" size={14} color={Colors.dark} />
+                        <Text style={styles.rateBtnText}>Rate</Text>
                       </TouchableOpacity>
                     )
                   )}
@@ -257,8 +260,9 @@ export default function OrdersScreen({ navigation }) {
                     <Text style={styles.itemTotalLabel}>Total</Text>
                     <Text style={styles.itemTotalAmount}>₹{parseFloat(order.total_amount).toFixed(0)}</Text>
                   </View>
-                  <TouchableOpacity style={styles.invoiceBtn} onPress={() => downloadInvoice(order.id)}>
-                    <Text style={styles.invoiceBtnText}>📄 Download Invoice</Text>
+                  <TouchableOpacity style={[styles.invoiceBtn, styles.inlineBtn]} onPress={() => downloadInvoice(order.id)}>
+                    <Ionicons name="document-text-outline" size={16} color={Colors.white} />
+                    <Text style={styles.invoiceBtnText}>Download Invoice</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -381,7 +385,8 @@ const styles = StyleSheet.create({
   itemTotal: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10 },
   itemTotalLabel: { fontSize: 15, fontWeight: 'bold', color: Colors.dark },
   itemTotalAmount: { fontSize: 15, fontWeight: 'bold', color: Colors.primary },
-  invoiceBtn: { backgroundColor: Colors.primary, borderRadius: 10, padding: 12, alignItems: 'center', marginTop: 8 },
+  invoiceBtn: { backgroundColor: Colors.primary, borderRadius: 10, padding: 12, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  inlineBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   invoiceBtnText: { color: Colors.white, fontSize: 14, fontWeight: 'bold' },
   modal: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.7)' },
   modalContent: { backgroundColor: Colors.white, borderRadius: 20, padding: 28, alignItems: 'center', width: '85%' },

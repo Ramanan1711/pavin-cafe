@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import { shareExcelSheets } from '../utils/excel';
@@ -210,10 +211,10 @@ export default function AdminOrdersScreen({ navigation }) {
       <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back</Text>
+          <Ionicons name="arrow-back" size={20} color={Colors.white} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>🏢 Admin Orders</Text>
-        <View style={{ width: 60 }} />
+        <Text style={styles.headerTitle}>Admin Orders</Text>
+        <View style={{ width: 40 }} />
       </View>
 
       <View style={styles.tabs}>
@@ -360,11 +361,13 @@ export default function AdminOrdersScreen({ navigation }) {
                   <Text style={styles.dateText}>📅 {fmtDate(o.order_date)} · 🕐 {o.order_time}</Text>
                   <Text style={styles.totalText}>{money(o.total_amount)}</Text>
                   <View style={styles.orderActions}>
-                    <TouchableOpacity style={styles.qrBtn} onPress={() => setQrOrder(o)}>
-                      <Text style={styles.actionBtnText}>📱 Show QR</Text>
+                    <TouchableOpacity style={[styles.qrBtn, styles.inlineBtn]} onPress={() => setQrOrder(o)}>
+                      <Ionicons name="qr-code-outline" size={15} color={Colors.white} />
+                      <Text style={styles.actionBtnText}>Show QR</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.pdfBtn} onPress={() => shareInvoicePdf(o)}>
-                      <Text style={styles.actionBtnText}>📄 Invoice PDF</Text>
+                    <TouchableOpacity style={[styles.pdfBtn, styles.inlineBtn]} onPress={() => shareInvoicePdf(o)}>
+                      <Ionicons name="document-text-outline" size={15} color={Colors.white} />
+                      <Text style={styles.actionBtnText}>Invoice PDF</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -518,6 +521,7 @@ const styles = StyleSheet.create({
   qrBtn: { flex: 1, backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
   pdfBtn: { flex: 1, backgroundColor: Colors.medium, borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
   closeBtn: { flex: 1, backgroundColor: Colors.dark, borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
+  inlineBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   actionBtnText: { color: Colors.white, fontSize: 13, fontWeight: '700' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(11, 45, 51, 0.65)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalCard: { backgroundColor: Colors.white, borderRadius: 22, padding: 22, width: '100%', alignItems: 'center' },

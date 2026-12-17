@@ -4,6 +4,7 @@ import {
   StyleSheet, Modal, StatusBar, Alert, KeyboardAvoidingView, Platform
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { openRazorpayCheckout } from '../razorpay';
 import { getUser, clearSession } from '../session';
 import API from '../api';
@@ -266,13 +267,13 @@ export default function MenuScreen({ navigation, route }) {
           ) : (
             <>
               <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Orders')}>
-                <Text>📋</Text>
+                <Ionicons name="receipt-outline" size={20} color={Colors.white} />
               </TouchableOpacity>
               <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Profile')}>
-                <Text>👤</Text>
+                <Ionicons name="person-outline" size={20} color={Colors.white} />
               </TouchableOpacity>
               <TouchableOpacity style={styles.iconBtn} onPress={logout}>
-                <Text>🚪</Text>
+                <Ionicons name="log-out-outline" size={20} color={Colors.white} />
               </TouchableOpacity>
             </>
           )}
@@ -288,11 +289,11 @@ export default function MenuScreen({ navigation, route }) {
       {!isGuest && (
         <View style={styles.quickNav}>
           <TouchableOpacity style={styles.quickNavBtn} onPress={() => navigation.navigate('Preorder')}>
-            <Text style={styles.quickNavIcon}>📦</Text>
+            <Ionicons name="cube-outline" size={18} color={Colors.primary} />
             <Text style={styles.quickNavText}>Pre-Order</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.quickNavBtn, styles.quickNavBtnRight]} onPress={() => navigation.navigate('MealPlan')}>
-            <Text style={styles.quickNavIcon}>🍱</Text>
+            <Ionicons name="restaurant-outline" size={18} color={Colors.primary} />
             <Text style={styles.quickNavText}>Meal Plan</Text>
           </TouchableOpacity>
         </View>

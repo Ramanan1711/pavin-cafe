@@ -13,6 +13,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 
@@ -110,11 +111,12 @@ export default function SlotManagementScreen({ navigation }) {
       <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back</Text>
+          <Ionicons name="arrow-back" size={20} color={Colors.white} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>🕐 Slots</Text>
-        <TouchableOpacity style={styles.addBtn} onPress={openCreate}>
-          <Text style={styles.addBtnText}>+ New</Text>
+        <Text style={styles.headerTitle}>Pickup Slots</Text>
+        <TouchableOpacity style={[styles.addBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={openCreate}>
+          <Ionicons name="add" size={16} color={Colors.white} />
+          <Text style={styles.addBtnText}>New</Text>
         </TouchableOpacity>
       </View>
 

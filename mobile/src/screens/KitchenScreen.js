@@ -9,6 +9,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import * as XLSX from 'xlsx';
+import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import { clearSession } from '../session';
@@ -340,12 +341,14 @@ export default function KitchenScreen({ navigation }) {
           )}
         </View>
         <View style={styles.headerRight}>
-          <TouchableOpacity style={styles.mealPlanBtn} onPress={() => navigation.navigate('MealPlanKitchen')}>
-            <Text style={styles.scanBtnText}>🍽️ Meals</Text>
+          <TouchableOpacity style={[styles.mealPlanBtn, styles.headerIconBtn]} onPress={() => navigation.navigate('MealPlanKitchen')}>
+            <Ionicons name="restaurant-outline" size={15} color={Colors.white} />
+            <Text style={styles.scanBtnText}>Meals</Text>
           </TouchableOpacity>
           {tab === 'live' && (
-            <TouchableOpacity style={styles.scanBtn} onPress={openScanner}>
-              <Text style={styles.scanBtnText}>📷 Scan</Text>
+            <TouchableOpacity style={[styles.scanBtn, styles.headerIconBtn]} onPress={openScanner}>
+              <Ionicons name="qr-code-outline" size={15} color={Colors.white} />
+              <Text style={styles.scanBtnText}>Scan</Text>
             </TouchableOpacity>
           )}
           {navigation.canGoBack() ? (
@@ -354,7 +357,7 @@ export default function KitchenScreen({ navigation }) {
             </TouchableOpacity>
           ) : (
             <TouchableOpacity style={styles.backBtn} onPress={logout}>
-              <Text style={styles.backText}>Logout</Text>
+              <Ionicons name="log-out-outline" size={17} color={Colors.white} />
             </TouchableOpacity>
           )}
         </View>
@@ -725,6 +728,7 @@ const styles = StyleSheet.create({
   countText: { color: Colors.pale, fontSize: 12 },
   headerRight: { flexDirection: 'row', gap: 6 },
   mealPlanBtn: { backgroundColor: Colors.medium, borderRadius: 10, padding: 8, paddingHorizontal: 10 },
+  headerIconBtn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   scanBtn: { backgroundColor: '#4caf50', borderRadius: 10, padding: 8, paddingHorizontal: 12 },
   scanBtnText: { color: Colors.white, fontSize: 12.5, fontWeight: 'bold' },
   backBtn: { backgroundColor: 'rgba(214,236,244,0.16)', borderRadius: 10, padding: 8, paddingHorizontal: 12 },

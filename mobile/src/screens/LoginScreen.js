@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Linking,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { setSession, homeRouteFor } from '../session';
 import API, { PRIVACY_URL } from '../api';
 import { Colors } from '../colors';
@@ -57,7 +58,7 @@ export default function LoginScreen({ navigation }) {
 
       <Text style={authStyles.label}>Email</Text>
       <View style={authStyles.inputBox}>
-        <Text style={authStyles.inputIcon}>✉️</Text>
+        <Ionicons name="mail-outline" size={18} color={Colors.medium} style={{ marginRight: 10 }} />
         <TextInput
           style={authStyles.input}
           placeholder="you@email.com"
@@ -71,7 +72,7 @@ export default function LoginScreen({ navigation }) {
 
       <Text style={authStyles.label}>Password</Text>
       <View style={authStyles.inputBox}>
-        <Text style={authStyles.inputIcon}>🔒</Text>
+        <Ionicons name="lock-closed-outline" size={18} color={Colors.medium} style={{ marginRight: 10 }} />
         <TextInput
           style={authStyles.input}
           placeholder="Enter your password"
@@ -81,7 +82,7 @@ export default function LoginScreen({ navigation }) {
           secureTextEntry={!showPassword}
         />
         <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={authStyles.eyeBtn}>
-          <Text style={authStyles.eyeText}>{showPassword ? 'Hide' : 'Show'}</Text>
+          <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={Colors.medium} />
         </TouchableOpacity>
       </View>
 

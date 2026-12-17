@@ -4,6 +4,7 @@ import {
   StyleSheet, Switch, Alert, StatusBar, Modal, TextInput, ActivityIndicator
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { clearSession } from '../session';
 import API from '../api';
 import { Colors } from '../colors';
@@ -170,52 +171,52 @@ export default function AdminScreen({ navigation }) {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <Text style={styles.headerTitle}>⚙️ Admin Panel</Text>
+        <Text style={styles.headerTitle}>Admin Panel</Text>
         <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
-          <Text style={styles.logoutText}>Logout</Text>
+          <Ionicons name="log-out-outline" size={20} color={Colors.white} />
         </TouchableOpacity>
       </View>
 
       {/* Quick Actions */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.quickActions} contentContainerStyle={styles.quickActionsContent}>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('AdminOrders')}>
-          <Text style={styles.quickBtnIcon}>🏢</Text>
+          <Ionicons name="briefcase-outline" size={24} color={Colors.primary} />
           <Text style={styles.quickBtnText}>Admin Orders</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('MealPlansAdmin')}>
-          <Text style={styles.quickBtnIcon}>🍱</Text>
+          <Ionicons name="restaurant-outline" size={24} color={Colors.primary} />
           <Text style={styles.quickBtnText}>Meal Plans</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Billing')}>
-          <Text style={styles.quickBtnIcon}>🧾</Text>
+          <Ionicons name="receipt-outline" size={24} color={Colors.primary} />
           <Text style={styles.quickBtnText}>Billing</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('SlotManagement')}>
-          <Text style={styles.quickBtnIcon}>🕐</Text>
+          <Ionicons name="time-outline" size={24} color={Colors.primary} />
           <Text style={styles.quickBtnText}>Slots</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Kitchen')}>
-          <Text style={styles.quickBtnIcon}>👨‍🍳</Text>
+          <Ionicons name="flame-outline" size={24} color={Colors.primary} />
           <Text style={styles.quickBtnText}>Kitchen</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Reports')}>
-          <Text style={styles.quickBtnIcon}>📊</Text>
+          <Ionicons name="bar-chart-outline" size={24} color={Colors.primary} />
           <Text style={styles.quickBtnText}>Reports</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('Customers')}>
-          <Text style={styles.quickBtnIcon}>👥</Text>
+          <Ionicons name="people-outline" size={24} color={Colors.primary} />
           <Text style={styles.quickBtnText}>Customers</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('PreorderAdmin')}>
-          <Text style={styles.quickBtnIcon}>📦</Text>
+          <Ionicons name="cube-outline" size={24} color={Colors.primary} />
           <Text style={styles.quickBtnText}>Pre-orders</Text>
         </TouchableOpacity>
-                <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('QuantityControl')}>
-          <Text style={styles.quickBtnIcon}>📊</Text>
+        <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('QuantityControl')}>
+          <Ionicons name="layers-outline" size={24} color={Colors.primary} />
           <Text style={styles.quickBtnText}>Quantity</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => navigation.navigate('TVDisplay')}>
-          <Text style={styles.quickBtnIcon}>📺</Text>
+          <Ionicons name="tv-outline" size={24} color={Colors.primary} />
           <Text style={styles.quickBtnText}>TV Board</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -237,20 +238,24 @@ export default function AdminScreen({ navigation }) {
           <View style={styles.toggleAllBar}>
             <Text style={styles.toggleAllTitle}>Entire Menu</Text>
             <View style={styles.toggleAllBtns}>
-              <TouchableOpacity style={styles.turnOnBtn} onPress={turnOnAll}>
-                <Text style={styles.turnOnText}>✅ All On</Text>
+              <TouchableOpacity style={[styles.turnOnBtn, styles.inlineBtn]} onPress={turnOnAll}>
+                <Ionicons name="checkmark-circle-outline" size={16} color={Colors.white} />
+                <Text style={styles.turnOnText}>All On</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.turnOffBtn} onPress={turnOffAll}>
-                <Text style={styles.turnOffText}>🔴 All Off</Text>
+              <TouchableOpacity style={[styles.turnOffBtn, styles.inlineBtn]} onPress={turnOffAll}>
+                <Ionicons name="close-circle-outline" size={16} color={Colors.white} />
+                <Text style={styles.turnOffText}>All Off</Text>
               </TouchableOpacity>
             </View>
           </View>
           <View style={styles.menuActionRow}>
-            <TouchableOpacity style={[styles.addItemBtn, { flex: 1, marginBottom: 0 }]} onPress={openAddItem}>
-              <Text style={styles.addItemBtnText}>+ Add Item</Text>
+            <TouchableOpacity style={[styles.addItemBtn, styles.inlineBtn, { flex: 1, marginBottom: 0 }]} onPress={openAddItem}>
+              <Ionicons name="add" size={18} color={Colors.white} />
+              <Text style={styles.addItemBtnText}>Add Item</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.clearKotBtn} onPress={clearKOTs}>
-              <Text style={styles.addItemBtnText}>🗑️ Clear KOTs</Text>
+            <TouchableOpacity style={[styles.clearKotBtn, styles.inlineBtn]} onPress={clearKOTs}>
+              <Ionicons name="trash-outline" size={16} color={Colors.white} />
+              <Text style={styles.addItemBtnText}>Clear KOTs</Text>
             </TouchableOpacity>
           </View>
           <TextInput
@@ -480,6 +485,7 @@ const styles = StyleSheet.create({
   turnOnText: { color: Colors.white, fontWeight: 'bold', fontSize: 13 },
   turnOffBtn: { backgroundColor: '#e53935', borderRadius: 10, padding: 10 },
   turnOffText: { color: Colors.white, fontWeight: 'bold', fontSize: 13 },
+  inlineBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   menuCard: { backgroundColor: Colors.white, borderRadius: 14, padding: 16, marginBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', elevation: 2 },
   menuCardInfo: { flex: 1 },
   menuItemName: { fontSize: 15, fontWeight: '600', marginBottom: 4, color: Colors.dark },

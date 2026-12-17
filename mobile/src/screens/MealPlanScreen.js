@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
+import { Ionicons } from '@expo/vector-icons';
 import { openRazorpayCheckout } from '../razorpay';
 import API from '../api';
 import { Colors } from '../colors';
@@ -573,7 +574,7 @@ export default function MealPlanScreen({ navigation }) {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Text style={styles.backIcon}>‹</Text>
+          <Ionicons name="arrow-back" size={22} color={Colors.pale} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Meal Plans</Text>
         <View style={{ width: 40 }} />

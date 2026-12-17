@@ -4,6 +4,7 @@ import {
   StyleSheet, Modal, FlatList, StatusBar, Alert
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { openRazorpayCheckout } from '../razorpay';
 import Toast from 'react-native-toast-message';
 import { getUser } from '../session';
@@ -221,10 +222,10 @@ export default function PreorderScreen({ navigation }) {
         </View>
         <View style={styles.headerRight}>
           <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Menu')}>
-            <Text>🍽️</Text>
+            <Ionicons name="restaurant-outline" size={20} color={Colors.white} />
           </TouchableOpacity>
           <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Orders')}>
-            <Text>📋</Text>
+            <Ionicons name="receipt-outline" size={20} color={Colors.white} />
           </TouchableOpacity>
         </View>
       </View>

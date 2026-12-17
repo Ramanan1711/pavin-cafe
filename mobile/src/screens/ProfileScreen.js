@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import { getUser, clearSession } from '../session';
@@ -111,10 +112,10 @@ export default function ProfileScreen({ navigation }) {
       <StatusBar barStyle="light-content" backgroundColor={Colors.hero} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back</Text>
+          <Ionicons name="arrow-back" size={20} color={Colors.white} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>My Profile</Text>
-        <View style={{ width: 60 }} />
+        <View style={{ width: 40 }} />
       </View>
 
       <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
@@ -128,27 +129,35 @@ export default function ProfileScreen({ navigation }) {
         </View>
 
         <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('Orders')}>
-          <Text style={styles.rowIcon}>📋</Text>
+          <View style={styles.rowIconBadge}>
+            <Ionicons name="receipt-outline" size={18} color={Colors.primary} />
+          </View>
           <Text style={styles.rowLabel}>My Orders</Text>
-          <Text style={styles.rowChevron}>›</Text>
+          <Ionicons name="chevron-forward" size={18} color={Colors.light} />
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.row} onPress={openSubsidyFeedback}>
-          <Text style={styles.rowIcon}>⭐</Text>
+          <View style={styles.rowIconBadge}>
+            <Ionicons name="star-outline" size={18} color={Colors.primary} />
+          </View>
           <Text style={styles.rowLabel}>Subsidy Meal Feedback</Text>
-          <Text style={styles.rowChevron}>›</Text>
+          <Ionicons name="chevron-forward" size={18} color={Colors.light} />
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('ForgotPassword')}>
-          <Text style={styles.rowIcon}>🔑</Text>
+          <View style={styles.rowIconBadge}>
+            <Ionicons name="key-outline" size={18} color={Colors.primary} />
+          </View>
           <Text style={styles.rowLabel}>Change Password</Text>
-          <Text style={styles.rowChevron}>›</Text>
+          <Ionicons name="chevron-forward" size={18} color={Colors.light} />
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.row} onPress={logout}>
-          <Text style={styles.rowIcon}>🚪</Text>
+          <View style={styles.rowIconBadge}>
+            <Ionicons name="log-out-outline" size={18} color={Colors.primary} />
+          </View>
           <Text style={styles.rowLabel}>Log Out</Text>
-          <Text style={styles.rowChevron}>›</Text>
+          <Ionicons name="chevron-forward" size={18} color={Colors.light} />
         </TouchableOpacity>
 
         <View style={styles.dangerZone}>
@@ -340,6 +349,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     elevation: 1,
+  },
+  rowIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: Colors.pale,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
   },
   rowIcon: { fontSize: 18, marginRight: 14 },
   rowLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: Colors.dark },
