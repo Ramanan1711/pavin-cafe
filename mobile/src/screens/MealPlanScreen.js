@@ -39,6 +39,21 @@ const fmtDateTime = (d) => {
   return dt.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 };
 
+const fmtWindowDeadline = (isoValue) => {
+  if (!isoValue) return null;
+  const d = new Date(isoValue);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+};
+
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
 const TabBar = ({ tabs, active, onPress }) => (
@@ -266,8 +281,9 @@ export default function MealPlanScreen({ navigation }) {
 
   const renderPlanCard = (plan) => {
     const totalCost = Number(plan.customer_price_per_day) * Number(plan.total_days);
-    const alreadySubscribed = !!plan.my_subscription_id;
+    const alreadySubscribed = !!plan.my_subscription_id && plan.my_subscription_payment_status === 'paid';
     const isDinner = plan.meal_type === 'dinner';
+    const deadline = fmtWindowDeadline(plan.subscription_end);
     return (
       <SectionCard key={plan.id} style={styles.planCard}>
         <View style={styles.planHeader}>
@@ -279,7 +295,9 @@ export default function MealPlanScreen({ navigation }) {
                 color={isDinner ? Colors.medium : Colors.primary}
               />
             </View>
-            <Text style={styles.planDuration}>{plan.total_days} days</Text>
+            <Text style={styles.planDuration}>
+              {plan.total_days} days · Subsidy: {fmt(plan.employee_subsidy_per_day)}/day
+            </Text>
           </View>
           <View style={styles.planPriceBox}>
             <Text style={styles.planPrice}>{fmt(totalCost)}</Text>
@@ -290,6 +308,9 @@ export default function MealPlanScreen({ navigation }) {
         <View style={styles.planMeta}>
           {plan.start_date && (
             <Text style={styles.planMetaText}>📅 {fmtDate(plan.start_date)} → {fmtDate(plan.end_date)}</Text>
+          )}
+          {deadline && (
+            <Text style={styles.planDeadlineText}>⏳ Subscribe by: {deadline}</Text>
           )}
         </View>
         <TouchableOpacity
@@ -870,8 +891,9 @@ const styles = StyleSheet.create({
   planPrice: { fontSize: 20, fontWeight: '800', color: Colors.primary },
   planPerDay: { fontSize: 11, color: Colors.subtext, marginTop: 2 },
   planDesc: { fontSize: 14, color: Colors.subtext, lineHeight: 20, marginBottom: 10 },
-  planMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  planMeta: { gap: 4, marginBottom: 14 },
   planMetaText: { fontSize: 13, color: Colors.subtext },
+  planDeadlineText: { fontSize: 12.5, color: Colors.warning, fontWeight: '600' },
 
   // Subscribe button
   subscribeBtn: {
