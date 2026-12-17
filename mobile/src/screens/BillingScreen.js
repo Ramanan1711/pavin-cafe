@@ -24,6 +24,7 @@ export default function BillingScreen({ navigation }) {
   const [menuItems, setMenuItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [activeCategory, setActiveCategory] = useState('All');
   const [cart, setCart] = useState({});
   const [paymentMode, setPaymentMode] = useState('cash');
   const [submitting, setSubmitting] = useState(false);
@@ -31,7 +32,10 @@ export default function BillingScreen({ navigation }) {
 
   useEffect(() => {
     API.get('/menu')
-      .then((res) => setMenuItems(res.data || []))
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : [];
+        setMenuItems(list.filter((i) => i.is_available !== false));
+      })
       .catch(() => Alert.alert('Error', 'Could not load menu'))
       .finally(() => setLoading(false));
   }, []);
@@ -116,9 +120,13 @@ export default function BillingScreen({ navigation }) {
     }
   };
 
-  const filtered = menuItems.filter((m) =>
-    `${m.name} ${m.category || ''}`.toLowerCase().includes(search.toLowerCase())
-  );
+  const categories = ['All', ...new Set(menuItems.map((i) => i.category).filter(Boolean))];
+
+  const filtered = menuItems.filter((m) => {
+    const matchesCat = activeCategory === 'All' || m.category === activeCategory;
+    const matchesQ = `${m.name} ${m.category || ''}`.toLowerCase().includes(search.toLowerCase());
+    return matchesCat && matchesQ;
+  });
 
   return (
     <View style={styles.container}>
@@ -139,6 +147,18 @@ export default function BillingScreen({ navigation }) {
           value={search}
           onChangeText={setSearch}
         />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
+          {categories.map((cat) => (
+            <TouchableOpacity
+              key={cat}
+              style={[styles.catChip, activeCategory === cat && styles.catChipActive]}
+              onPress={() => setActiveCategory(cat)}>
+              <Text style={[styles.catChipText, activeCategory === cat && styles.catChipTextActive]}>
+                {cat}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </View>
 
       <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
@@ -231,6 +251,18 @@ const styles = StyleSheet.create({
   backText: { color: Colors.white, fontSize: 13.5, fontWeight: '600' },
   headerTitle: { fontSize: 18, color: Colors.white, fontWeight: 'bold' },
   searchWrap: { backgroundColor: Colors.white, padding: 12, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  catRow: { gap: 8, marginTop: 10 },
+  catChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  catChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  catChipText: { fontSize: 12, fontWeight: '600', color: Colors.subtext },
+  catChipTextActive: { color: Colors.white },
   searchInput: {
     backgroundColor: Colors.surface,
     borderWidth: 1.5,
