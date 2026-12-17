@@ -137,12 +137,12 @@ export default function PreorderScreen({ navigation }) {
 
       // 3. Launch the Razorpay checkout sheet.
       const options = {
-        description: `Pavin Cafeteria Pre-order — Bill #${order.bill_number}`,
+        description: `Sorgavasal Pre-order — Bill #${order.bill_number}`,
         currency: 'INR',
         key: payment.key_id,
         amount: payment.amount,
         order_id: payment.razorpay_order_id,
-        name: 'Pavin Cafeteria',
+        name: 'Sorgavasal',
         prefill: {
           email: user.email || '',
           contact: user.phone || '',

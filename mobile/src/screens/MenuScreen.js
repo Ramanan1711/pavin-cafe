@@ -151,12 +151,12 @@ export default function MenuScreen({ navigation, route }) {
 
       // 3. Launch the Razorpay checkout sheet.
       const options = {
-        description: `Pavin Cafeteria — Bill #${order.bill_number}`,
+        description: `Sorgavasal — Bill #${order.bill_number}`,
         currency: 'INR',
         key: payment.key_id,
         amount: payment.amount,
         order_id: payment.razorpay_order_id,
-        name: 'Pavin Cafeteria',
+        name: 'Sorgavasal',
         prefill: {
           email: user.email || '',
           contact: user.phone || '',
@@ -231,7 +231,7 @@ export default function MenuScreen({ navigation, route }) {
       <StatusBar barStyle="light-content" backgroundColor={Colors.primary} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View>
-          <Text style={styles.headerTitle}>Pavin Cafeteria</Text>
+          <Text style={styles.headerTitle}>Sorgavasal</Text>
           <Text style={styles.headerSub}>{isGuest ? 'Browsing as Guest' : `Hi, ${user.name || ''} 👋`}</Text>
         </View>
         <View style={styles.headerRight}>

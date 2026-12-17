@@ -118,7 +118,7 @@ export default function OrdersScreen({ navigation }) {
         .total { font-weight: bold; font-size: 16px; text-align: right; margin-top: 10px; }
         .footer { text-align: center; color: #018ABE; margin-top: 30px; }
       </style></head><body>
-        <h1>Pavin Cafeteria</h1>
+        <h1>Sorgavasal</h1>
         <h3>Invoice / Receipt</h3>
         <hr/>
         <p><strong>Bill Number:</strong> ${order.bill_number}</p>
@@ -131,7 +131,7 @@ export default function OrdersScreen({ navigation }) {
           <tbody>${itemRows}</tbody>
         </table>
         <p class="total">Total: ₹${parseFloat(order.total_amount).toFixed(2)}</p>
-        <p class="footer">Thank you for ordering from Pavin Cafeteria!</p>
+        <p class="footer">Thank you for ordering from Sorgavasal!</p>
       </body></html>
     `;
 
