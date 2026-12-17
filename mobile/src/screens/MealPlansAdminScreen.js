@@ -104,7 +104,10 @@ export default function MealPlansAdminScreen({ navigation }) {
   const loadPlans = useCallback(() => {
     setLoadingPlans(true);
     API.get('/meal-plans')
-      .then((res) => setPlans(res.data || []))
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.plans) ? res.data.plans : []);
+        setPlans(list);
+      })
       .catch(() => Alert.alert('Error', 'Could not load meal plans'))
       .finally(() => setLoadingPlans(false));
   }, []);
@@ -112,7 +115,7 @@ export default function MealPlansAdminScreen({ navigation }) {
   const loadFloors = useCallback(() => {
     setFloorsLoading(true);
     API.get('/meal-plans/floors/all')
-      .then((res) => setFloors(res.data || []))
+      .then((res) => setFloors(Array.isArray(res.data) ? res.data : []))
       .catch(() => Alert.alert('Error', 'Could not load floors'))
       .finally(() => setFloorsLoading(false));
   }, []);
@@ -120,7 +123,7 @@ export default function MealPlansAdminScreen({ navigation }) {
   const loadWallets = useCallback(() => {
     setWalletLoading(true);
     API.get('/meal-plans/admin/wallet-overview')
-      .then((res) => setWallets(res.data || []))
+      .then((res) => setWallets(Array.isArray(res.data) ? res.data : []))
       .catch(() => Alert.alert('Error', 'Could not load wallets'))
       .finally(() => setWalletLoading(false));
   }, []);
@@ -134,9 +137,11 @@ export default function MealPlansAdminScreen({ navigation }) {
     if (tab === 'wallets') loadWallets();
   }, [tab, loadFloors, loadWallets]);
 
+  const safePlans = Array.isArray(plans) ? plans : [];
+
   const monthOptions = useMemo(() => {
     const map = new Map();
-    plans.forEach((p) => {
+    safePlans.forEach((p) => {
       const ym = String(p.start_date || '').slice(0, 7);
       if (/^\d{4}-\d{2}$/.test(ym) && !map.has(ym)) {
         const [y, m] = ym.split('-');
@@ -145,7 +150,7 @@ export default function MealPlansAdminScreen({ navigation }) {
       }
     });
     return Array.from(map.entries()).map(([ym, label]) => ({ value: `month:${ym}`, label }));
-  }, [plans]);
+  }, [safePlans]);
 
   const loadReport = useCallback(() => {
     if (!reportPlanId) return;
@@ -262,7 +267,7 @@ export default function MealPlansAdminScreen({ navigation }) {
     setSubsLoading(true);
     try {
       const res = await API.get(`/meal-plans/${plan.id}/subscriptions`);
-      setSubscribers(res.data || []);
+      setSubscribers(Array.isArray(res.data) ? res.data : (Array.isArray(res.data?.subscriptions) ? res.data.subscriptions : []));
     } catch {
       Alert.alert('Error', 'Could not load subscribers');
       setSubsModalPlan(null);
@@ -276,7 +281,7 @@ export default function MealPlansAdminScreen({ navigation }) {
     setDaysLoading(true);
     try {
       const res = await API.get(`/meal-plans/admin/subscriptions/${sub.id}/days`);
-      setManageDays(res.data || []);
+      setManageDays(Array.isArray(res.data) ? res.data : []);
     } catch {
       Alert.alert('Error', 'Could not load meal days');
       setManageDaysSub(null);
@@ -431,7 +436,7 @@ export default function MealPlansAdminScreen({ navigation }) {
     }
   };
 
-  const filteredWallets = wallets.filter((w) => {
+  const filteredWallets = (Array.isArray(wallets) ? wallets : []).filter((w) => {
     const q = walletSearch.trim().toLowerCase();
     if (!q) return true;
     return `${w.name || ''} ${w.email || ''}`.toLowerCase().includes(q);
