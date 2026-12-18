@@ -565,7 +565,11 @@ export default function AdminOrders() {
                         <td style={s.td}>
                           <span style={{
                             ...s.badge,
-                            background: o.status === 'collected' ? '#1b7a46' : o.status === 'cancelled' ? '#c62828' : '#e65100',
+                            background: o.status === 'collected' ? '#1b7a46'
+                              : o.status === 'cancelled' ? '#c62828'
+                              : o.status === 'preparing' ? '#1b656e'
+                              : o.status === 'ready' ? '#2e7d32'
+                              : '#e65100',
                           }}>
                             {o.status}
                           </span>

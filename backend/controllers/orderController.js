@@ -334,7 +334,60 @@ exports.getKOT = async (req, res) => {
         return { ...order, items: items.rows };
       })
     );
-    res.json(kot);
+
+    // Include today's active Admin Orders (Client / Project) in Kitchen KOT.
+    const todayIST = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const aoParams = [todayIST];
+    let aoMealWhere = '';
+    if (meal_type && meal_type !== 'all') {
+      aoParams.push(meal_type);
+      aoMealWhere = `AND LOWER(food_type) = LOWER($${aoParams.length})`;
+    }
+    const adminOrdersRes = await pool.query(
+      `SELECT id, bill_number, order_category, client_name, food_type, quantity_count,
+              admin_name, admin_pis, admin_phone, order_date::text AS order_date,
+              order_time, notes, total_amount, status, created_at
+       FROM admin_orders
+       WHERE order_date = $1::date
+         AND status IN ('pending', 'preparing')
+         ${aoMealWhere}
+       ORDER BY order_time ASC, created_at ASC`,
+      aoParams
+    );
+
+    const adminKot = await Promise.all(
+      adminOrdersRes.rows.map(async (ao) => {
+        const aoItems = await pool.query(
+          'SELECT id, menu_item_id, item_name, quantity, price FROM admin_order_items WHERE admin_order_id = $1 ORDER BY id',
+          [ao.id]
+        );
+        const mult = Math.max(1, Number(ao.quantity_count || 1));
+        return {
+          id: ao.id,
+          is_admin_order: true,
+          order_type: 'admin_order',
+          bill_number: ao.bill_number,
+          customer_name: `[${ao.order_category || 'Client'}] ${ao.client_name}`,
+          slot_name: `${ao.food_type || 'Admin Order'} · ${ao.order_time}${mult > 1 ? ` (×${mult} sets)` : ''}`,
+          order_category: ao.order_category,
+          food_type: ao.food_type,
+          quantity_count: mult,
+          admin_name: ao.admin_name,
+          admin_pis: ao.admin_pis,
+          admin_phone: ao.admin_phone,
+          notes: ao.notes,
+          status: ao.status,
+          created_at: ao.created_at,
+          items: aoItems.rows.map((it) => ({
+            ...it,
+            name: it.item_name,
+            quantity: Number(it.quantity) * mult,
+          })),
+        };
+      })
+    );
+
+    res.json([...kot, ...adminKot]);
   } catch (err) {
     console.error('getKOT error:', err.message);
     res.status(500).json({ message: 'Could not load kitchen orders' });

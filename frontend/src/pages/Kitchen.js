@@ -127,18 +127,25 @@ export default function Kitchen() {
 
   const markDelivered = async (order) => {
     try {
-      await API.patch(`/orders/${order.id}/deliver`);
+      if (order.is_admin_order || order.order_type === 'admin_order') {
+        await API.post(`/orders/admin-orders/${order.id}/collect`);
+      } else {
+        await API.patch(`/orders/${order.id}/deliver`);
+      }
       toast.success(`Delivered: ${order.customer_name} — #${order.bill_number}`);
       setScannedOrder(null);
       fetchKOT();
       if (tab === 'preorders') fetchSummary(selectedGroupId);
-    } catch {
-      toast.error('Failed to update order');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update order');
     }
   };
 
-  const updateStatus = async (orderId, status) => {
-    await API.patch(`/orders/${orderId}/status`, { status });
+  const updateStatus = async (order, status) => {
+    const endpoint = (order.is_admin_order || order.order_type === 'admin_order')
+      ? `/orders/admin-orders/${order.id}/status`
+      : `/orders/${order.id}/status`;
+    await API.patch(endpoint, { status });
     fetchKOT();
     toast.success(`Order marked as ${status}`);
   };
@@ -153,8 +160,9 @@ export default function Kitchen() {
   const collectAdminOrder = async (order) => {
     try {
       await API.post(`/orders/admin-orders/${order.id}/collect`);
-      toast.success(`Collected: ${order.client_name} (${order.member_name}) — ${order.bill_number}`);
+      toast.success(`Collected: ${order.client_name} — ${order.bill_number}`);
       setScannedAdminOrder(null);
+      fetchKOT();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to collect admin order');
     }
@@ -628,11 +636,16 @@ export default function Kitchen() {
           ) : (
             <div style={styles.grid}>
               {filteredOrders.map(order => (
-                <div key={order.id} style={styles.kot}>
+                <div key={`${order.is_admin_order ? 'ao' : 'ord'}-${order.id}`} style={styles.kot}>
                   <div style={styles.kotHeader}>
                     <div>
                       <p style={styles.kotBill}>#{order.bill_number}</p>
                       <p style={styles.kotCustomer}>{order.customer_name}</p>
+                      {(order.admin_name || order.admin_pis) && (
+                        <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#4c757d' }}>
+                          Admin: {[order.admin_name, order.admin_pis].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <span style={{...styles.statusBadge, background: statusColor(order.status)}}>
@@ -640,6 +653,9 @@ export default function Kitchen() {
                       </span>
                       {order.order_type === 'preorder' && (
                         <span style={styles.preorderBadge}>PRE-ORDER</span>
+                      )}
+                      {order.order_type === 'admin_order' && (
+                        <span style={{ ...styles.preorderBadge, background: '#154d55' }}>ADMIN ORDER</span>
                       )}
                     </div>
                   </div>
@@ -657,12 +673,12 @@ export default function Kitchen() {
                   </div>
                   <div style={styles.kotActions}>
                     {order.status === 'pending' && (
-                      <button style={styles.preparingBtn} onClick={() => updateStatus(order.id, 'preparing')}>
+                      <button style={styles.preparingBtn} onClick={() => updateStatus(order, 'preparing')}>
                         👨‍🍳 Preparing
                       </button>
                     )}
                     {order.status === 'preparing' && (
-                      <button style={styles.readyBtn} onClick={() => updateStatus(order.id, 'ready')}>
+                      <button style={styles.readyBtn} onClick={() => updateStatus(order, 'ready')}>
                         ✅ Ready
                       </button>
                     )}

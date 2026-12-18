@@ -28,6 +28,7 @@ router.get('/reports/meal-plans', auth, requireAdmin, validate(schemas.mealPlanR
 router.post('/admin-orders', auth, requireAdmin, validate(schemas.createAdminOrder), adminOrderController.createAdminOrder);
 router.get('/admin-orders', auth, requireAdmin, adminOrderController.listAdminOrders);
 router.get('/admin-orders/scan/:token', auth, requireStaff, validate(schemas.scanToken), adminOrderController.scanAdminOrder);
+router.patch('/admin-orders/:id/status', auth, requireStaff, validate(schemas.orderStatus), adminOrderController.updateAdminOrderStatus);
 router.post('/admin-orders/:id/collect', auth, requireStaff, validate(schemas.idParam), adminOrderController.collectAdminOrder);
 
 router.get('/:id/details', auth, validate(schemas.idParam), orderController.getOrderDetails);

@@ -228,7 +228,7 @@ exports.collectAdminOrder = async (req, res) => {
     const updated = await pool.query(
       `UPDATE admin_orders
        SET status = 'collected', collected_at = NOW()
-       WHERE id = $1 AND status = 'pending'
+       WHERE id = $1 AND status IN ('pending', 'preparing', 'ready')
        RETURNING id, bill_number, order_category, client_name, member_name, member_phone,
                  food_type, quantity_count, admin_name, admin_pis, admin_phone,
                  order_date::text AS order_date, order_time, notes, total_amount,
@@ -243,5 +243,29 @@ exports.collectAdminOrder = async (req, res) => {
   } catch (err) {
     console.error('collectAdminOrder error:', err.message);
     res.status(500).json({ message: 'Could not collect admin order' });
+  }
+};
+
+// PATCH /api/orders/admin-orders/:id/status — staff (kitchen/admin).
+exports.updateAdminOrderStatus = async (req, res) => {
+  const { id } = req.params;
+  const { status } = req.body;
+  if (!['pending', 'preparing', 'ready'].includes(status)) {
+    return res.status(400).json({ message: 'Invalid KOT status for admin order' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE admin_orders SET status = $1
+       WHERE id = $2 AND status IN ('pending', 'preparing', 'ready')
+       RETURNING *`,
+      [status, id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Active admin order not found' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('updateAdminOrderStatus error:', err.message);
+    res.status(500).json({ message: 'Could not update admin order status' });
   }
 };
