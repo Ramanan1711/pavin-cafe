@@ -95,7 +95,7 @@ export default function RoleManagement() {
       <div style={s.body}>
         <div style={s.grid}>
           <form onSubmit={handleCreate} style={s.card}>
-            <h2 style={s.cardTitle}>➕ Create Admin / Staff</h2>
+            <h2 style={s.cardTitle}>➕ Create Admin</h2>
 
             <label style={s.label}>Role *</label>
             <select
@@ -104,8 +104,6 @@ export default function RoleManagement() {
               onChange={(e) => setRole(e.target.value)}
             >
               <option value="admin">Admin</option>
-              <option value="kitchen">Kitchen</option>
-              <option value="tv">TV Display</option>
             </select>
 
             <label style={s.label}>Full Name *</label>
@@ -165,11 +163,11 @@ export default function RoleManagement() {
           </form>
 
           <div style={s.card}>
-            <h2 style={s.cardTitle}>🛡️ Active Admin &amp; Staff Accounts ({users.length})</h2>
+            <h2 style={s.cardTitle}>🛡️ Active Admin Accounts ({users.length})</h2>
             {loading ? (
               <p style={s.muted}>Loading accounts...</p>
             ) : users.length === 0 ? (
-              <p style={s.muted}>No admin or staff accounts found.</p>
+              <p style={s.muted}>No admin accounts found.</p>
             ) : (
               <div style={s.list}>
                 {users.map((u) => {

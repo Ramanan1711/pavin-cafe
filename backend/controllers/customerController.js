@@ -29,10 +29,10 @@ exports.getAllCustomers = async (req, res) => {
 exports.getAdminUsers = async (_req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, name, email, phone, role, created_at
+      `SELECT id, name, email, phone, role, COALESCE(is_super_admin, FALSE) AS is_super_admin, created_at
        FROM users
-       WHERE role IN ('admin', 'kitchen', 'tv')
-       ORDER BY created_at DESC`
+       WHERE role = 'admin'
+       ORDER BY is_super_admin DESC, created_at DESC`
     );
     res.json(result.rows);
   } catch (err) {
@@ -70,12 +70,12 @@ exports.deleteAdminUser = async (req, res) => {
   try {
     const result = await pool.query(
       `DELETE FROM users
-       WHERE id = $1 AND role IN ('admin', 'kitchen', 'tv')
+       WHERE id = $1 AND role = 'admin' AND COALESCE(is_super_admin, FALSE) = FALSE
        RETURNING id`,
       [id]
     );
     if (result.rows.length === 0) {
-      return res.status(404).json({ message: 'Staff/Admin user not found' });
+      return res.status(404).json({ message: 'Admin user not found or is a Super Admin' });
     }
     res.json({ success: true });
   } catch (err) {

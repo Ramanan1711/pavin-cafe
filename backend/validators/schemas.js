@@ -265,7 +265,7 @@ module.exports = {
       email: z.string().trim().email().max(255),
       phone: z.string().trim().max(20).optional().or(z.literal('')).default(''),
       password: z.string().min(6).max(128),
-      role: z.enum(['admin', 'kitchen', 'tv']).optional().default('admin'),
+      role: z.enum(['admin']).optional().default('admin'),
     }),
   },
   verifyMealPlanPayment: {
