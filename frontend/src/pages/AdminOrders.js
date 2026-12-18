@@ -191,7 +191,6 @@ export default function AdminOrders() {
 
   const downloadInvoice = async (order) => {
     const doc = new jsPDF();
-    const qtyCount = Number(order.quantity_count || 1);
     const logoData = await loadLogoDataUrl();
 
     // Top-left: Logo + Company Address
@@ -226,8 +225,6 @@ export default function AdminOrders() {
     doc.setFontSize(10);
     doc.text(`Invoice No: ${order.bill_number}`, 190, 30, { align: 'right' });
     doc.text(`Date: ${fmtDotDate(order.order_date)}`, 190, 37, { align: 'right' });
-    doc.text(`Service: ${order.food_type || 'Catering'}`, 190, 44, { align: 'right' });
-    doc.text(`Total Count: ${qtyCount} Pax`, 190, 51, { align: 'right' });
 
     // Gold divider line
     doc.setDrawColor(212, 160, 36);
@@ -280,7 +277,10 @@ export default function AdminOrders() {
     });
 
     const tableStartY = 71 + boxHeight + 8;
-    const itemRows = (order.items || []).map((it, idx) => [
+    const itemsList = order.items || [];
+    const itemsSum = itemsList.reduce((sum, it) => sum + Number(it.price) * Number(it.quantity), 0);
+    const grandTotal = itemsList.length > 0 ? itemsSum : Number(order.total_amount || 0);
+    const itemRows = itemsList.map((it, idx) => [
       String(idx + 1),
       it.item_name,
       String(it.quantity),
@@ -306,7 +306,7 @@ export default function AdminOrders() {
             },
           },
           {
-            content: `Rs. ${Number(order.total_amount || 0).toFixed(2)}`,
+            content: `Rs. ${grandTotal.toFixed(2)}`,
             styles: {
               halign: 'center',
               fillColor: [8, 84, 92],
@@ -357,7 +357,7 @@ export default function AdminOrders() {
     doc.text('Amount in words :', 18, y + 6);
     doc.setFont(undefined, 'italic');
     doc.setTextColor(25, 25, 25);
-    doc.text(`${amountInWords(order.total_amount)} only /-`, 52, y + 6);
+    doc.text(`${amountInWords(grandTotal)} only /-`, 52, y + 6);
 
     // Account Details block
     y += 16;
@@ -369,18 +369,24 @@ export default function AdminOrders() {
     doc.setLineWidth(0.3);
     doc.line(14, y + 1, 41, y + 1);
 
-    doc.setFont(undefined, 'normal');
     doc.setFontSize(9);
     const bankLines = [
-      "Primary holder's name: SORGAVASAL",
-      'Account Number: 5020 0124 3251 54',
-      'Account Type: Current Account',
-      'Bank: HDFC Bank',
-      'IFSC: HDFC0002409',
-      'Branch: BY PASS ROAD - MADURAI',
+      { label: "Primary holder's name: ", bold: 'SORGAVASAL' },
+      { label: 'Account Number: ', bold: '5020 0124 3251 54' },
+      { label: 'Account Type: Current Account' },
+      { label: 'Bank: HDFC Bank' },
+      { label: 'IFSC: HDFC0002409' },
+      { label: 'Branch: BY PASS ROAD - MADURAI' },
     ];
     bankLines.forEach((line, idx) => {
-      doc.text(line, 14, y + 6 + idx * 5);
+      const lineY = y + 6 + idx * 5;
+      doc.setFont(undefined, 'normal');
+      doc.text(line.label, 14, lineY);
+      if (line.bold) {
+        const w = doc.getTextWidth(line.label);
+        doc.setFont(undefined, 'bold');
+        doc.text(line.bold, 14 + w, lineY);
+      }
     });
     doc.setDrawColor(40, 40, 40);
     doc.setLineWidth(0.5);
@@ -396,9 +402,11 @@ export default function AdminOrders() {
       second: '2-digit',
       hour12: true,
     });
+    const pageHeight = doc.internal.pageSize.getHeight();
+    doc.setFont(undefined, 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(100, 115, 120);
-    doc.text(`Computer Generated Invoice | ${generatedAt}`, 105, y + 43, { align: 'center' });
+    doc.text(`Computer Generated Invoice | ${generatedAt}`, 105, pageHeight - 10, { align: 'center' });
 
     doc.save(`Admin_Order_${order.bill_number}.pdf`);
   };
