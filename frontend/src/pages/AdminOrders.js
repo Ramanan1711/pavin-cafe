@@ -302,14 +302,7 @@ export default function AdminOrders() {
     doc.text('INVOICE', 190, 22, { align: 'right' });
     doc.setFont(undefined, 'normal');
     doc.setFontSize(10);
-    doc.text(
-      isBatch
-        ? `Invoice No: ${firstOrder.bill_number} - ${lastOrder.bill_number}`
-        : `Invoice No: ${order.bill_number}`,
-      190,
-      30,
-      { align: 'right' }
-    );
+    doc.text(`Invoice No: ${firstOrder.bill_number}`, 190, 30, { align: 'right' });
     doc.text(
       isBatch
         ? `Date: ${fmtDotDate(firstOrder.order_date)} - ${fmtDotDate(lastOrder.order_date)}`
@@ -513,11 +506,7 @@ export default function AdminOrders() {
     doc.setTextColor(100, 115, 120);
     doc.text(`Computer Generated Invoice | ${generatedAt}`, 105, pageHeight - 10, { align: 'center' });
 
-    doc.save(
-      isBatch
-        ? `Admin_Order_${firstOrder.bill_number}_to_${lastOrder.bill_number}.pdf`
-        : `Admin_Order_${order.bill_number}.pdf`
-    );
+    doc.save(`Admin_Order_${firstOrder.bill_number}.pdf`);
   };
 
   const filteredOrders = orders.filter((o) => {
@@ -994,9 +983,7 @@ export default function AdminOrders() {
                         <React.Fragment key={row.key}>
                           <tr style={s.tr}>
                             <td style={s.td}>
-                              <strong>
-                                {isBatch ? `${row.first.bill_number} – ${row.last.bill_number}` : o.bill_number}
-                              </strong>
+                              <strong>{row.first.bill_number}</strong>
                               {isBatch && (
                                 <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                   <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b656e', background: '#eaf5f6', padding: '2px 7px', borderRadius: '999px' }}>

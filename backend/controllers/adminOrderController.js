@@ -80,6 +80,7 @@ exports.createAdminOrder = async (req, res) => {
     const year = new Date().toLocaleString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 4);
     const batchId = dates.length > 1 ? crypto.randomUUID() : null;
     const createdOrders = [];
+    let sharedBillNumber = null;
 
     for (let idx = 0; idx < dates.length; idx++) {
       const targetDate = dates[idx];
@@ -112,9 +113,11 @@ exports.createAdminOrder = async (req, res) => {
         ]
       );
       const order = orderRes.rows[0];
-      const billNumber = `AO${year}-${String(order.id).padStart(4, '0')}`;
-      await client.query('UPDATE admin_orders SET bill_number = $1 WHERE id = $2', [billNumber, order.id]);
-      order.bill_number = billNumber;
+      if (!sharedBillNumber) {
+        sharedBillNumber = `AO${year}-${String(order.id).padStart(4, '0')}`;
+      }
+      await client.query('UPDATE admin_orders SET bill_number = $1 WHERE id = $2', [sharedBillNumber, order.id]);
+      order.bill_number = sharedBillNumber;
 
       const insertedItems = [];
       for (const item of resolvedItems) {
