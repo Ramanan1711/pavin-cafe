@@ -6,6 +6,26 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // NOT trusted for authorization - the backend re-checks the role on every
 // privileged request.
 const TOKEN_KEY = 'auth_token';
+const SAVED_CREDS_KEY = 'saved_login_creds';
+
+export async function saveRememberedLogin(email, password) {
+  try {
+    await SecureStore.setItemAsync(SAVED_CREDS_KEY, JSON.stringify({ email, password }));
+  } catch {}
+}
+
+export async function getRememberedLogin() {
+  try {
+    const raw = await SecureStore.getItemAsync(SAVED_CREDS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearRememberedLogin() {
+  await SecureStore.deleteItemAsync(SAVED_CREDS_KEY).catch(() => {});
+}
 
 export async function setSession(token, user) {
   await SecureStore.setItemAsync(TOKEN_KEY, token);

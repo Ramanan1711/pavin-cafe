@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,13 @@ import {
   Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { setSession, homeRouteFor } from '../session';
+import {
+  setSession,
+  homeRouteFor,
+  saveRememberedLogin,
+  getRememberedLogin,
+  clearRememberedLogin,
+} from '../session';
 import API, { PRIVACY_URL } from '../api';
 import { Colors } from '../colors';
 import AuthShell, { authStyles } from '../components/AuthShell';
@@ -16,17 +22,32 @@ import AuthShell, { authStyles } from '../components/AuthShell';
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const passwordRef = useRef(null);
+
+  useEffect(() => {
+    getRememberedLogin().then((saved) => {
+      if (saved?.email && saved?.password) {
+        setEmail(saved.email);
+        setPassword(saved.password);
+        setRememberMe(true);
+      }
+    });
+  }, []);
 
   const handleLogin = async () => {
     if (!email || !password) return setError('Please enter email and password');
     setLoading(true);
     setError('');
     try {
-      const res = await API.post('/auth/login', { email: email.trim(), password });
+      const cleanEmail = email.trim();
+      const res = await API.post('/auth/login', { email: cleanEmail, password });
       await setSession(res.data.token, res.data.user);
+      if (rememberMe) await saveRememberedLogin(cleanEmail, password);
+      else await clearRememberedLogin();
       navigation.replace(homeRouteFor(res.data.user.role));
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
@@ -67,6 +88,11 @@ export default function LoginScreen({ navigation }) {
           onChangeText={setEmail}
           keyboardType="email-address"
           autoCapitalize="none"
+          autoComplete="email"
+          textContentType="username"
+          importantForAutofill="yes"
+          returnKeyType="next"
+          onSubmitEditing={() => passwordRef.current?.focus()}
         />
       </View>
 
@@ -74,21 +100,36 @@ export default function LoginScreen({ navigation }) {
       <View style={authStyles.inputBox}>
         <Ionicons name="lock-closed-outline" size={18} color={Colors.medium} style={{ marginRight: 10 }} />
         <TextInput
+          ref={passwordRef}
           style={authStyles.input}
           placeholder="Enter your password"
           placeholderTextColor={Colors.light}
           value={password}
           onChangeText={setPassword}
           secureTextEntry={!showPassword}
+          autoComplete="password"
+          textContentType="password"
+          importantForAutofill="yes"
+          returnKeyType="done"
+          onSubmitEditing={handleLogin}
         />
         <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={authStyles.eyeBtn}>
           <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={Colors.medium} />
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity style={styles.forgotLink} onPress={() => navigation.navigate('ForgotPassword')}>
-        <Text style={styles.forgotLinkText}>Forgot Password?</Text>
-      </TouchableOpacity>
+      <View style={styles.optionsRow}>
+        <TouchableOpacity style={styles.rememberRow} onPress={() => setRememberMe((v) => !v)}>
+          <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
+            {rememberMe ? <Ionicons name="checkmark" size={13} color={Colors.white} /> : null}
+          </View>
+          <Text style={styles.rememberText}>Remember login</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')}>
+          <Text style={styles.forgotLinkText}>Forgot Password?</Text>
+        </TouchableOpacity>
+      </View>
 
       <TouchableOpacity
         style={[authStyles.button, loading && authStyles.buttonDisabled]}
@@ -122,10 +163,35 @@ export default function LoginScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  forgotLink: {
-    alignSelf: 'flex-end',
-    marginBottom: 14,
-    marginTop: -6,
+  optionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+    marginTop: -2,
+  },
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  checkbox: {
+    width: 19,
+    height: 19,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surface,
+  },
+  checkboxChecked: {
+    backgroundColor: Colors.primary,
+  },
+  rememberText: {
+    fontSize: 13,
+    color: Colors.dark,
+    fontWeight: '600',
   },
   forgotLinkText: {
     fontSize: 13,
