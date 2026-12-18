@@ -368,14 +368,6 @@ export default function AdminOrders() {
                     />
                   </div>
                 </div>
-
-                <label style={s.label}>Notes (Optional)</label>
-                <textarea
-                  style={{ ...s.input, minHeight: '70px' }}
-                  placeholder="Special instructions or event details..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
               </div>
 
               <div style={s.card}>
@@ -412,6 +404,14 @@ export default function AdminOrders() {
                     />
                   </div>
                 </div>
+
+                <label style={s.label}>Notes (Optional)</label>
+                <textarea
+                  style={{ ...s.input, minHeight: '70px' }}
+                  placeholder="Special instructions or event details..."
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
 
                 <div style={s.summaryBox}>
                   <div style={s.summaryRow}>
