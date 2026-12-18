@@ -52,7 +52,7 @@ exports.createAdminOrder = async (req, res) => {
       });
     }
 
-    const totalAmount = perSetAmount * qtyCount;
+    const totalAmount = perSetAmount;
     const tempBill = `AO-TMP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const year = new Date().toLocaleString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 4);
     const orderRes = await client.query(

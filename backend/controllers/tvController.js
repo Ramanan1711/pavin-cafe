@@ -51,7 +51,7 @@ exports.getTvOrders = async (_req, res) => {
           'SELECT id, item_name, quantity FROM admin_order_items WHERE admin_order_id = $1 ORDER BY id',
           [ao.id]
         );
-        const mult = Math.max(1, Number(ao.quantity_count || 1));
+        const qtyCount = Math.max(1, Number(ao.quantity_count || 1));
         return {
           id: ao.id,
           is_admin_order: true,
@@ -59,11 +59,11 @@ exports.getTvOrders = async (_req, res) => {
           customer_name: `[${ao.order_category || 'Client'}] ${ao.client_name}`,
           status: ao.status,
           created_at: ao.created_at,
-          slot_name: `${ao.food_type || 'Admin Order'} · ${ao.order_time}${mult > 1 ? ` (×${mult} sets)` : ''}`,
+          slot_name: `${ao.food_type || 'Admin Order'} · ${ao.order_time}${qtyCount > 1 ? ` (Count: ${qtyCount})` : ''}`,
           items: aoItems.rows.map((it) => ({
             ...it,
             name: it.item_name,
-            quantity: Number(it.quantity) * mult,
+            quantity: Number(it.quantity),
           })),
         };
       })

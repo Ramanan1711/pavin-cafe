@@ -361,17 +361,17 @@ exports.getKOT = async (req, res) => {
           'SELECT id, menu_item_id, item_name, quantity, price FROM admin_order_items WHERE admin_order_id = $1 ORDER BY id',
           [ao.id]
         );
-        const mult = Math.max(1, Number(ao.quantity_count || 1));
+        const qtyCount = Math.max(1, Number(ao.quantity_count || 1));
         return {
           id: ao.id,
           is_admin_order: true,
           order_type: 'admin_order',
           bill_number: ao.bill_number,
           customer_name: `[${ao.order_category || 'Client'}] ${ao.client_name}`,
-          slot_name: `${ao.food_type || 'Admin Order'} · ${ao.order_time}${mult > 1 ? ` (×${mult} sets)` : ''}`,
+          slot_name: `${ao.food_type || 'Admin Order'} · ${ao.order_time}${qtyCount > 1 ? ` (Count: ${qtyCount})` : ''}`,
           order_category: ao.order_category,
           food_type: ao.food_type,
-          quantity_count: mult,
+          quantity_count: qtyCount,
           admin_name: ao.admin_name,
           admin_pis: ao.admin_pis,
           admin_phone: ao.admin_phone,
@@ -381,7 +381,7 @@ exports.getKOT = async (req, res) => {
           items: aoItems.rows.map((it) => ({
             ...it,
             name: it.item_name,
-            quantity: Number(it.quantity) * mult,
+            quantity: Number(it.quantity),
           })),
         };
       })

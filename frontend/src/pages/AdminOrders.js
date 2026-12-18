@@ -89,9 +89,8 @@ export default function AdminOrders() {
     })
     .filter(Boolean);
 
-  const perSetTotal = selectedItems.reduce((sum, i) => sum + Number(i.price) * i.quantity, 0);
+  const orderTotal = selectedItems.reduce((sum, i) => sum + Number(i.price) * i.quantity, 0);
   const parsedQtyCount = Math.max(1, parseInt(quantityCount, 10) || 1);
-  const orderTotal = perSetTotal * parsedQtyCount;
   const nameLabel = orderCategory === 'Project' ? 'Project Name' : 'Client Name';
 
   const handleCreate = async (e) => {
@@ -196,7 +195,7 @@ export default function AdminOrders() {
     const startY = nextY;
     autoTable(doc, {
       startY,
-      head: [['Item', 'Qty (Per Set)', 'Price', 'Set Subtotal']],
+      head: [['Item', 'Qty', 'Price', 'Subtotal']],
       body: (order.items || []).map((it) => [
         it.item_name,
         it.quantity,
@@ -210,13 +209,7 @@ export default function AdminOrders() {
     const finalY = (doc.lastAutoTable?.finalY || startY) + 10;
     doc.setFontSize(12);
     doc.setTextColor(14, 59, 67);
-    doc.text(
-      qtyCount > 1
-        ? `Grand Total (×${qtyCount} sets): ${money(order.total_amount)}`
-        : `Grand Total: ${money(order.total_amount)}`,
-      14,
-      finalY
-    );
+    doc.text(`Grand Total: ${money(order.total_amount)}`, 14, finalY);
 
     doc.setFontSize(9);
     doc.setTextColor(110, 110, 110);
@@ -422,12 +415,12 @@ export default function AdminOrders() {
 
                 <div style={s.summaryBox}>
                   <div style={s.summaryRow}>
-                    <span>Selected Items (per set)</span>
-                    <strong>{selectedItems.reduce((a, b) => a + b.quantity, 0)} ({money(perSetTotal)})</strong>
+                    <span>Selected Items</span>
+                    <strong>{selectedItems.reduce((a, b) => a + b.quantity, 0)}</strong>
                   </div>
                   <div style={s.summaryRow}>
                     <span>Total Quantity Count</span>
-                    <strong>× {parsedQtyCount}</strong>
+                    <strong>{parsedQtyCount}</strong>
                   </div>
                   <div style={s.summaryTotal}>
                     <span>Total Amount</span>
@@ -551,7 +544,7 @@ export default function AdminOrders() {
                         <td style={s.td}>
                           <div><strong>{o.food_type || '-'}</strong></div>
                           <div style={{ fontSize: '12px', color: '#1b656e', fontWeight: '700' }}>
-                            Qty Count: ×{o.quantity_count || 1}
+                            Count: {o.quantity_count || 1}
                           </div>
                         </td>
                         <td style={s.td}>
@@ -615,7 +608,7 @@ export default function AdminOrders() {
               <div><strong>Category:</strong> {qrOrder.order_category || 'Client'}</div>
               <div><strong>{qrOrder.order_category === 'Project' ? 'Project' : 'Client'}:</strong> {qrOrder.client_name}</div>
               {!!qrOrder.member_name && <div><strong>Member:</strong> {qrOrder.member_name}</div>}
-              <div><strong>Food Type:</strong> {qrOrder.food_type || '-'} · <strong>Qty Count:</strong> ×{qrOrder.quantity_count || 1}</div>
+              <div><strong>Food Type:</strong> {qrOrder.food_type || '-'} · <strong>Count:</strong> {qrOrder.quantity_count || 1}</div>
               {(qrOrder.admin_name || qrOrder.admin_pis || qrOrder.admin_phone) && (
                 <div>
                   <strong>Admin:</strong> {[qrOrder.admin_name, qrOrder.admin_pis, qrOrder.admin_phone].filter(Boolean).join(' · ')}

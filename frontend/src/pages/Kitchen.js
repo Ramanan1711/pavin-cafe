@@ -828,7 +828,7 @@ export default function Kitchen() {
                 </p>
               )}
               <p style={styles.scannedSlot}>
-                🍽️ {scannedAdminOrder.order.food_type || 'Order'} · Qty Count: ×{scannedAdminOrder.order.quantity_count || 1}
+                🍽️ {scannedAdminOrder.order.food_type || 'Order'} · Count: {scannedAdminOrder.order.quantity_count || 1}
               </p>
               <p style={styles.scannedSlot}>📅 {scannedAdminOrder.order.order_date} · 🕐 {scannedAdminOrder.order.order_time}</p>
               <span style={{ ...styles.statusBadge, background: scannedAdminOrder.already_collected ? '#4caf50' : '#ff9800' }}>
