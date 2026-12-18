@@ -31,8 +31,6 @@ export default function AdminOrders() {
   // Create form state
   const [orderCategory, setOrderCategory] = useState('Client'); // 'Client' | 'Project'
   const [clientName, setClientName] = useState('');
-  const [memberName, setMemberName] = useState('');
-  const [memberPhone, setMemberPhone] = useState('');
   const [foodType, setFoodType] = useState('Lunch');
   const [quantityCount, setQuantityCount] = useState('1');
   const [adminName, setAdminName] = useState('');
@@ -98,8 +96,11 @@ export default function AdminOrders() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    if (!clientName.trim() || !memberName.trim()) {
-      return toast.error(`Enter both ${nameLabel} and Member Name`);
+    if (!clientName.trim()) {
+      return toast.error(`Enter ${nameLabel}`);
+    }
+    if (!adminName.trim() || !adminPis.trim() || !adminPhone.trim()) {
+      return toast.error('Enter Admin Name, PIS, and Contact Number');
     }
     if (!quantityCount || parseInt(quantityCount, 10) < 1) {
       return toast.error('Total Quantity Count must be at least 1');
@@ -115,8 +116,6 @@ export default function AdminOrders() {
       const res = await API.post('/orders/admin-orders', {
         order_category: orderCategory,
         client_name: clientName.trim(),
-        member_name: memberName.trim(),
-        member_phone: memberPhone.trim(),
         food_type: foodType,
         quantity_count: parsedQtyCount,
         admin_name: adminName.trim(),
@@ -131,8 +130,6 @@ export default function AdminOrders() {
       setQrOrder({ ...res.data.order, items: res.data.items });
       setOrderCategory('Client');
       setClientName('');
-      setMemberName('');
-      setMemberPhone('');
       setFoodType('Lunch');
       setQuantityCount('1');
       setAdminName('');
@@ -168,9 +165,12 @@ export default function AdminOrders() {
     doc.text(`Food Type: ${order.food_type || '-'}`, 140, 45);
     doc.text(`${category} Name: ${order.client_name}`, 14, 52);
     doc.text(`Total Qty Count: ${qtyCount}`, 140, 52);
-    doc.text(`Member: ${order.member_name}${order.member_phone ? ` (${order.member_phone})` : ''}`, 14, 59);
-    doc.text(`Scheduled: ${fmtDate(order.order_date)} at ${order.order_time}`, 14, 66);
-    let nextY = 73;
+    doc.text(`Scheduled: ${fmtDate(order.order_date)} at ${order.order_time}`, 14, 59);
+    let nextY = 66;
+    if (order.member_name) {
+      doc.text(`Member: ${order.member_name}${order.member_phone ? ` (${order.member_phone})` : ''}`, 14, nextY);
+      nextY += 7;
+    }
     if (order.admin_name || order.admin_pis || order.admin_phone) {
       const adminParts = [
         order.admin_name || '',
@@ -322,23 +322,6 @@ export default function AdminOrders() {
                   required
                 />
 
-                <label style={s.label}>Member / Recipient Name *</label>
-                <input
-                  style={s.input}
-                  placeholder="e.g. Vignesh / Guest"
-                  value={memberName}
-                  onChange={(e) => setMemberName(e.target.value)}
-                  required
-                />
-
-                <label style={s.label}>Phone (Optional)</label>
-                <input
-                  style={s.input}
-                  placeholder="10-digit mobile"
-                  value={memberPhone}
-                  onChange={(e) => setMemberPhone(e.target.value)}
-                />
-
                 <div style={s.row2}>
                   <div style={{ flex: 1 }}>
                     <label style={s.label}>Food Type *</label>
@@ -405,31 +388,34 @@ export default function AdminOrders() {
               <div style={s.card}>
                 <h2 style={s.cardTitle}>2. Admin Details</h2>
 
-                <label style={s.label}>Name</label>
+                <label style={s.label}>Name *</label>
                 <input
                   style={s.input}
                   placeholder="Enter admin name"
                   value={adminName}
                   onChange={(e) => setAdminName(e.target.value)}
+                  required
                 />
 
                 <div style={s.row2}>
                   <div style={{ flex: 1 }}>
-                    <label style={s.label}>PIS</label>
+                    <label style={s.label}>PIS *</label>
                     <input
                       style={s.input}
                       placeholder="e.g. PIS04444"
                       value={adminPis}
                       onChange={(e) => setAdminPis(e.target.value)}
+                      required
                     />
                   </div>
                   <div style={{ flex: 1 }}>
-                    <label style={s.label}>Contact Number</label>
+                    <label style={s.label}>Contact Number *</label>
                     <input
                       style={s.input}
                       placeholder="10-digit mobile"
                       value={adminPhone}
                       onChange={(e) => setAdminPhone(e.target.value)}
+                      required
                     />
                   </div>
                 </div>
@@ -558,7 +544,9 @@ export default function AdminOrders() {
                             {o.order_category || 'Client'}
                           </span>
                           <div><strong>{o.client_name}</strong></div>
-                          <div style={{ fontSize: '12px', color: '#4c757d' }}>{o.member_name}</div>
+                          <div style={{ fontSize: '12px', color: '#4c757d' }}>
+                            {[o.admin_name, o.admin_pis].filter(Boolean).join(' · ') || o.member_name || '-'}
+                          </div>
                         </td>
                         <td style={s.td}>
                           <div><strong>{o.food_type || '-'}</strong></div>
@@ -622,7 +610,7 @@ export default function AdminOrders() {
             <div style={{ textAlign: 'left', marginTop: '14px', fontSize: '13px', color: '#0e3b43' }}>
               <div><strong>Category:</strong> {qrOrder.order_category || 'Client'}</div>
               <div><strong>{qrOrder.order_category === 'Project' ? 'Project' : 'Client'}:</strong> {qrOrder.client_name}</div>
-              <div><strong>Member:</strong> {qrOrder.member_name}</div>
+              {!!qrOrder.member_name && <div><strong>Member:</strong> {qrOrder.member_name}</div>}
               <div><strong>Food Type:</strong> {qrOrder.food_type || '-'} · <strong>Qty Count:</strong> ×{qrOrder.quantity_count || 1}</div>
               {(qrOrder.admin_name || qrOrder.admin_pis || qrOrder.admin_phone) && (
                 <div>

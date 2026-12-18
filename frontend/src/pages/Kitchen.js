@@ -803,8 +803,14 @@ export default function Kitchen() {
             <div style={styles.scannedInfo}>
               <p style={styles.scannedBill}>Bill #{scannedAdminOrder.order.bill_number}</p>
               <p style={styles.scannedCustomer}>
-                [{scannedAdminOrder.order.order_category || 'Client'}] {scannedAdminOrder.order.client_name} — 👤 {scannedAdminOrder.order.member_name}
+                [{scannedAdminOrder.order.order_category || 'Client'}] {scannedAdminOrder.order.client_name}
+                {scannedAdminOrder.order.member_name ? ` — 👤 ${scannedAdminOrder.order.member_name}` : ''}
               </p>
+              {(scannedAdminOrder.order.admin_name || scannedAdminOrder.order.admin_pis) && (
+                <p style={styles.scannedSlot}>
+                  🛡️ Admin: {[scannedAdminOrder.order.admin_name, scannedAdminOrder.order.admin_pis, scannedAdminOrder.order.admin_phone].filter(Boolean).join(' · ')}
+                </p>
+              )}
               <p style={styles.scannedSlot}>
                 🍽️ {scannedAdminOrder.order.food_type || 'Order'} · Qty Count: ×{scannedAdminOrder.order.quantity_count || 1}
               </p>
