@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import jsPDF from 'jspdf';
@@ -103,6 +103,7 @@ export default function AdminOrders() {
   const [itemSearch, setItemSearch] = useState('');
   const [cart, setCart] = useState({}); // { [menu_item_id]: quantity }
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   // List filters & QR modal
   const [statusFilter, setStatusFilter] = useState('all');
@@ -184,6 +185,7 @@ export default function AdminOrders() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!clientName.trim()) {
       return toast.error(`Enter ${nameLabel}`);
     }
@@ -210,6 +212,7 @@ export default function AdminOrders() {
     if (selectedItems.length === 0) {
       return toast.error('Select at least one menu item');
     }
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const res = await API.post('/orders/admin-orders', {
@@ -248,10 +251,10 @@ export default function AdminOrders() {
       setNotes('');
       setCart({});
       setTab('list');
-      loadOrders();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not create admin order');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
