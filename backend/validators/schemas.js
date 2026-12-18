@@ -251,6 +251,8 @@ module.exports = {
       admin_pis: z.string().trim().min(1).max(100),
       admin_phone: z.string().trim().min(1).max(20),
       order_date: isoDate,
+      end_date: isoDate.optional(),
+      order_dates: z.array(isoDate).min(1).max(60).optional(),
       order_time: z.string().trim().min(1).max(50),
       notes: z.string().trim().max(500).optional().or(z.literal('')).default(''),
       items: z.array(z.object({

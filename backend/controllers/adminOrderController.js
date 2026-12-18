@@ -16,12 +16,35 @@ exports.createAdminOrder = async (req, res) => {
     admin_pis,
     admin_phone,
     order_date,
+    end_date,
+    order_dates,
     order_time,
     notes,
     items,
   } = req.body;
   const adminId = req.user.id;
   const qtyCount = Math.max(1, Number(quantity_count) || 1);
+
+  // Build list of dates (explicit order_dates array, sequential range, or single date).
+  let dates = [];
+  if (Array.isArray(order_dates) && order_dates.length > 0) {
+    dates = [...new Set(order_dates)].sort();
+  } else if (end_date && end_date !== order_date) {
+    if (end_date < order_date) {
+      return res.status(400).json({ message: 'End Date must be on or after Start Date' });
+    }
+    const cur = new Date(`${order_date}T00:00:00Z`);
+    const last = new Date(`${end_date}T00:00:00Z`);
+    while (cur <= last) {
+      dates.push(cur.toISOString().slice(0, 10));
+      cur.setUTCDate(cur.getUTCDate() + 1);
+      if (dates.length > 60) {
+        return res.status(400).json({ message: 'Sequential order range cannot exceed 60 days' });
+      }
+    }
+  } else {
+    dates.push(order_date);
+  }
 
   const client = await pool.connect();
   try {
@@ -53,52 +76,63 @@ exports.createAdminOrder = async (req, res) => {
     }
 
     const totalAmount = perSetAmount;
-    const tempBill = `AO-TMP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const year = new Date().toLocaleString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 4);
-    const orderRes = await client.query(
-      `INSERT INTO admin_orders
-         (bill_number, order_category, client_name, member_name, member_phone, food_type, quantity_count, admin_name, admin_pis, admin_phone, order_date, order_time, notes, total_amount, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15)
-       RETURNING id, bill_number, order_category, client_name, member_name, member_phone,
-                 food_type, quantity_count, admin_name, admin_pis, admin_phone,
-                 order_date::text AS order_date, order_time, notes,
-                 total_amount, qr_token, status, collected_at, created_at`,
-      [
-        tempBill,
-        order_category,
-        client_name,
-        member_name || null,
-        member_phone || null,
-        food_type,
-        qtyCount,
-        admin_name,
-        admin_pis,
-        admin_phone,
-        order_date,
-        order_time,
-        notes || null,
-        totalAmount.toFixed(2),
-        adminId,
-      ]
-    );
-    const order = orderRes.rows[0];
-    const billNumber = `AO${year}-${String(order.id).padStart(4, '0')}`;
-    await client.query('UPDATE admin_orders SET bill_number = $1 WHERE id = $2', [billNumber, order.id]);
-    order.bill_number = billNumber;
+    const createdOrders = [];
 
-    const insertedItems = [];
-    for (const item of resolvedItems) {
-      const itRes = await client.query(
-        `INSERT INTO admin_order_items (admin_order_id, menu_item_id, item_name, quantity, price)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING *`,
-        [order.id, item.menu_item_id, item.item_name, item.quantity, item.price.toFixed(2)]
+    for (let idx = 0; idx < dates.length; idx++) {
+      const targetDate = dates[idx];
+      const tempBill = `AO-TMP-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`;
+      const orderRes = await client.query(
+        `INSERT INTO admin_orders
+           (bill_number, order_category, client_name, member_name, member_phone, food_type, quantity_count, admin_name, admin_pis, admin_phone, order_date, order_time, notes, total_amount, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15)
+         RETURNING id, bill_number, order_category, client_name, member_name, member_phone,
+                   food_type, quantity_count, admin_name, admin_pis, admin_phone,
+                   order_date::text AS order_date, order_time, notes,
+                   total_amount, qr_token, status, collected_at, created_at`,
+        [
+          tempBill,
+          order_category,
+          client_name,
+          member_name || null,
+          member_phone || null,
+          food_type,
+          qtyCount,
+          admin_name,
+          admin_pis,
+          admin_phone,
+          targetDate,
+          order_time,
+          notes || null,
+          totalAmount.toFixed(2),
+          adminId,
+        ]
       );
-      insertedItems.push(itRes.rows[0]);
+      const order = orderRes.rows[0];
+      const billNumber = `AO${year}-${String(order.id).padStart(4, '0')}`;
+      await client.query('UPDATE admin_orders SET bill_number = $1 WHERE id = $2', [billNumber, order.id]);
+      order.bill_number = billNumber;
+
+      const insertedItems = [];
+      for (const item of resolvedItems) {
+        const itRes = await client.query(
+          `INSERT INTO admin_order_items (admin_order_id, menu_item_id, item_name, quantity, price)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING *`,
+          [order.id, item.menu_item_id, item.item_name, item.quantity, item.price.toFixed(2)]
+        );
+        insertedItems.push(itRes.rows[0]);
+      }
+      createdOrders.push({ ...order, items: insertedItems });
     }
 
     await client.query('COMMIT');
-    res.status(201).json({ order, items: insertedItems });
+    res.status(201).json({
+      order: createdOrders[0],
+      items: createdOrders[0].items,
+      orders: createdOrders,
+      count: createdOrders.length,
+    });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('createAdminOrder error:', err.message);

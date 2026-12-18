@@ -13,6 +13,12 @@ const todayStr = () => {
   return `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}`;
 };
 
+const tomorrowStr = () => {
+  const pad = (n) => String(n).padStart(2, '0');
+  const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000 + 24 * 60 * 60 * 1000);
+  return `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}`;
+};
+
 const fmtDate = (d) => {
   if (!d) return '-';
   const dt = new Date(String(d).slice(0, 10) + 'T00:00:00');
@@ -88,7 +94,10 @@ export default function AdminOrders() {
   const [adminName, setAdminName] = useState('');
   const [adminPis, setAdminPis] = useState('');
   const [adminPhone, setAdminPhone] = useState('');
+  const [dateMode, setDateMode] = useState('single'); // 'single' | 'range'
   const [orderDate, setOrderDate] = useState(todayStr());
+  const [endDate, setEndDate] = useState(tomorrowStr());
+  const [excludedDates, setExcludedDates] = useState({}); // { [YYYY-MM-DD]: true } for Govt holidays
   const [orderTime, setOrderTime] = useState('12:30');
   const [notes, setNotes] = useState('');
   const [itemSearch, setItemSearch] = useState('');
@@ -145,6 +154,34 @@ export default function AdminOrders() {
   const parsedQtyCount = Math.max(1, parseInt(quantityCount, 10) || 1);
   const nameLabel = orderCategory === 'Project' ? 'Project Name' : 'Client Name';
 
+  // Generate weekdays (Mon–Fri, excluding Sat/Sun) between orderDate and endDate.
+  const weekdayList = (() => {
+    if (dateMode !== 'range' || !orderDate || !endDate || endDate < orderDate) return [];
+    const list = [];
+    const cur = new Date(`${orderDate}T00:00:00Z`);
+    const last = new Date(`${endDate}T00:00:00Z`);
+    while (cur <= last && list.length < 90) {
+      const dow = cur.getUTCDay(); // 0 = Sun, 6 = Sat
+      if (dow !== 0 && dow !== 6) {
+        list.push(cur.toISOString().slice(0, 10));
+      }
+      cur.setUTCDate(cur.getUTCDate() + 1);
+    }
+    return list;
+  })();
+
+  const selectedSeqDates = weekdayList.filter((d) => !excludedDates[d]);
+  const dayCount = dateMode === 'range' ? selectedSeqDates.length : 1;
+
+  const toggleSeqDate = (d) => {
+    setExcludedDates((prev) => {
+      const next = { ...prev };
+      if (next[d]) delete next[d];
+      else next[d] = true;
+      return next;
+    });
+  };
+
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!clientName.trim()) {
@@ -159,6 +196,17 @@ export default function AdminOrders() {
     if (!orderDate || !orderTime.trim()) {
       return toast.error('Select Order Date and Time');
     }
+    if (dateMode === 'range') {
+      if (!endDate || endDate < orderDate) {
+        return toast.error('End Date must be on or after Start Date');
+      }
+      if (selectedSeqDates.length === 0) {
+        return toast.error('Select at least one weekday in the date range');
+      }
+      if (selectedSeqDates.length > 60) {
+        return toast.error('Sequential order range cannot exceed 60 days');
+      }
+    }
     if (selectedItems.length === 0) {
       return toast.error('Select at least one menu item');
     }
@@ -172,17 +220,28 @@ export default function AdminOrders() {
         admin_name: adminName.trim(),
         admin_pis: adminPis.trim(),
         admin_phone: adminPhone.trim(),
-        order_date: orderDate,
+        order_date: dateMode === 'range' ? selectedSeqDates[0] : orderDate,
+        ...(dateMode === 'range' ? { order_dates: selectedSeqDates } : {}),
         order_time: orderTime.trim(),
         notes: notes.trim(),
         items: selectedItems.map((i) => ({ menu_item_id: i.id, quantity: i.quantity })),
       });
-      toast.success(`Admin Order ${res.data.order.bill_number} created!`);
-      setQrOrder({ ...res.data.order, items: res.data.items });
+      if ((res.data.count || 1) > 1 && Array.isArray(res.data.orders)) {
+        toast.success(
+          `Created ${res.data.count} sequential orders (${res.data.orders[0].bill_number} – ${res.data.orders[res.data.orders.length - 1].bill_number})!`
+        );
+      } else {
+        toast.success(`Admin Order ${res.data.order.bill_number} created!`);
+        setQrOrder({ ...res.data.order, items: res.data.items });
+      }
       setOrderCategory('Client');
       setClientName('');
       setFoodType('Lunch');
       setQuantityCount('1');
+      setDateMode('single');
+      setOrderDate(todayStr());
+      setEndDate(tomorrowStr());
+      setExcludedDates({});
       setAdminName('');
       setAdminPis('');
       setAdminPhone('');
@@ -547,29 +606,125 @@ export default function AdminOrders() {
                   </div>
                 </div>
 
-                <div style={s.row2}>
-                  <div style={{ flex: 1 }}>
-                    <label style={s.label}>Order Date *</label>
-                    <input
-                      type="date"
-                      style={s.input}
-                      value={orderDate}
-                      min={todayStr()}
-                      onChange={(e) => setOrderDate(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <label style={s.label}>Order Time *</label>
-                    <input
-                      type="time"
-                      style={s.input}
-                      value={orderTime}
-                      onChange={(e) => setOrderTime(e.target.value)}
-                      required
-                    />
-                  </div>
+                <label style={s.label}>Order Schedule *</label>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                  <button
+                    type="button"
+                    style={dateMode === 'single' && orderDate === todayStr() ? s.chipActive : s.chip}
+                    onClick={() => { setDateMode('single'); setOrderDate(todayStr()); }}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    style={dateMode === 'single' && orderDate === tomorrowStr() ? s.chipActive : s.chip}
+                    onClick={() => { setDateMode('single'); setOrderDate(tomorrowStr()); }}
+                  >
+                    Tomorrow (Pre-order)
+                  </button>
+                  <button
+                    type="button"
+                    style={dateMode === 'range' ? s.chipActive : s.chip}
+                    onClick={() => {
+                      setDateMode('range');
+                      if (!endDate || endDate < orderDate) setEndDate(orderDate);
+                    }}
+                  >
+                    Sequential (Start → End)
+                  </button>
                 </div>
+
+                {dateMode === 'single' ? (
+                  <div style={s.row2}>
+                    <div style={{ flex: 1 }}>
+                      <label style={s.label}>Order Date *</label>
+                      <input
+                        type="date"
+                        style={s.input}
+                        value={orderDate}
+                        min={todayStr()}
+                        onChange={(e) => setOrderDate(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <label style={s.label}>Order Time *</label>
+                      <input
+                        type="time"
+                        style={s.input}
+                        value={orderTime}
+                        onChange={(e) => setOrderTime(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div style={s.row2}>
+                      <div style={{ flex: 1 }}>
+                        <label style={s.label}>Start Date *</label>
+                        <input
+                          type="date"
+                          style={s.input}
+                          value={orderDate}
+                          min={todayStr()}
+                          onChange={(e) => {
+                            const nextStart = e.target.value;
+                            setOrderDate(nextStart);
+                            if (endDate < nextStart) setEndDate(nextStart);
+                          }}
+                          required
+                        />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <label style={s.label}>End Date *</label>
+                        <input
+                          type="date"
+                          style={s.input}
+                          value={endDate}
+                          min={orderDate || todayStr()}
+                          onChange={(e) => setEndDate(e.target.value)}
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div style={{ marginTop: '6px' }}>
+                      <label style={s.label}>Order Time *</label>
+                      <input
+                        type="time"
+                        style={s.input}
+                        value={orderTime}
+                        onChange={(e) => setOrderTime(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div style={s.rangeHint}>
+                      📅 {selectedSeqDates.length} of {weekdayList.length} weekdays selected (Sat &amp; Sun excluded)
+                      {weekdayList.length > 0 && (
+                        <div style={s.dayCardsGrid}>
+                          {weekdayList.map((d) => {
+                            const selected = !excludedDates[d];
+                            const dt = new Date(`${d}T00:00:00`);
+                            const dayLabel = dt.toLocaleDateString('en-IN', { weekday: 'short' });
+                            const dateLabel = dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+                            return (
+                              <button
+                                key={d}
+                                type="button"
+                                onClick={() => toggleSeqDate(d)}
+                                title={selected ? 'Click to unselect (e.g. Govt Holiday)' : 'Click to include'}
+                                style={selected ? s.dayCardActive : s.dayCardOff}
+                              >
+                                <span style={{ fontSize: '10px', opacity: 0.85 }}>{dayLabel}</span>
+                                <span style={{ fontSize: '12px', fontWeight: '700' }}>{dateLabel}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
 
               <div style={s.card}>
@@ -624,14 +779,24 @@ export default function AdminOrders() {
                     <span>Total Quantity Count</span>
                     <strong>{parsedQtyCount}</strong>
                   </div>
+                  {dateMode === 'range' && dayCount > 1 && (
+                    <div style={s.summaryRow}>
+                      <span>Sequential Days</span>
+                      <strong>{dayCount} days ({money(orderTotal)} / day)</strong>
+                    </div>
+                  )}
                   <div style={s.summaryTotal}>
-                    <span>Total Amount</span>
-                    <span>{money(orderTotal)}</span>
+                    <span>{dateMode === 'range' && dayCount > 1 ? `Total Amount (${dayCount} days)` : 'Total Amount'}</span>
+                    <span>{money(orderTotal * (dateMode === 'range' ? dayCount : 1))}</span>
                   </div>
                 </div>
 
                 <button type="submit" disabled={submitting} style={{ ...s.primaryBtn, opacity: submitting ? 0.6 : 1 }}>
-                  {submitting ? 'Creating Order...' : 'Create Order & Generate QR'}
+                  {submitting
+                    ? 'Creating Order...'
+                    : dateMode === 'range' && dayCount > 1
+                      ? `Create ${dayCount} Sequential Orders & Generate QRs`
+                      : 'Create Order & Generate QR'}
                 </button>
               </div>
             </div>
@@ -858,6 +1023,12 @@ const s = {
   label: { display: 'block', fontSize: '12px', fontWeight: '700', color: '#154d55', marginBottom: '6px', marginTop: '10px', textTransform: 'uppercase' },
   input: { width: '100%', padding: '10px 12px', border: '1.5px solid #cde2e6', borderRadius: '9px', fontSize: '14px', color: '#0e3b43', boxSizing: 'border-box' },
   row2: { display: 'flex', gap: '12px' },
+  chip: { padding: '6px 12px', borderRadius: '999px', border: '1px solid #cde2e6', background: '#f5fafb', color: '#154d55', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
+  chipActive: { padding: '6px 12px', borderRadius: '999px', border: '1px solid #1b656e', background: '#1b656e', color: 'white', fontSize: '12px', fontWeight: '700', cursor: 'pointer' },
+  rangeHint: { marginTop: '10px', padding: '10px 12px', background: '#eaf5f6', border: '1px solid #cde2e6', borderRadius: '10px', fontSize: '12px', fontWeight: '600', color: '#154d55' },
+  dayCardsGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: '6px', marginTop: '8px' },
+  dayCardActive: { display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '6px 4px', borderRadius: '8px', border: '1.5px solid #1b656e', background: '#1b656e', color: 'white', cursor: 'pointer' },
+  dayCardOff: { display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '6px 4px', borderRadius: '8px', border: '1.5px dashed #b0c9ce', background: 'white', color: '#78909c', textDecoration: 'line-through', cursor: 'pointer' },
   summaryBox: { background: '#f5fafb', border: '1px solid #d5e8eb', borderRadius: '12px', padding: '14px', marginTop: '16px', marginBottom: '14px' },
   summaryRow: { display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#154d55', marginBottom: '6px' },
   summaryTotal: { display: 'flex', justifyContent: 'space-between', fontSize: '17px', fontWeight: '800', color: '#0e3b43', borderTop: '1px solid #cde2e6', paddingTop: '8px' },
