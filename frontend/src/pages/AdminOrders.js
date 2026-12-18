@@ -21,6 +21,14 @@ const fmtDate = (d) => {
 
 const money = (n) => `₹${Number(n || 0).toFixed(2)}`;
 
+const getOrderTotal = (o) => {
+  const list = o?.items || [];
+  if (list.length > 0) {
+    return list.reduce((sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0), 0);
+  }
+  return Number(o?.total_amount || 0);
+};
+
 const fmtDotDate = (d) => {
   if (!d) return '-';
   const parts = String(d).slice(0, 10).split('-');
@@ -440,7 +448,7 @@ export default function AdminOrders() {
       'Order Date': o.order_date,
       'Order Time': o.order_time,
       Items: (o.items || []).map((i) => `${i.item_name} x${i.quantity}`).join(', '),
-      'Total (₹)': Number(o.total_amount).toFixed(2),
+      'Total (₹)': getOrderTotal(o).toFixed(2),
       Status: o.status,
       'Collected At': o.collected_at ? new Date(o.collected_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '-',
     }));
@@ -457,7 +465,7 @@ export default function AdminOrders() {
 
   const collectedOrders = filteredOrders.filter((o) => o.status === 'collected');
   const pendingOrders = filteredOrders.filter((o) => o.status === 'pending');
-  const collectedValue = collectedOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+  const collectedValue = collectedOrders.reduce((sum, o) => sum + getOrderTotal(o), 0);
 
   return (
     <div style={s.container}>
@@ -748,7 +756,7 @@ export default function AdminOrders() {
                         <td style={s.td}>
                           {(o.items || []).map((i) => `${i.item_name} ×${i.quantity}`).join(', ')}
                         </td>
-                        <td style={s.td}><strong>{money(o.total_amount)}</strong></td>
+                        <td style={s.td}><strong>{money(getOrderTotal(o))}</strong></td>
                         <td style={s.td}>
                           <span style={{
                             ...s.badge,
@@ -808,7 +816,7 @@ export default function AdminOrders() {
                   <strong>Admin:</strong> {[qrOrder.admin_name, qrOrder.admin_pis, qrOrder.admin_phone].filter(Boolean).join(' · ')}
                 </div>
               )}
-              <div><strong>Total:</strong> {money(qrOrder.total_amount)}</div>
+              <div><strong>Total:</strong> {money(getOrderTotal(qrOrder))}</div>
               <div><strong>Items:</strong> {(qrOrder.items || []).map((i) => `${i.item_name} ×${i.quantity}`).join(', ')}</div>
             </div>
             <div style={{ display: 'flex', gap: '10px', marginTop: '18px' }}>
