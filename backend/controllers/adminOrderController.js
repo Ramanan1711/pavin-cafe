@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const pool = require('../config/db');
 
 const todayIST = () =>
@@ -77,6 +78,7 @@ exports.createAdminOrder = async (req, res) => {
 
     const totalAmount = perSetAmount;
     const year = new Date().toLocaleString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 4);
+    const batchId = dates.length > 1 ? crypto.randomUUID() : null;
     const createdOrders = [];
 
     for (let idx = 0; idx < dates.length; idx++) {
@@ -84,14 +86,15 @@ exports.createAdminOrder = async (req, res) => {
       const tempBill = `AO-TMP-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`;
       const orderRes = await client.query(
         `INSERT INTO admin_orders
-           (bill_number, order_category, client_name, member_name, member_phone, food_type, quantity_count, admin_name, admin_pis, admin_phone, order_date, order_time, notes, total_amount, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15)
-         RETURNING id, bill_number, order_category, client_name, member_name, member_phone,
+           (bill_number, batch_id, order_category, client_name, member_name, member_phone, food_type, quantity_count, admin_name, admin_pis, admin_phone, order_date, order_time, notes, total_amount, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::date, $13, $14, $15, $16)
+         RETURNING id, bill_number, batch_id, order_category, client_name, member_name, member_phone,
                    food_type, quantity_count, admin_name, admin_pis, admin_phone,
                    order_date::text AS order_date, order_time, notes,
                    total_amount, qr_token, status, collected_at, created_at`,
         [
           tempBill,
+          batchId,
           order_category,
           client_name,
           member_name || null,
@@ -164,7 +167,7 @@ exports.listAdminOrders = async (req, res) => {
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   try {
     const result = await pool.query(
-      `SELECT o.id, o.bill_number, o.order_category, o.client_name, o.member_name, o.member_phone,
+      `SELECT o.id, o.bill_number, o.batch_id, o.order_category, o.client_name, o.member_name, o.member_phone,
               o.food_type, o.quantity_count, o.admin_name, o.admin_pis, o.admin_phone,
               o.order_date::text AS order_date, o.order_time, o.notes, o.total_amount,
               o.qr_token, o.status, o.collected_at, o.created_at,
@@ -199,7 +202,7 @@ exports.scanAdminOrder = async (req, res) => {
   const { token } = req.params;
   try {
     const orderRes = await pool.query(
-      `SELECT id, bill_number, order_category, client_name, member_name, member_phone,
+      `SELECT id, bill_number, batch_id, order_category, client_name, member_name, member_phone,
               food_type, quantity_count, admin_name, admin_pis, admin_phone,
               order_date::text AS order_date, order_time, notes, total_amount,
               qr_token, status, collected_at, created_at
@@ -263,7 +266,7 @@ exports.collectAdminOrder = async (req, res) => {
       `UPDATE admin_orders
        SET status = 'collected', collected_at = NOW()
        WHERE id = $1 AND status IN ('pending', 'preparing', 'ready')
-       RETURNING id, bill_number, order_category, client_name, member_name, member_phone,
+       RETURNING id, bill_number, batch_id, order_category, client_name, member_name, member_phone,
                  food_type, quantity_count, admin_name, admin_pis, admin_phone,
                  order_date::text AS order_date, order_time, notes, total_amount,
                  qr_token, status, collected_at, created_at`,

@@ -259,6 +259,14 @@ export default function AdminOrders() {
   const downloadInvoice = async (order) => {
     const doc = new jsPDF();
     const logoData = await loadLogoDataUrl();
+    const batchOrders = order.batch_id
+      ? orders
+          .filter((x) => x.batch_id === order.batch_id)
+          .sort((a, b) => String(a.order_date).localeCompare(String(b.order_date)) || a.id - b.id)
+      : [order];
+    const isBatch = batchOrders.length > 1;
+    const firstOrder = batchOrders[0];
+    const lastOrder = batchOrders[batchOrders.length - 1];
 
     // Top-left: Logo + Company Address
     if (logoData) {
@@ -290,8 +298,25 @@ export default function AdminOrders() {
     doc.text('INVOICE', 190, 22, { align: 'right' });
     doc.setFont(undefined, 'normal');
     doc.setFontSize(10);
-    doc.text(`Invoice No: ${order.bill_number}`, 190, 30, { align: 'right' });
-    doc.text(`Date: ${fmtDotDate(order.order_date)}`, 190, 37, { align: 'right' });
+    doc.text(
+      isBatch
+        ? `Invoice No: ${firstOrder.bill_number} - ${lastOrder.bill_number}`
+        : `Invoice No: ${order.bill_number}`,
+      190,
+      30,
+      { align: 'right' }
+    );
+    doc.text(
+      isBatch
+        ? `Date: ${fmtDotDate(firstOrder.order_date)} - ${fmtDotDate(lastOrder.order_date)}`
+        : `Date: ${fmtDotDate(order.order_date)}`,
+      190,
+      37,
+      { align: 'right' }
+    );
+    if (isBatch) {
+      doc.text(`Total Days: ${batchOrders.length} Days`, 190, 44, { align: 'right' });
+    }
 
     // Gold divider line
     doc.setDrawColor(212, 160, 36);
@@ -344,12 +369,21 @@ export default function AdminOrders() {
     });
 
     const tableStartY = 71 + boxHeight + 8;
-    const itemsList = order.items || [];
-    const itemsSum = itemsList.reduce((sum, it) => sum + Number(it.price) * Number(it.quantity), 0);
-    const grandTotal = itemsList.length > 0 ? itemsSum : Number(order.total_amount || 0);
-    const itemRows = itemsList.map((it, idx) => [
+    const combinedItems = isBatch
+      ? batchOrders.flatMap((bo) =>
+          (bo.items || []).map((it) => ({
+            ...it,
+            displayName: `[${fmtDate(bo.order_date)}] ${it.item_name}`,
+          }))
+        )
+      : (order.items || []).map((it) => ({ ...it, displayName: it.item_name }));
+    const itemsSum = combinedItems.reduce((sum, it) => sum + Number(it.price) * Number(it.quantity), 0);
+    const grandTotal = combinedItems.length > 0
+      ? itemsSum
+      : batchOrders.reduce((sum, bo) => sum + Number(bo.total_amount || 0), 0);
+    const itemRows = combinedItems.map((it, idx) => [
       String(idx + 1),
-      it.item_name,
+      it.displayName,
       String(it.quantity),
       Number(it.price).toFixed(2),
       (Number(it.price) * Number(it.quantity)).toFixed(2),
@@ -475,7 +509,11 @@ export default function AdminOrders() {
     doc.setTextColor(100, 115, 120);
     doc.text(`Computer Generated Invoice | ${generatedAt}`, 105, pageHeight - 10, { align: 'center' });
 
-    doc.save(`Admin_Order_${order.bill_number}.pdf`);
+    doc.save(
+      isBatch
+        ? `Admin_Order_${firstOrder.bill_number}_to_${lastOrder.bill_number}.pdf`
+        : `Admin_Order_${order.bill_number}.pdf`
+    );
   };
 
   const filteredOrders = orders.filter((o) => {
@@ -896,9 +934,18 @@ export default function AdminOrders() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredOrders.map((o) => (
+                    {filteredOrders.map((o) => {
+                      const batchCount = o.batch_id ? orders.filter((x) => x.batch_id === o.batch_id).length : 1;
+                      return (
                       <tr key={o.id} style={s.tr}>
-                        <td style={s.td}><strong>{o.bill_number}</strong></td>
+                        <td style={s.td}>
+                          <strong>{o.bill_number}</strong>
+                          {batchCount > 1 && (
+                            <div style={{ fontSize: '10px', fontWeight: '700', color: '#1b656e', marginTop: '2px' }}>
+                              Sequential ({batchCount} days)
+                            </div>
+                          )}
+                        </td>
                         <td style={s.td}>
                           <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b656e', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                             {o.order_category || 'Client'}
@@ -944,12 +991,13 @@ export default function AdminOrders() {
                               style={{ ...s.actionBtn, background: o.status === 'collected' ? '#1b7a46' : '#4c757d' }}
                               onClick={() => downloadInvoice(o)}
                             >
-                              📄 Invoice
+                              {batchCount > 1 ? `📄 Invoice (${batchCount}d)` : '📄 Invoice'}
                             </button>
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
