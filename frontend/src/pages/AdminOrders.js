@@ -618,9 +618,6 @@ export default function AdminOrders() {
               <div><strong>Items:</strong> {(qrOrder.items || []).map((i) => `${i.item_name} ×${i.quantity}`).join(', ')}</div>
             </div>
             <div style={{ display: 'flex', gap: '10px', marginTop: '18px' }}>
-              <button type="button" style={s.primaryBtn} onClick={() => downloadInvoice(qrOrder)}>
-                📄 Download Invoice
-              </button>
               <button type="button" style={s.cancelBtn} onClick={() => setQrOrder(null)}>
                 Close
               </button>
