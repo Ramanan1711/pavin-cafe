@@ -21,6 +21,50 @@ const fmtDate = (d) => {
 
 const money = (n) => `₹${Number(n || 0).toFixed(2)}`;
 
+const fmtDotDate = (d) => {
+  if (!d) return '-';
+  const parts = String(d).slice(0, 10).split('-');
+  return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : String(d);
+};
+
+const amountInWords = (num) => {
+  const n = Math.round(Number(num) || 0);
+  if (n === 0) return 'Zero';
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+    'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const twoDigits = (x) => (x < 20 ? ones[x] : `${tens[Math.floor(x / 10)]}${x % 10 ? ` ${ones[x % 10]}` : ''}`);
+  const threeDigits = (x) => {
+    const h = Math.floor(x / 100);
+    const r = x % 100;
+    return `${h ? `${ones[h]} hundred` : ''}${h && r ? ' ' : ''}${r ? twoDigits(r) : ''}`;
+  };
+  const crore = Math.floor(n / 10000000);
+  const lakh = Math.floor((n % 10000000) / 100000);
+  const thousand = Math.floor((n % 100000) / 1000);
+  const rest = n % 1000;
+  const parts = [];
+  if (crore) parts.push(`${twoDigits(crore)} crore`);
+  if (lakh) parts.push(`${twoDigits(lakh)} lakh`);
+  if (thousand) parts.push(`${twoDigits(thousand)} thousand`);
+  if (rest) parts.push(threeDigits(rest));
+  const sentence = parts.join(' ').trim().toLowerCase();
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+};
+
+const loadLogoDataUrl = () => new Promise((resolve) => {
+  fetch('/sorgavasal-logo.jpg')
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((blob) => {
+      if (!blob) return resolve(null);
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    })
+    .catch(() => resolve(null));
+});
+
 export default function AdminOrders() {
   const navigate = useNavigate();
   const [tab, setTab] = useState('create'); // 'create' | 'list'
@@ -145,75 +189,217 @@ export default function AdminOrders() {
     }
   };
 
-  const downloadInvoice = (order) => {
+  const downloadInvoice = async (order) => {
     const doc = new jsPDF();
-    const category = order.order_category || 'Client';
     const qtyCount = Number(order.quantity_count || 1);
-    doc.setFontSize(18);
-    doc.setTextColor(14, 59, 67);
-    doc.text('Pavin Cafeteria', 105, 18, { align: 'center' });
-    doc.setFontSize(11);
-    doc.setTextColor(27, 101, 110);
-    doc.text('Admin Order Invoice', 105, 25, { align: 'center' });
+    const logoData = await loadLogoDataUrl();
 
+    // Top-left: Logo + Company Address
+    if (logoData) {
+      try {
+        doc.addImage(logoData, 'JPEG', 14, 12, 34, 20);
+      } catch { /* ignore logo errors */ }
+    } else {
+      doc.setFontSize(16);
+      doc.setFont(undefined, 'bold');
+      doc.setTextColor(14, 59, 67);
+      doc.text('Sorgavasal', 14, 24);
+    }
+
+    doc.setFont(undefined, 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(25, 25, 25);
+    doc.text('Door No.11/1, Technical School Road,', 14, 38);
+    doc.text('Opposite Mathi Theatre, Gnanaolipuram,', 14, 43);
+    doc.text('Madurai-625016', 14, 48);
+    doc.text('Mob: 9342398226', 14, 53);
+    doc.text('GSTIN: 33DIWPS3418D1Z0', 14, 58);
+
+    // Top-right: Teal Invoice Box
+    doc.setFillColor(0, 151, 157);
+    doc.rect(104, 12, 92, 46, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont(undefined, 'bold');
+    doc.setFontSize(13);
+    doc.text('INVOICE', 190, 22, { align: 'right' });
+    doc.setFont(undefined, 'normal');
     doc.setFontSize(10);
-    doc.setTextColor(14, 59, 67);
-    doc.text(`Bill No: ${order.bill_number}`, 14, 38);
-    doc.text(`Status: ${String(order.status || '').toUpperCase()}`, 140, 38);
-    doc.text(`Category: ${category}`, 14, 45);
-    doc.text(`Food Type: ${order.food_type || '-'}`, 140, 45);
-    doc.text(`${category} Name: ${order.client_name}`, 14, 52);
-    doc.text(`Total Qty Count: ${qtyCount}`, 140, 52);
-    doc.text(`Scheduled: ${fmtDate(order.order_date)} at ${order.order_time}`, 14, 59);
-    let nextY = 66;
-    if (order.member_name) {
-      doc.text(`Member: ${order.member_name}${order.member_phone ? ` (${order.member_phone})` : ''}`, 14, nextY);
-      nextY += 7;
-    }
-    if (order.admin_name || order.admin_pis || order.admin_phone) {
-      const adminParts = [
-        order.admin_name || '',
-        order.admin_pis ? `PIS: ${order.admin_pis}` : '',
-        order.admin_phone ? `Ph: ${order.admin_phone}` : '',
-      ].filter(Boolean).join(' | ');
-      doc.text(`Admin Details: ${adminParts}`, 14, nextY);
-      nextY += 7;
-    }
-    if (order.collected_at) {
-      doc.text(
-        `Collected At: ${new Date(order.collected_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`,
-        14,
-        nextY
-      );
-      nextY += 7;
-    }
-    if (order.notes) {
-      doc.text(`Notes: ${order.notes}`, 14, nextY);
-      nextY += 7;
-    }
+    doc.text(`Invoice No: ${order.bill_number}`, 190, 30, { align: 'right' });
+    doc.text(`Date: ${fmtDotDate(order.order_date)}`, 190, 37, { align: 'right' });
+    doc.text(`Service: ${order.food_type || 'Catering'}`, 190, 44, { align: 'right' });
+    doc.text(`Total Count: ${qtyCount} Pax`, 190, 51, { align: 'right' });
 
-    const startY = nextY;
-    autoTable(doc, {
-      startY,
-      head: [['Item', 'Qty', 'Price', 'Subtotal']],
-      body: (order.items || []).map((it) => [
-        it.item_name,
-        it.quantity,
-        money(it.price),
-        money(Number(it.price) * Number(it.quantity)),
-      ]),
-      headStyles: { fillColor: [21, 77, 85] },
-      alternateRowStyles: { fillColor: [237, 245, 246] },
+    // Gold divider line
+    doc.setDrawColor(212, 160, 36);
+    doc.setLineWidth(0.8);
+    doc.line(14, 65, 196, 65);
+
+    // Two light-teal info boxes
+    const leftLines = [
+      'Pinacle Future Builds',
+      'Pinnacle FutureBuild Pvt Ltd',
+      'Elcot IT park Plot No-5,6,7 & 8 Near',
+      'Kamarajar University Vadapalanji village,',
+      'Madurai 625021',
+      'GST - 33AARCP0084D1ZJ',
+    ];
+
+    const rightLines = [
+      'Pinnacle FutureBuild Pvt Ltd',
+      'Elcot IT park Plot No-5,6,7 & 8 Near',
+      'Kamarajar University Vadapalanji village,',
+      'Madurai 625021',
+    ];
+
+    const boxHeight = Math.max(leftLines.length, rightLines.length) * 5.5 + 16;
+    doc.setFillColor(234, 245, 246);
+    doc.rect(14, 71, 88, boxHeight, 'F');
+    doc.rect(108, 71, 88, boxHeight, 'F');
+
+    doc.setFont(undefined, 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(14, 90, 97);
+    doc.text('INVOICE TO', 18, 79);
+    doc.text('Service Address:', 112, 79);
+
+    doc.setFontSize(9.5);
+    leftLines.forEach((line, idx) => {
+      if (idx === 0) {
+        doc.setFont(undefined, 'bold');
+        doc.setTextColor(14, 90, 97);
+      } else {
+        doc.setFont(undefined, 'normal');
+        doc.setTextColor(25, 25, 25);
+      }
+      doc.text(line, 18, 86 + idx * 5.5);
+    });
+    doc.setTextColor(25, 25, 25);
+    rightLines.forEach((line, idx) => {
+      doc.setFont(undefined, 'normal');
+      doc.text(line, 112, 86 + idx * 5.5);
     });
 
-    const finalY = (doc.lastAutoTable?.finalY || startY) + 10;
-    doc.setFontSize(12);
-    doc.setTextColor(14, 59, 67);
-    doc.text(`Grand Total: ${money(order.total_amount)}`, 14, finalY);
+    const tableStartY = 71 + boxHeight + 8;
+    const itemRows = (order.items || []).map((it, idx) => [
+      String(idx + 1),
+      it.item_name,
+      String(it.quantity),
+      Number(it.price).toFixed(2),
+      (Number(it.price) * Number(it.quantity)).toFixed(2),
+    ]);
 
+    autoTable(doc, {
+      startY: tableStartY,
+      head: [['S.No', 'DESCRIPTION', 'COUNT', 'RATE (Rs.)', 'AMOUNT (Rs.)']],
+      body: [
+        ...itemRows,
+        [
+          {
+            content: 'GRAND TOTAL',
+            colSpan: 4,
+            styles: {
+              halign: 'center',
+              fillColor: [8, 84, 92],
+              textColor: [255, 255, 255],
+              fontStyle: 'bold',
+              fontSize: 10,
+            },
+          },
+          {
+            content: `Rs. ${Number(order.total_amount || 0).toFixed(2)}`,
+            styles: {
+              halign: 'center',
+              fillColor: [8, 84, 92],
+              textColor: [255, 255, 255],
+              fontStyle: 'bold',
+              fontSize: 10,
+            },
+          },
+        ],
+      ],
+      theme: 'grid',
+      headStyles: {
+        fillColor: [0, 127, 134],
+        textColor: [255, 255, 255],
+        halign: 'center',
+        fontStyle: 'bold',
+      },
+      styles: {
+        fontSize: 9.5,
+        textColor: [25, 25, 25],
+        lineColor: [185, 210, 214],
+        lineWidth: 0.3,
+        halign: 'center',
+      },
+      columnStyles: {
+        0: { cellWidth: 16 },
+        1: { cellWidth: 66, halign: 'left' },
+        2: { cellWidth: 26 },
+        3: { cellWidth: 36 },
+        4: { cellWidth: 38, fontStyle: 'bold' },
+      },
+    });
+
+    let y = (doc.lastAutoTable?.finalY || tableStartY + 30) + 10;
+    if (y > 235) {
+      doc.addPage();
+      y = 20;
+    }
+
+    // Amount in words bar
+    doc.setFillColor(234, 245, 246);
+    doc.rect(14, y, 182, 9, 'F');
+    doc.setFillColor(212, 160, 36);
+    doc.rect(14, y, 1.5, 9, 'F');
+    doc.setFont(undefined, 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(14, 90, 97);
+    doc.text('Amount in words :', 18, y + 6);
+    doc.setFont(undefined, 'italic');
+    doc.setTextColor(25, 25, 25);
+    doc.text(`${amountInWords(order.total_amount)} only /-`, 52, y + 6);
+
+    // Account Details block
+    y += 16;
+    doc.setFont(undefined, 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(25, 25, 25);
+    doc.text('Account Details:', 14, y);
+    doc.setDrawColor(25, 25, 25);
+    doc.setLineWidth(0.3);
+    doc.line(14, y + 1, 41, y + 1);
+
+    doc.setFont(undefined, 'normal');
     doc.setFontSize(9);
-    doc.setTextColor(110, 110, 110);
-    doc.text(`Generated on ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`, 14, finalY + 10);
+    const bankLines = [
+      "Primary holder's name: SORGAVASAL",
+      'Account Number: 5020 0124 3251 54',
+      'Account Type: Current Account',
+      'Bank: HDFC Bank',
+      'IFSC: HDFC0002409',
+      'Branch: BY PASS ROAD - MADURAI',
+    ];
+    bankLines.forEach((line, idx) => {
+      doc.text(line, 14, y + 6 + idx * 5);
+    });
+    doc.setDrawColor(40, 40, 40);
+    doc.setLineWidth(0.5);
+    doc.line(14, y + 34, 108, y + 34);
+
+    const generatedAt = new Date().toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+    });
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 115, 120);
+    doc.text(`Computer Generated Invoice | ${generatedAt}`, 105, y + 43, { align: 'center' });
+
     doc.save(`Admin_Order_${order.bill_number}.pdf`);
   };
 
