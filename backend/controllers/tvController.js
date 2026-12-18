@@ -34,7 +34,42 @@ exports.getTvOrders = async (_req, res) => {
         return { ...order, items: items.rows };
       })
     );
-    res.json(orders);
+
+    const todayIST = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const aoRes = await pool.query(
+      `SELECT id, bill_number, order_category, client_name, food_type, quantity_count,
+              order_time, status, created_at
+       FROM admin_orders
+       WHERE order_date = $1::date
+         AND status = 'ready'
+       ORDER BY order_time ASC, created_at ASC`,
+      [todayIST]
+    );
+    const adminOrders = await Promise.all(
+      aoRes.rows.map(async (ao) => {
+        const aoItems = await pool.query(
+          'SELECT id, item_name, quantity FROM admin_order_items WHERE admin_order_id = $1 ORDER BY id',
+          [ao.id]
+        );
+        const mult = Math.max(1, Number(ao.quantity_count || 1));
+        return {
+          id: ao.id,
+          is_admin_order: true,
+          bill_number: ao.bill_number,
+          customer_name: `[${ao.order_category || 'Client'}] ${ao.client_name}`,
+          status: ao.status,
+          created_at: ao.created_at,
+          slot_name: `${ao.food_type || 'Admin Order'} · ${ao.order_time}${mult > 1 ? ` (×${mult} sets)` : ''}`,
+          items: aoItems.rows.map((it) => ({
+            ...it,
+            name: it.item_name,
+            quantity: Number(it.quantity) * mult,
+          })),
+        };
+      })
+    );
+
+    res.json([...orders, ...adminOrders]);
   } catch (err) {
     console.error('getTvOrders error:', err.message);
     res.status(500).json({ message: 'Could not load order board' });

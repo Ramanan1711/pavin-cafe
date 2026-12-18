@@ -98,7 +98,7 @@ export default function TVDisplay() {
             const ready = o.status === 'ready';
             return (
               <div
-                key={o.id}
+                key={`${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`}
                 className={`tv-card${ready ? ' tv-card-ready' : ''}`}
                 style={styles.card}
               >
