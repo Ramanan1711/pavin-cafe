@@ -259,6 +259,15 @@ module.exports = {
       })).min(1).max(100),
     }),
   },
+  createAdminUser: {
+    body: z.object({
+      name: z.string().trim().min(1).max(150),
+      email: z.string().trim().email().max(255),
+      phone: z.string().trim().max(20).optional().or(z.literal('')).default(''),
+      password: z.string().min(6).max(128),
+      role: z.enum(['admin', 'kitchen', 'tv']).optional().default('admin'),
+    }),
+  },
   verifyMealPlanPayment: {
     params: idParam,
     body: z.object({

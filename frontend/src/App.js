@@ -22,6 +22,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import Profile from './pages/Profile';
 import TVDisplay from './pages/TVDisplay';
+import RoleManagement from './pages/RoleManagement';
 import './index.css';
 
 function isTokenExpired(token) {
@@ -111,6 +112,7 @@ function App() {
         <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
         <Route path="/tv" element={<TvRoute><TVDisplay /></TvRoute>} />
         <Route path="/tv-display" element={<TvRoute><TVDisplay /></TvRoute>} />
+        <Route path="/roles" element={<AdminRoute><RoleManagement /></AdminRoute>} />
       </Routes>
     </BrowserRouter>
   );

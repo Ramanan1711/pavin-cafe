@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const bcrypt = require('bcryptjs');
 
 exports.getAllCustomers = async (req, res) => {
   try {
@@ -22,5 +23,63 @@ exports.getAllCustomers = async (req, res) => {
   } catch (err) {
     console.error(err.message);
     res.status(500).json({ message: 'Something went wrong' });
+  }
+};
+
+exports.getAdminUsers = async (_req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, email, phone, role, created_at
+       FROM users
+       WHERE role IN ('admin', 'kitchen', 'tv')
+       ORDER BY created_at DESC`
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('getAdminUsers error:', err.message);
+    res.status(500).json({ message: 'Could not load admin users' });
+  }
+};
+
+exports.createAdminUser = async (req, res) => {
+  const { name, email, phone, password, role = 'admin' } = req.body;
+  try {
+    const existing = await pool.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [email]);
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ message: 'An account with this email already exists' });
+    }
+    const hashed = await bcrypt.hash(password, 10);
+    const result = await pool.query(
+      `INSERT INTO users (name, email, phone, password, role)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, name, email, phone, role, created_at`,
+      [name, email.toLowerCase(), phone || null, hashed, role]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error('createAdminUser error:', err.message);
+    res.status(500).json({ message: 'Could not create admin user' });
+  }
+};
+
+exports.deleteAdminUser = async (req, res) => {
+  const { id } = req.params;
+  if (Number(id) === req.user.id) {
+    return res.status(400).json({ message: 'You cannot delete your own account' });
+  }
+  try {
+    const result = await pool.query(
+      `DELETE FROM users
+       WHERE id = $1 AND role IN ('admin', 'kitchen', 'tv')
+       RETURNING id`,
+      [id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Staff/Admin user not found' });
+    }
+    res.json({ success: true });
+  } catch (err) {
+    console.error('deleteAdminUser error:', err.message);
+    res.status(500).json({ message: 'Could not remove user' });
   }
 };

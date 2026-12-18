@@ -116,6 +116,7 @@ export default function Admin() {
             <button type="button" className="admin-nav-pill" onClick={() => navigate('/kitchen')}>🍳 Kitchen</button>
             <button type="button" className="admin-nav-pill" onClick={() => navigate('/billing')}>🧾 Billing</button>
             <button type="button" className="admin-nav-pill" onClick={() => navigate('/tv')}>📺 TV Board</button>
+            <button type="button" className="admin-nav-pill" onClick={() => navigate('/roles')}>🛡️ Role</button>
           </nav>
         </div>
       </header>
