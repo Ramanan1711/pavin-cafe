@@ -444,7 +444,7 @@ export default function KitchenScreen({ navigation }) {
                         <Text style={styles.preorderText}>PRE-ORDER</Text>
                       </View>
                     )}
-                    {order.slot_name && (
+                    {!!order.slot_name && (
                       <View style={styles.slotBadge}>
                         <Text style={styles.slotText}>🕐 {order.slot_name}</Text>
                       </View>
@@ -452,7 +452,7 @@ export default function KitchenScreen({ navigation }) {
                   </View>
                 </View>
                 <View style={styles.kotItems}>
-                  {order.items && order.items.map((item, i) => (
+                  {Array.isArray(order.items) && order.items.map((item, i) => (
                     <View key={i} style={styles.kotItem}>
                       <Text style={styles.kotItemName}>{item.name}</Text>
                       <Text style={styles.kotItemQty}>×{item.quantity}</Text>
@@ -511,9 +511,9 @@ export default function KitchenScreen({ navigation }) {
                 ))}
               </ScrollView>
 
-              {summaryLoading && <Text style={styles.emptyText}>Loading summary...</Text>}
+              {!!summaryLoading && <Text style={styles.emptyText}>Loading summary...</Text>}
 
-              {!summaryLoading && summary && (
+              {!summaryLoading && !!summary && (
                 <>
                   <View style={styles.downloadBar}>
                     <TouchableOpacity style={styles.pdfBtn} disabled={exporting} onPress={() => sharePdf(false)}>
@@ -590,7 +590,7 @@ export default function KitchenScreen({ navigation }) {
       </Modal>
 
       {/* Loading */}
-      {scanLoading && (
+      {!!scanLoading && (
         <Modal visible={true} transparent animationType="fade">
           <View style={styles.loadingModal}>
             <View style={styles.loadingBox}>
@@ -601,7 +601,7 @@ export default function KitchenScreen({ navigation }) {
       )}
 
       {/* Scanned Order */}
-      {scannedOrder && (
+      {!!scannedOrder && (
         <Modal visible={true} animationType="slide" transparent>
           <View style={styles.scannedModal}>
             <View style={[styles.scannedContent, { marginBottom: Math.max(insets.bottom, 16) }]}>
@@ -614,7 +614,7 @@ export default function KitchenScreen({ navigation }) {
               <View style={styles.scannedInfo}>
                 <Text style={styles.scannedBill}>Bill #{scannedOrder.order.bill_number}</Text>
                 <Text style={styles.scannedCustomer}>👤 {scannedOrder.order.customer_name}</Text>
-                {scannedOrder.order.slot_name && (
+                {!!scannedOrder.order.slot_name && (
                   <Text style={styles.scannedSlot}>🕐 {scannedOrder.order.slot_name}</Text>
                 )}
                 {scannedOrder.order.order_type === 'preorder' && (
@@ -654,7 +654,7 @@ export default function KitchenScreen({ navigation }) {
       )}
 
       {/* Scanned Admin Order */}
-      {scannedAdminOrder && (
+      {!!scannedAdminOrder && (
         <Modal visible={true} animationType="slide" transparent>
           <View style={styles.scannedModal}>
             <View style={[styles.scannedContent, { marginBottom: Math.max(insets.bottom, 16) }]}>

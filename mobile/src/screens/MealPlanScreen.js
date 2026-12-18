@@ -307,10 +307,10 @@ export default function MealPlanScreen({ navigation }) {
         </View>
         {plan.description ? <Text style={styles.planDesc}>{plan.description}</Text> : null}
         <View style={styles.planMeta}>
-          {plan.start_date && (
+          {!!plan.start_date && (
             <Text style={styles.planMetaText}>📅 {fmtDate(plan.start_date)} → {fmtDate(plan.end_date)}</Text>
           )}
-          {deadline && (
+          {!!deadline && (
             <Text style={styles.planDeadlineText}>⏳ Subscribe by: {deadline}</Text>
           )}
         </View>
@@ -513,7 +513,7 @@ export default function MealPlanScreen({ navigation }) {
         <SectionCard style={styles.walletCard}>
           <Text style={styles.walletLabel}>Wallet Balance</Text>
           <Text style={styles.walletBalance}>{fmt(wallet?.balance || 0)}</Text>
-          {wallet?.updated_at && (
+          {!!wallet?.updated_at && (
             <Text style={styles.walletUpdated}>Updated {fmtDateTime(wallet.updated_at)}</Text>
           )}
           {Number(wallet?.available_balance) !== Number(wallet?.balance || 0) && (
@@ -641,7 +641,7 @@ export default function MealPlanScreen({ navigation }) {
             <View style={styles.modalHandle} />
             <ScrollView showsVerticalScrollIndicator={false}>
               <Text style={styles.modalTitle}>Subscribe to Plan</Text>
-              {selectedPlan && (
+              {!!selectedPlan && (
                 <SectionCard style={styles.modalPlanPreview}>
                   <Text style={styles.modalPlanName}>{selectedPlan.name}</Text>
                   <Text style={styles.modalPlanPrice}>{fmt(planCost)} · {selectedPlan.total_days} days</Text>
@@ -713,7 +713,7 @@ export default function MealPlanScreen({ navigation }) {
               {walletAvailable > 0 && (
                 <TouchableOpacity style={styles.walletToggleRow} onPress={() => setUseWallet((v) => !v)}>
                   <View style={[styles.checkbox, useWallet && styles.checkboxChecked]}>
-                    {useWallet && <Text style={styles.checkmark}>✓</Text>}
+                    {!!useWallet && <Text style={styles.checkmark}>✓</Text>}
                   </View>
                   <View style={{ flex: 1, marginLeft: 10 }}>
                     <Text style={styles.walletToggleLabel}>Use wallet balance</Text>

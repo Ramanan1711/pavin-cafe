@@ -252,7 +252,7 @@ export default function PreorderScreen({ navigation }) {
                   <Text style={styles.pickupDate}>📅 {group.pickup_date}</Text>
                 </View>
               </View>
-              {group.items && group.items.map(item => (
+              {Array.isArray(group.items) && group.items.map(item => (
                 <View key={item.id} style={styles.card}>
                   <Text style={styles.cardEmoji}>{emoji[item.category] || '🍽️'}</Text>
                   <View style={styles.cardInfo}>
@@ -305,7 +305,7 @@ export default function PreorderScreen({ navigation }) {
           </View>
 
           <ScrollView style={styles.modalBody}>
-            {selectedGroup && (
+            {!!selectedGroup && (
               <View style={styles.pickupBox}>
                 <Text style={styles.pickupBoxText}>📦 {selectedGroup.name}</Text>
                 <Text style={styles.pickupBoxText}>📅 Pickup: {selectedGroup.pickup_date}</Text>

@@ -214,7 +214,7 @@ export default function BillingScreen({ navigation }) {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>✅ Bill Generated</Text>
-            {lastBill && (
+            {!!lastBill && (
               <>
                 <Text style={styles.modalSub}>Bill #{lastBill.bill_number || lastBill.id}</Text>
                 <Text style={styles.modalTotal}>₹{Number(lastBill.total_amount || 0).toFixed(2)}</Text>

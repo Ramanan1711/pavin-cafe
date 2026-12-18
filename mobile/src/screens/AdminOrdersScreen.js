@@ -380,7 +380,7 @@ export default function AdminOrdersScreen({ navigation }) {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>📱 Admin Order QR</Text>
-            {qrOrder && (
+            {!!qrOrder && (
               <>
                 <Text style={styles.modalSub}>Bill #{qrOrder.bill_number}</Text>
                 <Text style={styles.modalSub}>

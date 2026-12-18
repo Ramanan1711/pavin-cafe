@@ -109,7 +109,7 @@ export default function QuantityControlScreen({ navigation }) {
                   <TouchableOpacity style={styles.setBtn} onPress={() => openEdit(item)}>
                     <Text style={styles.setBtnText}>⚙️ Set</Text>
                   </TouchableOpacity>
-                  {item.is_unlimited === false && item.daily_quantity && (
+                  {item.is_unlimited === false && !!item.daily_quantity && (
                     <TouchableOpacity style={styles.restockBtn} onPress={() => setRestock({ item, qty: '' })}>
                       <Text style={styles.restockBtnText}>+ Restock</Text>
                     </TouchableOpacity>

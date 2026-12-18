@@ -391,15 +391,15 @@ export default function PreorderAdminScreen({ navigation }) {
                     <Text style={styles.statusText}>{group.is_active ? 'Active' : 'Inactive'}</Text>
                   </View>
                 </View>
-                {group.pickup_date && (
+                {!!group.pickup_date && (
                   <Text style={styles.pickupInfo}>📅 Pickup: {fmtWallClock(group.pickup_date)}</Text>
                 )}
-                {group.preorder_start && (
+                {!!group.preorder_start && (
                   <Text style={styles.windowInfo}>
                     Pre-order: {fmtWallClock(group.preorder_start)} → {fmtWallClock(group.preorder_end)}
                   </Text>
                 )}
-                {group.live_start && (
+                {!!group.live_start && (
                   <Text style={styles.liveInfo}>
                     🟢 Live: {fmtWallClock(group.live_start)} → {fmtWallClock(group.live_end)}
                     {group.live_active ? ' ● LIVE NOW' : ''}
@@ -438,7 +438,7 @@ export default function PreorderAdminScreen({ navigation }) {
                 </View>
               </View>
               <Text style={styles.groupInfo}>{order.customer_name}</Text>
-              {order.slot_name && <Text style={styles.pickupInfo}>🕐 {order.slot_name}</Text>}
+              {!!order.slot_name && <Text style={styles.pickupInfo}>🕐 {order.slot_name}</Text>}
               <Text style={styles.pickupInfo}>📅 {fmtWallClock(order.pickup_date)}</Text>
               <View style={styles.cardBottom}>
                 <Text style={styles.orderTotal}>₹{order.total_amount}</Text>
@@ -537,7 +537,7 @@ export default function PreorderAdminScreen({ navigation }) {
           </ScrollView>
         </View>
 
-        {showPicker && Platform.OS === 'android' && (
+        {!!showPicker && Platform.OS === 'android' && (
           <DateTimePicker
             value={tempDate || new Date()}
             mode={pickerMode}
@@ -546,7 +546,7 @@ export default function PreorderAdminScreen({ navigation }) {
           />
         )}
 
-        {showPicker && Platform.OS === 'ios' && (
+        {!!showPicker && Platform.OS === 'ios' && (
           <Modal transparent animationType="fade" visible onRequestClose={() => setShowPicker(false)}>
             <View style={styles.iosPickerBackdrop}>
               <View style={[styles.iosPickerSheet, { paddingBottom: insets.bottom + 12 }]}>

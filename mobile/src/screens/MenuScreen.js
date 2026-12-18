@@ -311,7 +311,7 @@ export default function MenuScreen({ navigation, route }) {
               <Text style={[styles.mealTabText, activeMeal === meal && styles.mealTabTextActive]}>
                 {meal === 'Breakfast' ? '🌅' : meal === 'Lunch' ? '🍱' : '🌙'} {meal}
               </Text>
-              {status?.is_live && <View style={styles.liveDot} />}
+              {!!status?.is_live && <View style={styles.liveDot} />}
             </TouchableOpacity>
           );
         })}

@@ -153,7 +153,7 @@ export default function AdminShell({
                         <Text style={[styles.navLabel, active && styles.navLabelActive]}>
                           {item.label}
                         </Text>
-                        {active && <View style={styles.activeDot} />}
+                        {!!active && <View style={styles.activeDot} />}
                       </TouchableOpacity>
                     );
                   })}

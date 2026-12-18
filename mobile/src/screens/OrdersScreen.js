@@ -211,7 +211,7 @@ export default function OrdersScreen({ navigation }) {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.billNo}>Bill #{order.bill_number}</Text>
                   <Text style={styles.date}>{new Date(order.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</Text>
-                  {order.slot_name && <Text style={styles.slotInfo}>🕐 {order.slot_name}</Text>}
+                  {!!order.slot_name && <Text style={styles.slotInfo}>🕐 {order.slot_name}</Text>}
                 </View>
                 <View style={[styles.statusBadge, { backgroundColor: statusColor(order.status) }]}>
                   <Text style={styles.statusText}>{statusEmoji(order.status)} {order.status}</Text>
@@ -247,7 +247,7 @@ export default function OrdersScreen({ navigation }) {
                 </View>
               </View>
 
-              {expandedOrder === order.id && orderDetails[order.id] && (
+              {expandedOrder === order.id && !!orderDetails[order.id] && (
                 <View style={styles.itemsList}>
                   {orderDetails[order.id].items.map(item => (
                     <View key={item.id} style={styles.itemRow}>
@@ -336,7 +336,7 @@ export default function OrdersScreen({ navigation }) {
             <Text style={styles.modalSub}>Bill #{showQR?.bill_number}</Text>
             <Text style={styles.modalSub}>₹{showQR?.total_amount}</Text>
             <View style={styles.qrContainer}>
-              {showQR && (
+              {!!showQR && (
                 <QRCode value={String(showQR.public_token)} size={220} color={Colors.dark} backgroundColor="white" />
               )}
             </View>
