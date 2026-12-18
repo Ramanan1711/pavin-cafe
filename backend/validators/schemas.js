@@ -241,9 +241,12 @@ module.exports = {
 
   createAdminOrder: {
     body: z.object({
+      order_category: z.enum(['Client', 'Project']).optional().default('Client'),
       client_name: z.string().trim().min(1).max(150),
       member_name: z.string().trim().min(1).max(150),
       member_phone: z.string().trim().max(20).optional().or(z.literal('')).default(''),
+      food_type: z.string().trim().min(1).max(50).optional().default('Lunch'),
+      quantity_count: z.coerce.number().int().positive().max(10000).optional().default(1),
       order_date: isoDate,
       order_time: z.string().trim().min(1).max(50),
       notes: z.string().trim().max(500).optional().or(z.literal('')).default(''),

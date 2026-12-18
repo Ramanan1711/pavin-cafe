@@ -29,9 +29,12 @@ export default function AdminOrders() {
   const [loading, setLoading] = useState(false);
 
   // Create form state
+  const [orderCategory, setOrderCategory] = useState('Client'); // 'Client' | 'Project'
   const [clientName, setClientName] = useState('');
   const [memberName, setMemberName] = useState('');
   const [memberPhone, setMemberPhone] = useState('');
+  const [foodType, setFoodType] = useState('Lunch');
+  const [quantityCount, setQuantityCount] = useState('1');
   const [orderDate, setOrderDate] = useState(todayStr());
   const [orderTime, setOrderTime] = useState('12:30');
   const [notes, setNotes] = useState('');
@@ -85,12 +88,18 @@ export default function AdminOrders() {
     })
     .filter(Boolean);
 
-  const orderTotal = selectedItems.reduce((sum, i) => sum + Number(i.price) * i.quantity, 0);
+  const perSetTotal = selectedItems.reduce((sum, i) => sum + Number(i.price) * i.quantity, 0);
+  const parsedQtyCount = Math.max(1, parseInt(quantityCount, 10) || 1);
+  const orderTotal = perSetTotal * parsedQtyCount;
+  const nameLabel = orderCategory === 'Project' ? 'Project Name' : 'Client Name';
 
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!clientName.trim() || !memberName.trim()) {
-      return toast.error('Enter both Client Name and Member Name');
+      return toast.error(`Enter both ${nameLabel} and Member Name`);
+    }
+    if (!quantityCount || parseInt(quantityCount, 10) < 1) {
+      return toast.error('Total Quantity Count must be at least 1');
     }
     if (!orderDate || !orderTime.trim()) {
       return toast.error('Select Order Date and Time');
@@ -101,9 +110,12 @@ export default function AdminOrders() {
     setSubmitting(true);
     try {
       const res = await API.post('/orders/admin-orders', {
+        order_category: orderCategory,
         client_name: clientName.trim(),
         member_name: memberName.trim(),
         member_phone: memberPhone.trim(),
+        food_type: foodType,
+        quantity_count: parsedQtyCount,
         order_date: orderDate,
         order_time: orderTime.trim(),
         notes: notes.trim(),
@@ -111,9 +123,12 @@ export default function AdminOrders() {
       });
       toast.success(`Admin Order ${res.data.order.bill_number} created!`);
       setQrOrder({ ...res.data.order, items: res.data.items });
+      setOrderCategory('Client');
       setClientName('');
       setMemberName('');
       setMemberPhone('');
+      setFoodType('Lunch');
+      setQuantityCount('1');
       setNotes('');
       setCart({});
       setTab('list');
@@ -127,6 +142,8 @@ export default function AdminOrders() {
 
   const downloadInvoice = (order) => {
     const doc = new jsPDF();
+    const category = order.order_category || 'Client';
+    const qtyCount = Number(order.quantity_count || 1);
     doc.setFontSize(18);
     doc.setTextColor(14, 59, 67);
     doc.text('Pavin Cafeteria', 105, 18, { align: 'center' });
@@ -138,24 +155,30 @@ export default function AdminOrders() {
     doc.setTextColor(14, 59, 67);
     doc.text(`Bill No: ${order.bill_number}`, 14, 38);
     doc.text(`Status: ${String(order.status || '').toUpperCase()}`, 140, 38);
-    doc.text(`Client: ${order.client_name}`, 14, 45);
-    doc.text(`Member: ${order.member_name}${order.member_phone ? ` (${order.member_phone})` : ''}`, 14, 52);
-    doc.text(`Scheduled: ${fmtDate(order.order_date)} at ${order.order_time}`, 14, 59);
+    doc.text(`Category: ${category}`, 14, 45);
+    doc.text(`Food Type: ${order.food_type || '-'}`, 140, 45);
+    doc.text(`${category} Name: ${order.client_name}`, 14, 52);
+    doc.text(`Total Qty Count: ${qtyCount}`, 140, 52);
+    doc.text(`Member: ${order.member_name}${order.member_phone ? ` (${order.member_phone})` : ''}`, 14, 59);
+    doc.text(`Scheduled: ${fmtDate(order.order_date)} at ${order.order_time}`, 14, 66);
+    let nextY = 73;
     if (order.collected_at) {
       doc.text(
         `Collected At: ${new Date(order.collected_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`,
         14,
-        66
+        nextY
       );
+      nextY += 7;
     }
     if (order.notes) {
-      doc.text(`Notes: ${order.notes}`, 14, order.collected_at ? 73 : 66);
+      doc.text(`Notes: ${order.notes}`, 14, nextY);
+      nextY += 7;
     }
 
-    const startY = order.collected_at ? (order.notes ? 80 : 73) : (order.notes ? 73 : 66);
+    const startY = nextY;
     autoTable(doc, {
       startY,
-      head: [['Item', 'Qty', 'Price', 'Subtotal']],
+      head: [['Item', 'Qty (Per Set)', 'Price', 'Set Subtotal']],
       body: (order.items || []).map((it) => [
         it.item_name,
         it.quantity,
@@ -169,7 +192,13 @@ export default function AdminOrders() {
     const finalY = (doc.lastAutoTable?.finalY || startY) + 10;
     doc.setFontSize(12);
     doc.setTextColor(14, 59, 67);
-    doc.text(`Grand Total: ${money(order.total_amount)}`, 14, finalY);
+    doc.text(
+      qtyCount > 1
+        ? `Grand Total (×${qtyCount} sets): ${money(order.total_amount)}`
+        : `Grand Total: ${money(order.total_amount)}`,
+      14,
+      finalY
+    );
 
     doc.setFontSize(9);
     doc.setTextColor(110, 110, 110);
@@ -182,17 +211,22 @@ export default function AdminOrders() {
     const q = search.trim().toLowerCase();
     return (
       (o.bill_number || '').toLowerCase().includes(q) ||
+      (o.order_category || '').toLowerCase().includes(q) ||
       (o.client_name || '').toLowerCase().includes(q) ||
-      (o.member_name || '').toLowerCase().includes(q)
+      (o.member_name || '').toLowerCase().includes(q) ||
+      (o.food_type || '').toLowerCase().includes(q)
     );
   });
 
   const exportReportExcel = () => {
     const rows = filteredOrders.map((o) => ({
       'Bill No': o.bill_number,
-      Client: o.client_name,
+      Category: o.order_category || 'Client',
+      'Client / Project Name': o.client_name,
       Member: o.member_name,
       Phone: o.member_phone || '-',
+      'Food Type': o.food_type || '-',
+      'Total Qty Count': Number(o.quantity_count || 1),
       'Order Date': o.order_date,
       'Order Time': o.order_time,
       Items: (o.items || []).map((i) => `${i.item_name} x${i.quantity}`).join(', '),
@@ -224,7 +258,7 @@ export default function AdminOrders() {
           </div>
           <div>
             <p style={s.headerKicker}>Pavin Cafeteria</p>
-            <h1 style={s.headerTitle}>Admin Orders (Client &amp; Member)</h1>
+            <h1 style={s.headerTitle}>Admin Orders (Client / Project)</h1>
           </div>
         </div>
         <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
@@ -243,11 +277,22 @@ export default function AdminOrders() {
         {tab === 'create' && (
           <form onSubmit={handleCreate} style={s.formGrid}>
             <div style={s.card}>
-              <h2 style={s.cardTitle}>1. Client &amp; Member Details</h2>
-              <label style={s.label}>Client Name *</label>
+              <h2 style={s.cardTitle}>1. Client (or) Project Details</h2>
+
+              <label style={s.label}>Category *</label>
+              <select
+                style={{ ...s.input, background: 'white' }}
+                value={orderCategory}
+                onChange={(e) => setOrderCategory(e.target.value)}
+              >
+                <option value="Client">Client</option>
+                <option value="Project">Project</option>
+              </select>
+
+              <label style={s.label}>{nameLabel} *</label>
               <input
                 style={s.input}
-                placeholder="e.g. Pinacle Infotech"
+                placeholder={orderCategory === 'Project' ? 'e.g. Metro Phase 2' : 'e.g. Pinacle Infotech'}
                 value={clientName}
                 onChange={(e) => setClientName(e.target.value)}
                 required
@@ -269,6 +314,36 @@ export default function AdminOrders() {
                 value={memberPhone}
                 onChange={(e) => setMemberPhone(e.target.value)}
               />
+
+              <div style={s.row2}>
+                <div style={{ flex: 1 }}>
+                  <label style={s.label}>Food Type *</label>
+                  <select
+                    style={{ ...s.input, background: 'white' }}
+                    value={foodType}
+                    onChange={(e) => setFoodType(e.target.value)}
+                  >
+                    <option value="Breakfast">Breakfast</option>
+                    <option value="Lunch">Lunch</option>
+                    <option value="Snacks">Snacks</option>
+                    <option value="Dinner">Dinner</option>
+                    <option value="Beverages">Beverages</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={s.label}>Total Quantity Count *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="10000"
+                    style={s.input}
+                    value={quantityCount}
+                    onChange={(e) => setQuantityCount(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
 
               <div style={s.row2}>
                 <div style={{ flex: 1 }}>
@@ -304,8 +379,12 @@ export default function AdminOrders() {
 
               <div style={s.summaryBox}>
                 <div style={s.summaryRow}>
-                  <span>Selected Items</span>
-                  <strong>{selectedItems.reduce((a, b) => a + b.quantity, 0)}</strong>
+                  <span>Selected Items (per set)</span>
+                  <strong>{selectedItems.reduce((a, b) => a + b.quantity, 0)} ({money(perSetTotal)})</strong>
+                </div>
+                <div style={s.summaryRow}>
+                  <span>Total Quantity Count</span>
+                  <strong>× {parsedQtyCount}</strong>
                 </div>
                 <div style={s.summaryTotal}>
                   <span>Total Amount</span>
@@ -403,7 +482,8 @@ export default function AdminOrders() {
                   <thead>
                     <tr style={s.tableHeader}>
                       <th style={s.th}>Bill No</th>
-                      <th style={s.th}>Client / Member</th>
+                      <th style={s.th}>Client / Project</th>
+                      <th style={s.th}>Food Type &amp; Count</th>
                       <th style={s.th}>Order Date &amp; Time</th>
                       <th style={s.th}>Items</th>
                       <th style={s.th}>Total</th>
@@ -416,8 +496,17 @@ export default function AdminOrders() {
                       <tr key={o.id} style={s.tr}>
                         <td style={s.td}><strong>{o.bill_number}</strong></td>
                         <td style={s.td}>
-                          <strong>{o.client_name}</strong>
+                          <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b656e', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            {o.order_category || 'Client'}
+                          </span>
+                          <div><strong>{o.client_name}</strong></div>
                           <div style={{ fontSize: '12px', color: '#4c757d' }}>{o.member_name}</div>
+                        </td>
+                        <td style={s.td}>
+                          <div><strong>{o.food_type || '-'}</strong></div>
+                          <div style={{ fontSize: '12px', color: '#1b656e', fontWeight: '700' }}>
+                            Qty Count: ×{o.quantity_count || 1}
+                          </div>
                         </td>
                         <td style={s.td}>
                           {fmtDate(o.order_date)}<br />
@@ -473,8 +562,10 @@ export default function AdminOrders() {
               />
             </div>
             <div style={{ textAlign: 'left', marginTop: '14px', fontSize: '13px', color: '#0e3b43' }}>
-              <div><strong>Client:</strong> {qrOrder.client_name}</div>
+              <div><strong>Category:</strong> {qrOrder.order_category || 'Client'}</div>
+              <div><strong>{qrOrder.order_category === 'Project' ? 'Project' : 'Client'}:</strong> {qrOrder.client_name}</div>
               <div><strong>Member:</strong> {qrOrder.member_name}</div>
+              <div><strong>Food Type:</strong> {qrOrder.food_type || '-'} · <strong>Qty Count:</strong> ×{qrOrder.quantity_count || 1}</div>
               <div><strong>Total:</strong> {money(qrOrder.total_amount)}</div>
               <div><strong>Items:</strong> {(qrOrder.items || []).map((i) => `${i.item_name} ×${i.quantity}`).join(', ')}</div>
             </div>

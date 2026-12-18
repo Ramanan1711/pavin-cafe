@@ -5,8 +5,20 @@ const todayIST = () =>
 
 // POST /api/orders/admin-orders — admin only.
 exports.createAdminOrder = async (req, res) => {
-  const { client_name, member_name, member_phone, order_date, order_time, notes, items } = req.body;
+  const {
+    order_category = 'Client',
+    client_name,
+    member_name,
+    member_phone,
+    food_type = 'Lunch',
+    quantity_count = 1,
+    order_date,
+    order_time,
+    notes,
+    items,
+  } = req.body;
   const adminId = req.user.id;
+  const qtyCount = Math.max(1, Number(quantity_count) || 1);
 
   const client = await pool.connect();
   try {
@@ -19,7 +31,7 @@ exports.createAdminOrder = async (req, res) => {
     );
     const menuMap = new Map(menuRes.rows.map((m) => [m.id, m]));
 
-    let totalAmount = 0;
+    let perSetAmount = 0;
     const resolvedItems = [];
     for (const reqItem of items) {
       const menu = menuMap.get(reqItem.menu_item_id);
@@ -28,7 +40,7 @@ exports.createAdminOrder = async (req, res) => {
         return res.status(404).json({ message: `Menu item #${reqItem.menu_item_id} not found` });
       }
       const price = Number(menu.price);
-      totalAmount += price * reqItem.quantity;
+      perSetAmount += price * reqItem.quantity;
       resolvedItems.push({
         menu_item_id: menu.id,
         item_name: menu.name,
@@ -37,20 +49,24 @@ exports.createAdminOrder = async (req, res) => {
       });
     }
 
+    const totalAmount = perSetAmount * qtyCount;
     const tempBill = `AO-TMP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const year = new Date().toLocaleString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 4);
     const orderRes = await client.query(
       `INSERT INTO admin_orders
-         (bill_number, client_name, member_name, member_phone, order_date, order_time, notes, total_amount, created_by)
-       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8, $9)
-       RETURNING id, bill_number, client_name, member_name, member_phone,
-                 order_date::text AS order_date, order_time, notes, total_amount,
-                 qr_token, status, collected_at, created_at`,
+         (bill_number, order_category, client_name, member_name, member_phone, food_type, quantity_count, order_date, order_time, notes, total_amount, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12)
+       RETURNING id, bill_number, order_category, client_name, member_name, member_phone,
+                 food_type, quantity_count, order_date::text AS order_date, order_time, notes,
+                 total_amount, qr_token, status, collected_at, created_at`,
       [
         tempBill,
+        order_category,
         client_name,
         member_name,
         member_phone || null,
+        food_type,
+        qtyCount,
         order_date,
         order_time,
         notes || null,
@@ -107,8 +123,8 @@ exports.listAdminOrders = async (req, res) => {
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   try {
     const result = await pool.query(
-      `SELECT o.id, o.bill_number, o.client_name, o.member_name, o.member_phone,
-              o.order_date::text AS order_date, o.order_time, o.notes, o.total_amount,
+      `SELECT o.id, o.bill_number, o.order_category, o.client_name, o.member_name, o.member_phone,
+              o.food_type, o.quantity_count, o.order_date::text AS order_date, o.order_time, o.notes, o.total_amount,
               o.qr_token, o.status, o.collected_at, o.created_at,
               COALESCE(
                 json_agg(
@@ -141,8 +157,8 @@ exports.scanAdminOrder = async (req, res) => {
   const { token } = req.params;
   try {
     const orderRes = await pool.query(
-      `SELECT id, bill_number, client_name, member_name, member_phone,
-              order_date::text AS order_date, order_time, notes, total_amount,
+      `SELECT id, bill_number, order_category, client_name, member_name, member_phone,
+              food_type, quantity_count, order_date::text AS order_date, order_time, notes, total_amount,
               qr_token, status, collected_at, created_at
        FROM admin_orders
        WHERE qr_token = $1`,
@@ -204,8 +220,8 @@ exports.collectAdminOrder = async (req, res) => {
       `UPDATE admin_orders
        SET status = 'collected', collected_at = NOW()
        WHERE id = $1 AND status = 'pending'
-       RETURNING id, bill_number, client_name, member_name, member_phone,
-                 order_date::text AS order_date, order_time, notes, total_amount,
+       RETURNING id, bill_number, order_category, client_name, member_name, member_phone,
+                 food_type, quantity_count, order_date::text AS order_date, order_time, notes, total_amount,
                  qr_token, status, collected_at, created_at`,
       [id]
     );
