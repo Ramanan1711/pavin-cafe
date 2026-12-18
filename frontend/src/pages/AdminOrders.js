@@ -35,6 +35,9 @@ export default function AdminOrders() {
   const [memberPhone, setMemberPhone] = useState('');
   const [foodType, setFoodType] = useState('Lunch');
   const [quantityCount, setQuantityCount] = useState('1');
+  const [adminName, setAdminName] = useState('');
+  const [adminPis, setAdminPis] = useState('');
+  const [adminPhone, setAdminPhone] = useState('');
   const [orderDate, setOrderDate] = useState(todayStr());
   const [orderTime, setOrderTime] = useState('12:30');
   const [notes, setNotes] = useState('');
@@ -116,6 +119,9 @@ export default function AdminOrders() {
         member_phone: memberPhone.trim(),
         food_type: foodType,
         quantity_count: parsedQtyCount,
+        admin_name: adminName.trim(),
+        admin_pis: adminPis.trim(),
+        admin_phone: adminPhone.trim(),
         order_date: orderDate,
         order_time: orderTime.trim(),
         notes: notes.trim(),
@@ -129,6 +135,9 @@ export default function AdminOrders() {
       setMemberPhone('');
       setFoodType('Lunch');
       setQuantityCount('1');
+      setAdminName('');
+      setAdminPis('');
+      setAdminPhone('');
       setNotes('');
       setCart({});
       setTab('list');
@@ -162,6 +171,15 @@ export default function AdminOrders() {
     doc.text(`Member: ${order.member_name}${order.member_phone ? ` (${order.member_phone})` : ''}`, 14, 59);
     doc.text(`Scheduled: ${fmtDate(order.order_date)} at ${order.order_time}`, 14, 66);
     let nextY = 73;
+    if (order.admin_name || order.admin_pis || order.admin_phone) {
+      const adminParts = [
+        order.admin_name || '',
+        order.admin_pis ? `PIS: ${order.admin_pis}` : '',
+        order.admin_phone ? `Ph: ${order.admin_phone}` : '',
+      ].filter(Boolean).join(' | ');
+      doc.text(`Admin Details: ${adminParts}`, 14, nextY);
+      nextY += 7;
+    }
     if (order.collected_at) {
       doc.text(
         `Collected At: ${new Date(order.collected_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`,
@@ -214,7 +232,9 @@ export default function AdminOrders() {
       (o.order_category || '').toLowerCase().includes(q) ||
       (o.client_name || '').toLowerCase().includes(q) ||
       (o.member_name || '').toLowerCase().includes(q) ||
-      (o.food_type || '').toLowerCase().includes(q)
+      (o.food_type || '').toLowerCase().includes(q) ||
+      (o.admin_name || '').toLowerCase().includes(q) ||
+      (o.admin_pis || '').toLowerCase().includes(q)
     );
   });
 
@@ -227,6 +247,9 @@ export default function AdminOrders() {
       Phone: o.member_phone || '-',
       'Food Type': o.food_type || '-',
       'Total Qty Count': Number(o.quantity_count || 1),
+      'Admin Name': o.admin_name || '-',
+      'Admin PIS': o.admin_pis || '-',
+      'Admin Contact': o.admin_phone || '-',
       'Order Date': o.order_date,
       'Order Time': o.order_time,
       Items: (o.items || []).map((i) => `${i.item_name} x${i.quantity}`).join(', '),
@@ -276,129 +299,164 @@ export default function AdminOrders() {
       <div style={s.body}>
         {tab === 'create' && (
           <form onSubmit={handleCreate} style={s.formGrid}>
-            <div style={s.card}>
-              <h2 style={s.cardTitle}>1. Client (or) Project Details</h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div style={s.card}>
+                <h2 style={s.cardTitle}>1. Client (or) Project Details</h2>
 
-              <label style={s.label}>Category *</label>
-              <select
-                style={{ ...s.input, background: 'white' }}
-                value={orderCategory}
-                onChange={(e) => setOrderCategory(e.target.value)}
-              >
-                <option value="Client">Client</option>
-                <option value="Project">Project</option>
-              </select>
+                <label style={s.label}>Category *</label>
+                <select
+                  style={{ ...s.input, background: 'white' }}
+                  value={orderCategory}
+                  onChange={(e) => setOrderCategory(e.target.value)}
+                >
+                  <option value="Client">Client</option>
+                  <option value="Project">Project</option>
+                </select>
 
-              <label style={s.label}>{nameLabel} *</label>
-              <input
-                style={s.input}
-                placeholder={orderCategory === 'Project' ? 'e.g. Metro Phase 2' : 'e.g. Pinacle Infotech'}
-                value={clientName}
-                onChange={(e) => setClientName(e.target.value)}
-                required
-              />
+                <label style={s.label}>{nameLabel} *</label>
+                <input
+                  style={s.input}
+                  placeholder={orderCategory === 'Project' ? 'e.g. Metro Phase 2' : 'e.g. Pinacle Infotech'}
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  required
+                />
 
-              <label style={s.label}>Member / Recipient Name *</label>
-              <input
-                style={s.input}
-                placeholder="e.g. Vignesh / Guest"
-                value={memberName}
-                onChange={(e) => setMemberName(e.target.value)}
-                required
-              />
+                <label style={s.label}>Member / Recipient Name *</label>
+                <input
+                  style={s.input}
+                  placeholder="e.g. Vignesh / Guest"
+                  value={memberName}
+                  onChange={(e) => setMemberName(e.target.value)}
+                  required
+                />
 
-              <label style={s.label}>Phone (Optional)</label>
-              <input
-                style={s.input}
-                placeholder="10-digit mobile"
-                value={memberPhone}
-                onChange={(e) => setMemberPhone(e.target.value)}
-              />
+                <label style={s.label}>Phone (Optional)</label>
+                <input
+                  style={s.input}
+                  placeholder="10-digit mobile"
+                  value={memberPhone}
+                  onChange={(e) => setMemberPhone(e.target.value)}
+                />
 
-              <div style={s.row2}>
-                <div style={{ flex: 1 }}>
-                  <label style={s.label}>Food Type *</label>
-                  <select
-                    style={{ ...s.input, background: 'white' }}
-                    value={foodType}
-                    onChange={(e) => setFoodType(e.target.value)}
-                  >
-                    <option value="Breakfast">Breakfast</option>
-                    <option value="Lunch">Lunch</option>
-                    <option value="Snacks">Snacks</option>
-                    <option value="Dinner">Dinner</option>
-                    <option value="Beverages">Beverages</option>
-                    <option value="Other">Other</option>
-                  </select>
+                <div style={s.row2}>
+                  <div style={{ flex: 1 }}>
+                    <label style={s.label}>Food Type *</label>
+                    <select
+                      style={{ ...s.input, background: 'white' }}
+                      value={foodType}
+                      onChange={(e) => setFoodType(e.target.value)}
+                    >
+                      <option value="Breakfast">Breakfast</option>
+                      <option value="Lunch">Lunch</option>
+                      <option value="Snacks">Snacks</option>
+                      <option value="Dinner">Dinner</option>
+                      <option value="Beverages">Beverages</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <label style={s.label}>Total Quantity Count *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="10000"
+                      style={s.input}
+                      value={quantityCount}
+                      onChange={(e) => setQuantityCount(e.target.value)}
+                      required
+                    />
+                  </div>
                 </div>
-                <div style={{ flex: 1 }}>
-                  <label style={s.label}>Total Quantity Count *</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="10000"
-                    style={s.input}
-                    value={quantityCount}
-                    onChange={(e) => setQuantityCount(e.target.value)}
-                    required
-                  />
+
+                <div style={s.row2}>
+                  <div style={{ flex: 1 }}>
+                    <label style={s.label}>Order Date *</label>
+                    <input
+                      type="date"
+                      style={s.input}
+                      value={orderDate}
+                      min={todayStr()}
+                      onChange={(e) => setOrderDate(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <label style={s.label}>Order Time *</label>
+                    <input
+                      type="time"
+                      style={s.input}
+                      value={orderTime}
+                      onChange={(e) => setOrderTime(e.target.value)}
+                      required
+                    />
+                  </div>
                 </div>
+
+                <label style={s.label}>Notes (Optional)</label>
+                <textarea
+                  style={{ ...s.input, minHeight: '70px' }}
+                  placeholder="Special instructions or event details..."
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
               </div>
 
-              <div style={s.row2}>
-                <div style={{ flex: 1 }}>
-                  <label style={s.label}>Order Date *</label>
-                  <input
-                    type="date"
-                    style={s.input}
-                    value={orderDate}
-                    min={todayStr()}
-                    onChange={(e) => setOrderDate(e.target.value)}
-                    required
-                  />
+              <div style={s.card}>
+                <h2 style={s.cardTitle}>2. Admin Details</h2>
+
+                <label style={s.label}>Name</label>
+                <input
+                  style={s.input}
+                  placeholder="Enter admin name"
+                  value={adminName}
+                  onChange={(e) => setAdminName(e.target.value)}
+                />
+
+                <div style={s.row2}>
+                  <div style={{ flex: 1 }}>
+                    <label style={s.label}>PIS</label>
+                    <input
+                      style={s.input}
+                      placeholder="e.g. PIS04444"
+                      value={adminPis}
+                      onChange={(e) => setAdminPis(e.target.value)}
+                    />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <label style={s.label}>Contact Number</label>
+                    <input
+                      style={s.input}
+                      placeholder="10-digit mobile"
+                      value={adminPhone}
+                      onChange={(e) => setAdminPhone(e.target.value)}
+                    />
+                  </div>
                 </div>
-                <div style={{ flex: 1 }}>
-                  <label style={s.label}>Order Time *</label>
-                  <input
-                    type="time"
-                    style={s.input}
-                    value={orderTime}
-                    onChange={(e) => setOrderTime(e.target.value)}
-                    required
-                  />
+
+                <div style={s.summaryBox}>
+                  <div style={s.summaryRow}>
+                    <span>Selected Items (per set)</span>
+                    <strong>{selectedItems.reduce((a, b) => a + b.quantity, 0)} ({money(perSetTotal)})</strong>
+                  </div>
+                  <div style={s.summaryRow}>
+                    <span>Total Quantity Count</span>
+                    <strong>× {parsedQtyCount}</strong>
+                  </div>
+                  <div style={s.summaryTotal}>
+                    <span>Total Amount</span>
+                    <span>{money(orderTotal)}</span>
+                  </div>
                 </div>
+
+                <button type="submit" disabled={submitting} style={{ ...s.primaryBtn, opacity: submitting ? 0.6 : 1 }}>
+                  {submitting ? 'Creating Order...' : 'Create Order & Generate QR'}
+                </button>
               </div>
-
-              <label style={s.label}>Notes (Optional)</label>
-              <textarea
-                style={{ ...s.input, minHeight: '70px' }}
-                placeholder="Special instructions or event details..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-
-              <div style={s.summaryBox}>
-                <div style={s.summaryRow}>
-                  <span>Selected Items (per set)</span>
-                  <strong>{selectedItems.reduce((a, b) => a + b.quantity, 0)} ({money(perSetTotal)})</strong>
-                </div>
-                <div style={s.summaryRow}>
-                  <span>Total Quantity Count</span>
-                  <strong>× {parsedQtyCount}</strong>
-                </div>
-                <div style={s.summaryTotal}>
-                  <span>Total Amount</span>
-                  <span>{money(orderTotal)}</span>
-                </div>
-              </div>
-
-              <button type="submit" disabled={submitting} style={{ ...s.primaryBtn, opacity: submitting ? 0.6 : 1 }}>
-                {submitting ? 'Creating Order...' : 'Create Order & Generate QR'}
-              </button>
             </div>
 
             <div style={s.card}>
-              <h2 style={s.cardTitle}>2. Select Food Items</h2>
+              <h2 style={s.cardTitle}>3. Select Food Items</h2>
               <input
                 style={{ ...s.input, marginBottom: '12px' }}
                 placeholder="Search menu items by name or category..."
@@ -566,6 +624,11 @@ export default function AdminOrders() {
               <div><strong>{qrOrder.order_category === 'Project' ? 'Project' : 'Client'}:</strong> {qrOrder.client_name}</div>
               <div><strong>Member:</strong> {qrOrder.member_name}</div>
               <div><strong>Food Type:</strong> {qrOrder.food_type || '-'} · <strong>Qty Count:</strong> ×{qrOrder.quantity_count || 1}</div>
+              {(qrOrder.admin_name || qrOrder.admin_pis || qrOrder.admin_phone) && (
+                <div>
+                  <strong>Admin:</strong> {[qrOrder.admin_name, qrOrder.admin_pis, qrOrder.admin_phone].filter(Boolean).join(' · ')}
+                </div>
+              )}
               <div><strong>Total:</strong> {money(qrOrder.total_amount)}</div>
               <div><strong>Items:</strong> {(qrOrder.items || []).map((i) => `${i.item_name} ×${i.quantity}`).join(', ')}</div>
             </div>

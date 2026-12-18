@@ -12,6 +12,9 @@ exports.createAdminOrder = async (req, res) => {
     member_phone,
     food_type = 'Lunch',
     quantity_count = 1,
+    admin_name,
+    admin_pis,
+    admin_phone,
     order_date,
     order_time,
     notes,
@@ -54,10 +57,11 @@ exports.createAdminOrder = async (req, res) => {
     const year = new Date().toLocaleString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 4);
     const orderRes = await client.query(
       `INSERT INTO admin_orders
-         (bill_number, order_category, client_name, member_name, member_phone, food_type, quantity_count, order_date, order_time, notes, total_amount, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12)
+         (bill_number, order_category, client_name, member_name, member_phone, food_type, quantity_count, admin_name, admin_pis, admin_phone, order_date, order_time, notes, total_amount, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15)
        RETURNING id, bill_number, order_category, client_name, member_name, member_phone,
-                 food_type, quantity_count, order_date::text AS order_date, order_time, notes,
+                 food_type, quantity_count, admin_name, admin_pis, admin_phone,
+                 order_date::text AS order_date, order_time, notes,
                  total_amount, qr_token, status, collected_at, created_at`,
       [
         tempBill,
@@ -67,6 +71,9 @@ exports.createAdminOrder = async (req, res) => {
         member_phone || null,
         food_type,
         qtyCount,
+        admin_name || null,
+        admin_pis || null,
+        admin_phone || null,
         order_date,
         order_time,
         notes || null,
@@ -124,7 +131,8 @@ exports.listAdminOrders = async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT o.id, o.bill_number, o.order_category, o.client_name, o.member_name, o.member_phone,
-              o.food_type, o.quantity_count, o.order_date::text AS order_date, o.order_time, o.notes, o.total_amount,
+              o.food_type, o.quantity_count, o.admin_name, o.admin_pis, o.admin_phone,
+              o.order_date::text AS order_date, o.order_time, o.notes, o.total_amount,
               o.qr_token, o.status, o.collected_at, o.created_at,
               COALESCE(
                 json_agg(
@@ -158,7 +166,8 @@ exports.scanAdminOrder = async (req, res) => {
   try {
     const orderRes = await pool.query(
       `SELECT id, bill_number, order_category, client_name, member_name, member_phone,
-              food_type, quantity_count, order_date::text AS order_date, order_time, notes, total_amount,
+              food_type, quantity_count, admin_name, admin_pis, admin_phone,
+              order_date::text AS order_date, order_time, notes, total_amount,
               qr_token, status, collected_at, created_at
        FROM admin_orders
        WHERE qr_token = $1`,
@@ -221,7 +230,8 @@ exports.collectAdminOrder = async (req, res) => {
        SET status = 'collected', collected_at = NOW()
        WHERE id = $1 AND status = 'pending'
        RETURNING id, bill_number, order_category, client_name, member_name, member_phone,
-                 food_type, quantity_count, order_date::text AS order_date, order_time, notes, total_amount,
+                 food_type, quantity_count, admin_name, admin_pis, admin_phone,
+                 order_date::text AS order_date, order_time, notes, total_amount,
                  qr_token, status, collected_at, created_at`,
       [id]
     );
