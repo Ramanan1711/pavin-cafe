@@ -93,7 +93,12 @@ exports.createAdminOrder = async (req, res) => {
                    food_type, quantity_count, admin_name, admin_pis, admin_phone,
                    order_date::text AS order_date, order_time, notes,
                    total_amount, qr_token, status, collected_at,
-                   invoice_approved, invoice_approved_at, invoice_approved_by, created_at`,
+                   COALESCE(invoice_generated, FALSE) AS invoice_generated,
+                   invoice_approved, invoice_approved_at, invoice_approved_by,
+                   COALESCE(discount_type, 'none') AS discount_type,
+                   COALESCE(discount_value, 0) AS discount_value,
+                   COALESCE(discount_amount, 0) AS discount_amount,
+                   created_at`,
         [
           tempBill,
           batchId,
@@ -175,8 +180,13 @@ exports.listAdminOrders = async (req, res) => {
               o.food_type, o.quantity_count, o.admin_name, o.admin_pis, o.admin_phone,
               o.order_date::text AS order_date, o.order_time, o.notes, o.total_amount,
               o.qr_token, o.status, o.collected_at,
+              COALESCE(o.invoice_generated, FALSE) AS invoice_generated,
               COALESCE(o.invoice_approved, FALSE) AS invoice_approved,
-              o.invoice_approved_at, o.invoice_approved_by, o.created_at,
+              o.invoice_approved_at, o.invoice_approved_by,
+              COALESCE(o.discount_type, 'none') AS discount_type,
+              COALESCE(o.discount_value, 0) AS discount_value,
+              COALESCE(o.discount_amount, 0) AS discount_amount,
+              o.created_at,
               COALESCE(
                 json_agg(
                   json_build_object(
@@ -212,8 +222,13 @@ exports.scanAdminOrder = async (req, res) => {
               food_type, quantity_count, admin_name, admin_pis, admin_phone,
               order_date::text AS order_date, order_time, notes, total_amount,
               qr_token, status, collected_at,
+              COALESCE(invoice_generated, FALSE) AS invoice_generated,
               COALESCE(invoice_approved, FALSE) AS invoice_approved,
-              invoice_approved_at, invoice_approved_by, created_at
+              invoice_approved_at, invoice_approved_by,
+              COALESCE(discount_type, 'none') AS discount_type,
+              COALESCE(discount_value, 0) AS discount_value,
+              COALESCE(discount_amount, 0) AS discount_amount,
+              created_at
        FROM admin_orders
        WHERE qr_token = $1`,
       [token]
@@ -278,8 +293,13 @@ exports.collectAdminOrder = async (req, res) => {
                  food_type, quantity_count, admin_name, admin_pis, admin_phone,
                  order_date::text AS order_date, order_time, notes, total_amount,
                  qr_token, status, collected_at,
+                 COALESCE(invoice_generated, FALSE) AS invoice_generated,
                  COALESCE(invoice_approved, FALSE) AS invoice_approved,
-                 invoice_approved_at, invoice_approved_by, created_at`,
+                 invoice_approved_at, invoice_approved_by,
+                 COALESCE(discount_type, 'none') AS discount_type,
+                 COALESCE(discount_value, 0) AS discount_value,
+                 COALESCE(discount_amount, 0) AS discount_amount,
+                 created_at`,
       [id]
     );
     const itemsRes = await pool.query(
@@ -293,12 +313,94 @@ exports.collectAdminOrder = async (req, res) => {
   }
 };
 
+// POST /api/orders/admin-orders/:id/generate-invoice — Super Admin only.
+exports.generateAdminOrderInvoice = async (req, res) => {
+  const { id } = req.params;
+  const rawType = req.body?.discount_type || 'none';
+  const discountType = ['none', 'percent', 'amount'].includes(rawType) ? rawType : 'none';
+  const rawVal = Number(req.body?.discount_value || 0);
+  const safeVal = Number.isFinite(rawVal) && rawVal > 0 ? rawVal : 0;
+
+  try {
+    const existing = await pool.query(
+      'SELECT id, bill_number, batch_id FROM admin_orders WHERE id = $1',
+      [id]
+    );
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ message: 'Admin order not found' });
+    }
+    const row = existing.rows[0];
+
+    const sumRes = row.batch_id
+      ? await pool.query(
+          `SELECT COALESCE(SUM(oi.price * oi.quantity), 0) AS subtotal
+           FROM admin_order_items oi
+           JOIN admin_orders o ON o.id = oi.admin_order_id
+           WHERE o.batch_id = $1`,
+          [row.batch_id]
+        )
+      : await pool.query(
+          `SELECT COALESCE(SUM(price * quantity), 0) AS subtotal
+           FROM admin_order_items
+           WHERE admin_order_id = $1`,
+          [id]
+        );
+    const subtotal = Number(sumRes.rows[0]?.subtotal || 0);
+
+    let discountValue = 0;
+    let discountAmount = 0;
+    if (discountType === 'percent') {
+      discountValue = Math.min(100, safeVal);
+      discountAmount = Number(((subtotal * discountValue) / 100).toFixed(2));
+    } else if (discountType === 'amount') {
+      discountValue = Math.min(subtotal, safeVal);
+      discountAmount = Number(discountValue.toFixed(2));
+    }
+
+    if (row.batch_id) {
+      await pool.query(
+        `UPDATE admin_orders
+         SET invoice_generated = TRUE,
+             discount_type = $1,
+             discount_value = $2,
+             discount_amount = $3
+         WHERE batch_id = $4`,
+        [discountType, discountValue.toFixed(2), discountAmount.toFixed(2), row.batch_id]
+      );
+    } else {
+      await pool.query(
+        `UPDATE admin_orders
+         SET invoice_generated = TRUE,
+             discount_type = $1,
+             discount_value = $2,
+             discount_amount = $3
+         WHERE id = $4`,
+        [discountType, discountValue.toFixed(2), discountAmount.toFixed(2), id]
+      );
+    }
+    res.json({
+      success: true,
+      id: row.id,
+      bill_number: row.bill_number,
+      batch_id: row.batch_id,
+      invoice_generated: true,
+      discount_type: discountType,
+      discount_value: discountValue,
+      discount_amount: discountAmount,
+      grand_total: Number((subtotal - discountAmount).toFixed(2)),
+    });
+  } catch (err) {
+    console.error('generateAdminOrderInvoice error:', err.message);
+    res.status(500).json({ message: 'Could not generate invoice' });
+  }
+};
+
 // POST /api/orders/admin-orders/:id/approve-invoice — Super Admin only.
 exports.approveAdminOrderInvoice = async (req, res) => {
   const { id } = req.params;
   try {
     const existing = await pool.query(
-      'SELECT id, bill_number, batch_id, COALESCE(invoice_approved, FALSE) AS invoice_approved FROM admin_orders WHERE id = $1',
+      'SELECT id, bill_number, batch_id, COALESCE(invoice_generated, FALSE) AS invoice_generated FROM admin_orders WHERE id = $1',
       [id]
     );
     if (existing.rows.length === 0) {
@@ -308,14 +410,20 @@ exports.approveAdminOrderInvoice = async (req, res) => {
     if (row.batch_id) {
       await pool.query(
         `UPDATE admin_orders
-         SET invoice_approved = TRUE, invoice_approved_at = NOW(), invoice_approved_by = $1
+         SET invoice_generated = TRUE,
+             invoice_approved = TRUE,
+             invoice_approved_at = NOW(),
+             invoice_approved_by = $1
          WHERE batch_id = $2`,
         [req.user.id, row.batch_id]
       );
     } else {
       await pool.query(
         `UPDATE admin_orders
-         SET invoice_approved = TRUE, invoice_approved_at = NOW(), invoice_approved_by = $1
+         SET invoice_generated = TRUE,
+             invoice_approved = TRUE,
+             invoice_approved_at = NOW(),
+             invoice_approved_by = $1
          WHERE id = $2`,
         [req.user.id, id]
       );
@@ -325,6 +433,7 @@ exports.approveAdminOrderInvoice = async (req, res) => {
       id: row.id,
       bill_number: row.bill_number,
       batch_id: row.batch_id,
+      invoice_generated: true,
       invoice_approved: true,
     });
   } catch (err) {

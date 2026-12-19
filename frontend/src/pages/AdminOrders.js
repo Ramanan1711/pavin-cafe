@@ -92,6 +92,9 @@ export default function AdminOrders() {
     )
   );
   const [approvingId, setApprovingId] = useState(null);
+  const [invoiceModal, setInvoiceModal] = useState(null); // { order, batchOrders, subtotal }
+  const [discountType, setDiscountType] = useState('none'); // 'none' | 'percent' | 'amount'
+  const [discountValue, setDiscountValue] = useState('');
   const [tab, setTab] = useState('create'); // 'create' | 'list'
   const [menuItems, setMenuItems] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -271,13 +274,74 @@ export default function AdminOrders() {
     }
   };
 
-  const approveInvoice = async (order) => {
+  const calcDiscount = (subtotal, type, val) => {
+    const num = Number(val || 0);
+    if (!Number.isFinite(num) || num <= 0) return { discountValue: 0, discountAmount: 0 };
+    if (type === 'percent') {
+      const pct = Math.min(100, num);
+      return { discountValue: pct, discountAmount: Number(((subtotal * pct) / 100).toFixed(2)) };
+    }
+    if (type === 'amount') {
+      const amt = Math.min(subtotal, num);
+      return { discountValue: amt, discountAmount: Number(amt.toFixed(2)) };
+    }
+    return { discountValue: 0, discountAmount: 0 };
+  };
+
+  const openGenerateInvoice = (order) => {
+    const batchOrders = order.batch_id
+      ? orders
+          .filter((x) => x.batch_id === order.batch_id)
+          .sort((a, b) => String(a.order_date).localeCompare(String(b.order_date)) || a.id - b.id)
+      : [order];
+    const subtotal = batchOrders.reduce((sum, bo) => sum + getOrderTotal(bo), 0);
+    const first = batchOrders[0];
+    setDiscountType(first.discount_type && first.discount_type !== 'none' ? first.discount_type : 'none');
+    setDiscountValue(Number(first.discount_value || 0) > 0 ? String(Number(first.discount_value)) : '');
+    setInvoiceModal({ order: first, batchOrders, subtotal });
+  };
+
+  const generateInvoice = async (order, dType = 'none', dValue = 0) => {
     const label = order.bill_number || `#${order.id}`;
-    if (!window.confirm(`Approve invoice ${label} so it becomes visible to regular Admins?`)) return;
+    setApprovingId(order.id);
+    try {
+      await API.post(`/orders/admin-orders/${order.id}/generate-invoice`, {
+        discount_type: dType,
+        discount_value: dType === 'none' ? 0 : Number(dValue || 0),
+      });
+      toast.success(`Invoice ${label} generated! Review and click Approve Invoice.`);
+      setInvoiceModal(null);
+      loadOrders();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not generate invoice');
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const confirmApproveInvoice = async (order) => {
+    const label = order.bill_number || `#${order.id}`;
     setApprovingId(order.id);
     try {
       await API.post(`/orders/admin-orders/${order.id}/approve-invoice`);
-      toast.success(`Invoice ${label} approved!`);
+      toast.success(
+        <div>
+          <div style={{ fontWeight: '700', color: '#0e3b43' }}>Invoice Approved</div>
+          <div style={{ fontSize: '12px', color: '#4c757d', marginTop: '2px' }}>
+            {label} is now released and visible to Admins.
+          </div>
+        </div>,
+        {
+          duration: 4000,
+          style: {
+            borderLeft: '4px solid #1b7a46',
+            borderRadius: '10px',
+            padding: '12px 16px',
+            background: '#ffffff',
+            boxShadow: '0 8px 24px rgba(14, 59, 67, 0.14)',
+          },
+        }
+      );
       loadOrders();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not approve invoice');
@@ -286,7 +350,70 @@ export default function AdminOrders() {
     }
   };
 
-  const downloadInvoice = async (order) => {
+  const approveInvoice = (order) => {
+    const label = order.bill_number || `#${order.id}`;
+    toast(
+      (t) => (
+        <div style={{ minWidth: '250px' }}>
+          <div style={{ fontWeight: '700', fontSize: '14px', color: '#0e3b43' }}>
+            Approve Invoice {label}?
+          </div>
+          <div style={{ fontSize: '12px', color: '#4c757d', margin: '4px 0 12px' }}>
+            Once approved, this invoice will be visible to Admins.
+          </div>
+          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              onClick={() => toast.dismiss(t.id)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '7px',
+                border: '1px solid #cde2e6',
+                background: '#f5fafb',
+                color: '#154d55',
+                fontSize: '12px',
+                fontWeight: '600',
+                cursor: 'pointer',
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                toast.dismiss(t.id);
+                confirmApproveInvoice(order);
+              }}
+              style={{
+                padding: '6px 14px',
+                borderRadius: '7px',
+                border: 'none',
+                background: '#1b7a46',
+                color: '#ffffff',
+                fontSize: '12px',
+                fontWeight: '700',
+                cursor: 'pointer',
+              }}
+            >
+              Approve
+            </button>
+          </div>
+        </div>
+      ),
+      {
+        duration: 8000,
+        style: {
+          borderLeft: '4px solid #d97706',
+          borderRadius: '12px',
+          padding: '14px 16px',
+          background: '#ffffff',
+          boxShadow: '0 10px 28px rgba(14, 59, 67, 0.16)',
+        },
+      }
+    );
+  };
+
+  const downloadInvoice = async (order, overrideDiscount = null) => {
     if (!isSuperAdmin && !order.invoice_approved) {
       return toast.error('Invoice is pending Super Admin approval');
     }
@@ -404,9 +531,22 @@ export default function AdminOrders() {
         )
       : (order.items || []).map((it) => ({ ...it, displayName: it.item_name }));
     const itemsSum = combinedItems.reduce((sum, it) => sum + Number(it.price) * Number(it.quantity), 0);
-    const grandTotal = combinedItems.length > 0
+    const subtotal = combinedItems.length > 0
       ? itemsSum
       : batchOrders.reduce((sum, bo) => sum + Number(bo.total_amount || 0), 0);
+
+    const effType = overrideDiscount ? overrideDiscount.type : (firstOrder.discount_type || 'none');
+    const effVal = overrideDiscount ? overrideDiscount.value : Number(firstOrder.discount_value || 0);
+    const { discountValue: appliedVal, discountAmount } = overrideDiscount
+      ? calcDiscount(subtotal, effType, effVal)
+      : (Number(firstOrder.discount_amount || 0) > 0
+          ? { discountValue: Number(firstOrder.discount_value || 0), discountAmount: Math.min(subtotal, Number(firstOrder.discount_amount || 0)) }
+          : calcDiscount(subtotal, effType, effVal));
+    const grandTotal = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
+    const discountLabel = effType === 'percent' && appliedVal > 0
+      ? `CLIENT DISCOUNT ${appliedVal % 1 === 0 ? appliedVal : appliedVal.toFixed(2)}%`
+      : 'CLIENT DISCOUNT';
+
     const itemRows = combinedItems.map((it, idx) => [
       String(idx + 1),
       it.displayName,
@@ -415,11 +555,39 @@ export default function AdminOrders() {
       (Number(it.price) * Number(it.quantity)).toFixed(2),
     ]);
 
+    const footerRows = discountAmount > 0
+      ? [
+          [
+            {
+              content: 'TOTAL',
+              colSpan: 4,
+              styles: { halign: 'center', fillColor: [8, 84, 92], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 10 },
+            },
+            {
+              content: `Rs. ${subtotal.toFixed(2)}`,
+              styles: { halign: 'center', fillColor: [8, 84, 92], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 10 },
+            },
+          ],
+          [
+            {
+              content: discountLabel,
+              colSpan: 4,
+              styles: { halign: 'center', fillColor: [8, 84, 92], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 10 },
+            },
+            {
+              content: `- Rs. ${discountAmount.toFixed(2)}`,
+              styles: { halign: 'center', fillColor: [8, 84, 92], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 10 },
+            },
+          ],
+        ]
+      : [];
+
     autoTable(doc, {
       startY: tableStartY,
       head: [['S.No', 'DESCRIPTION', 'COUNT', 'RATE (Rs.)', 'AMOUNT (Rs.)']],
       body: [
         ...itemRows,
+        ...footerRows,
         [
           {
             content: 'GRAND TOTAL',
@@ -1053,12 +1221,25 @@ export default function AdminOrders() {
                               {(o.items || []).map((i) => `${i.item_name} ×${i.quantity}`).join(', ')}
                             </td>
                             <td style={s.td}>
-                              <strong>{money(row.total)}</strong>
-                              {isBatch && (
-                                <div style={{ fontSize: '11px', color: '#4c757d' }}>
-                                  ({money(getOrderTotal(o))} × {row.orders.length}d)
-                                </div>
-                              )}
+                              {(() => {
+                                const disc = Number(row.first.discount_amount || 0);
+                                const net = Math.max(0, row.total - disc);
+                                return (
+                                  <>
+                                    <strong>{money(net)}</strong>
+                                    {disc > 0 && (
+                                      <div style={{ fontSize: '11px', color: '#1b7a46', fontWeight: '600' }}>
+                                        Disc: -{money(disc)}
+                                      </div>
+                                    )}
+                                    {isBatch && disc === 0 && (
+                                      <div style={{ fontSize: '11px', color: '#4c757d' }}>
+                                        ({money(getOrderTotal(o))} × {row.orders.length}d)
+                                      </div>
+                                    )}
+                                  </>
+                                );
+                              })()}
                             </td>
                             <td style={s.td}>
                               <span style={{
@@ -1091,23 +1272,40 @@ export default function AdminOrders() {
                                     </span>
                                   </>
                                 ) : isSuperAdmin ? (
-                                  <>
+                                  row.orders.every((m) => m.invoice_generated) ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={approvingId === o.id}
+                                        style={{ ...s.actionBtn, background: '#1b7a46', opacity: approvingId === o.id ? 0.6 : 1 }}
+                                        onClick={() => approveInvoice(o)}
+                                      >
+                                        {approvingId === o.id ? 'Approving...' : '✅ Approve Invoice'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        style={{ ...s.actionBtn, background: '#4c757d' }}
+                                        onClick={() => downloadInvoice(o)}
+                                      >
+                                        {isBatch ? `📄 Invoice (${row.orders.length}d)` : '📄 Invoice'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        style={{ ...s.actionBtn, background: '#d97706' }}
+                                        onClick={() => openGenerateInvoice(o)}
+                                      >
+                                        ✏️ Edit
+                                      </button>
+                                    </>
+                                  ) : (
                                     <button
                                       type="button"
-                                      disabled={approvingId === o.id}
-                                      style={{ ...s.actionBtn, background: '#d97706', opacity: approvingId === o.id ? 0.6 : 1 }}
-                                      onClick={() => approveInvoice(o)}
+                                      style={{ ...s.actionBtn, background: '#d97706' }}
+                                      onClick={() => openGenerateInvoice(o)}
                                     >
-                                      {approvingId === o.id ? 'Approving...' : '✅ Approve'}
+                                      🧾 Generate Invoice
                                     </button>
-                                    <button
-                                      type="button"
-                                      style={{ ...s.actionBtn, background: '#4c757d' }}
-                                      onClick={() => downloadInvoice(o)}
-                                    >
-                                      {isBatch ? `📄 Invoice (${row.orders.length}d)` : '📄 Invoice'}
-                                    </button>
-                                  </>
+                                  )
                                 ) : (
                                   <span style={{ fontSize: '11px', fontWeight: '700', color: '#92400e', background: '#fef3c7', border: '1px solid #f59e0b', padding: '4px 9px', borderRadius: '999px' }}>
                                     ⏳ Pending Approval
@@ -1209,6 +1407,111 @@ export default function AdminOrders() {
             </div>
           </div>
         </div>
+        );
+      })()}
+      {invoiceModal && (() => {
+        const { order: mOrder, batchOrders: mBatch, subtotal } = invoiceModal;
+        const { discountValue: dVal, discountAmount } = calcDiscount(subtotal, discountType, discountValue);
+        const grandTotal = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
+        return (
+          <div style={s.modal}>
+            <div style={{ ...s.modalContent, maxWidth: '520px', textAlign: 'left' }}>
+              <h2 style={{ ...s.cardTitle, textAlign: 'center' }}>
+                🧾 Generate &amp; Preview Invoice — {mOrder.bill_number}
+              </h2>
+              <div style={{ fontSize: '13px', color: '#154d55', background: '#f5fafb', padding: '10px 12px', borderRadius: '10px', border: '1px solid #d5e8eb', marginBottom: '12px' }}>
+                <div><strong>Client / Project:</strong> {mOrder.client_name} ({mOrder.order_category || 'Client'})</div>
+                <div>
+                  <strong>Schedule:</strong>{' '}
+                  {mBatch.length > 1
+                    ? `${fmtDate(mBatch[0].order_date)} – ${fmtDate(mBatch[mBatch.length - 1].order_date)} (${mBatch.length} days)`
+                    : fmtDate(mOrder.order_date)}
+                </div>
+              </div>
+
+              <div style={s.row2}>
+                <div style={{ flex: 1 }}>
+                  <label style={s.label}>Client Discount Type</label>
+                  <select
+                    style={{ ...s.input, background: 'white' }}
+                    value={discountType}
+                    onChange={(e) => {
+                      setDiscountType(e.target.value);
+                      if (e.target.value === 'none') setDiscountValue('');
+                    }}
+                  >
+                    <option value="none">No Discount</option>
+                    <option value="percent">Percentage (%)</option>
+                    <option value="amount">Fixed Amount (₹)</option>
+                  </select>
+                </div>
+                {discountType !== 'none' && (
+                  <div style={{ flex: 1 }}>
+                    <label style={s.label}>
+                      {discountType === 'percent' ? 'Discount (%)' : 'Discount (₹)'}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max={discountType === 'percent' ? 100 : subtotal}
+                      step="0.01"
+                      style={s.input}
+                      placeholder={discountType === 'percent' ? 'e.g. 10' : 'e.g. 200'}
+                      value={discountValue}
+                      onChange={(e) => setDiscountValue(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div style={{ ...s.summaryBox, marginTop: '14px' }}>
+                <div style={s.summaryRow}>
+                  <span>Subtotal</span>
+                  <strong>{money(subtotal)}</strong>
+                </div>
+                {discountAmount > 0 && (
+                  <div style={{ ...s.summaryRow, color: '#1b7a46' }}>
+                    <span>
+                      Client Discount{discountType === 'percent' ? ` (${dVal}%)` : ''}
+                    </span>
+                    <strong>- {money(discountAmount)}</strong>
+                  </div>
+                )}
+                <div style={s.summaryTotal}>
+                  <span>Grand Total</span>
+                  <span>{money(grandTotal)}</span>
+                </div>
+                <div style={{ fontSize: '11px', fontStyle: 'italic', color: '#4c757d', marginTop: '6px' }}>
+                  {amountInWords(grandTotal)} only /-
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  style={{ ...s.actionBtn, flex: 1, padding: '11px', background: '#154d55' }}
+                  onClick={() => downloadInvoice(mOrder, { type: discountType, value: discountValue })}
+                >
+                  👁️ Preview PDF
+                </button>
+                <button
+                  type="button"
+                  disabled={approvingId === mOrder.id}
+                  style={{ ...s.primaryBtn, flex: 2, opacity: approvingId === mOrder.id ? 0.6 : 1 }}
+                  onClick={() => generateInvoice(mOrder, discountType, discountValue)}
+                >
+                  {approvingId === mOrder.id ? 'Generating...' : '🧾 Generate Invoice'}
+                </button>
+              </div>
+              <button
+                type="button"
+                style={{ ...s.cancelBtn, marginTop: '8px' }}
+                onClick={() => setInvoiceModal(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         );
       })()}
     </div>
