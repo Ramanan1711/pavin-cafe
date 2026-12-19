@@ -220,7 +220,7 @@ export default function AdminOrders() {
       return toast.error('Enter Admin Name, PIS, and Contact Number');
     }
     if (!quantityCount || parseInt(quantityCount, 10) < 1) {
-      return toast.error('Total Quantity Count must be at least 1');
+      return toast.error('Total Members Count must be at least 1');
     }
     if (!orderDate || !orderTime.trim()) {
       return toast.error('Select Order Date and Time');
@@ -740,7 +740,7 @@ export default function AdminOrders() {
       Member: o.member_name,
       Phone: o.member_phone || '-',
       'Food Type': o.food_type || '-',
-      'Total Qty Count': Number(o.quantity_count || 1),
+      'Total Members Count': Number(o.quantity_count || 1),
       'Admin Name': o.admin_name || '-',
       'Admin PIS': o.admin_pis || '-',
       'Admin Contact': o.admin_phone || '-',
@@ -898,7 +898,7 @@ export default function AdminOrders() {
                     </select>
                   </div>
                   <div style={{ flex: 1 }}>
-                    <label style={s.label}>Total Quantity Count *</label>
+                    <label style={s.label}>Total Members Count *</label>
                     <input
                       type="number"
                       min="1"
@@ -1081,7 +1081,7 @@ export default function AdminOrders() {
                     <strong>{selectedItems.reduce((a, b) => a + b.quantity, 0)}</strong>
                   </div>
                   <div style={s.summaryRow}>
-                    <span>Total Quantity Count</span>
+                    <span>Total Members Count</span>
                     <strong>{parsedQtyCount}</strong>
                   </div>
                   {dateMode === 'range' && dayCount > 1 && (
