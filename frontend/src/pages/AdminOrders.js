@@ -1106,13 +1106,14 @@ export default function AdminOrders() {
               </div>
             </div>
 
-            <div style={s.card}>
-              <h2 style={s.cardTitle}>
-                3. Select Food Items
-                <span style={{ fontSize: '12px', fontWeight: '600', color: '#1b656e', background: '#eaf5f6', padding: '2px 9px', borderRadius: '999px', marginLeft: '8px' }}>
-                  {foodType} · {filteredMenu.length}
-                </span>
-              </h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div style={s.card}>
+                <h2 style={s.cardTitle}>
+                  3. Select Food Items
+                  <span style={{ fontSize: '12px', fontWeight: '600', color: '#1b656e', background: '#eaf5f6', padding: '2px 9px', borderRadius: '999px', marginLeft: '8px' }}>
+                    {foodType} · {filteredMenu.length}
+                  </span>
+                </h2>
               <input
                 style={{ ...s.input, marginBottom: '12px' }}
                 placeholder={`Search ${foodType} items...`}
@@ -1140,6 +1141,72 @@ export default function AdminOrders() {
                     </div>
                   );
                 })}
+              </div>
+            </div>
+
+              <div style={s.card}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
+                  <h2 style={{ ...s.cardTitle, margin: 0 }}>
+                    4. Selected Food Items
+                    <span style={{ fontSize: '12px', fontWeight: '600', color: '#1b7a46', background: '#e8f5e9', padding: '2px 9px', borderRadius: '999px', marginLeft: '8px' }}>
+                      {selectedItems.length} {selectedItems.length === 1 ? 'item' : 'items'} · {selectedItems.reduce((a, b) => a + b.quantity, 0)} qty
+                    </span>
+                  </h2>
+                  {selectedItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setCart({})}
+                      style={{ background: '#fff5f5', color: '#c62828', border: '1px solid #ffcdd2', borderRadius: '8px', padding: '4px 10px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
+                    >
+                      Clear All
+                    </button>
+                  )}
+                </div>
+
+                {selectedItems.length === 0 ? (
+                  <div style={{ padding: '24px', textAlign: 'center', color: '#4c757d', fontSize: '13px', background: '#f5fafb', borderRadius: '12px', border: '1px dashed #cde2e6' }}>
+                    No food items selected yet. Use <strong>+</strong> above to add items.
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ ...s.menuList, maxHeight: '280px' }}>
+                      {selectedItems.map((item) => (
+                        <div key={`sel-${item.id}`} style={s.menuRow}>
+                          <div style={{ flex: 1, minWidth: 0, paddingRight: '10px' }}>
+                            <div style={s.menuName}>{item.name}</div>
+                            <div style={s.menuMeta}>
+                              {item.category} · {money(item.price)} × {item.quantity} = <strong style={{ color: '#0e3b43' }}>{money(Number(item.price) * item.quantity)}</strong>
+                            </div>
+                          </div>
+                          <div style={s.qtyWrap}>
+                            <button type="button" style={s.qtyBtn} onClick={() => setQty(item.id, -1)}>−</button>
+                            <span style={s.qtyVal}>{item.quantity}</span>
+                            <button type="button" style={s.qtyBtn} onClick={() => setQty(item.id, 1)}>+</button>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${item.name}`}
+                              title="Remove item"
+                              onClick={() => setCart((prev) => {
+                                const copy = { ...prev };
+                                delete copy[item.id];
+                                return copy;
+                              })}
+                              style={{ ...s.qtyBtn, borderColor: '#ffcdd2', background: '#fff5f5', color: '#c62828', marginLeft: '2px' }}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ ...s.summaryBox, marginTop: '12px', marginBottom: 0 }}>
+                      <div style={{ ...s.summaryTotal, borderTop: 'none', paddingTop: 0, fontSize: '15px' }}>
+                        <span>{dateMode === 'range' && dayCount > 1 ? `Items Total (${money(orderTotal)} / day)` : 'Selected Items Total'}</span>
+                        <span>{money(orderTotal * (dateMode === 'range' ? dayCount : 1))}</span>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </form>
