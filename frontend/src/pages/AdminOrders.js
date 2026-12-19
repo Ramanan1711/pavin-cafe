@@ -831,6 +831,181 @@ export default function AdminOrders() {
     setExpandedBatches((prev) => ({ ...prev, [batchId]: !prev[batchId] }));
   };
 
+  const approvedRows = displayRows.filter((row) => row.orders.every((m) => m.invoice_approved));
+  const pendingApprovalRows = displayRows.filter((row) => !row.orders.every((m) => m.invoice_approved));
+
+  const renderOrdersTable = (rows, emptyMsg) => {
+    if (rows.length === 0) {
+      return <div style={{ ...s.empty, padding: '28px' }}>{emptyMsg}</div>;
+    }
+    return (
+      <div style={s.tableWrap}>
+        <table style={s.table}>
+          <thead>
+            <tr style={s.tableHeader}>
+              <th style={s.th}>Bill No</th>
+              <th style={s.th}>Client / Project</th>
+              <th style={s.th}>Food Type &amp; Count</th>
+              <th style={s.th}>Order Date &amp; Time</th>
+              <th style={s.th}>Items</th>
+              <th style={s.th}>Total</th>
+              <th style={s.th}>Status</th>
+              <th style={s.th}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const o = row.first;
+              const isBatch = row.isBatch;
+              const isExpanded = isBatch && !!expandedBatches[row.batchId];
+              const collectedCnt = row.orders.filter((m) => m.status === 'collected').length;
+              const batchStatus = isBatch
+                ? (collectedCnt === row.orders.length
+                    ? 'collected'
+                    : collectedCnt > 0
+                      ? `${collectedCnt}/${row.orders.length} collected`
+                      : o.status)
+                : o.status;
+              return (
+                <React.Fragment key={row.key}>
+                  <tr style={s.tr}>
+                    <td style={s.td}>
+                      <strong>{row.first.bill_number}</strong>
+                      {isBatch && (
+                        <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b656e', background: '#eaf5f6', padding: '2px 7px', borderRadius: '999px' }}>
+                            Sequential ({row.orders.length} days)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleBatchExpand(row.batchId)}
+                            style={{ background: 'none', border: 'none', color: '#1b656e', fontSize: '11px', fontWeight: '700', cursor: 'pointer', padding: 0 }}
+                          >
+                            {isExpanded ? '▲ Hide days' : '▼ Show days'}
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                    <td style={s.td}>
+                      <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b656e', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        {o.order_category || 'Client'}
+                      </span>
+                      <div><strong>{o.client_name}</strong></div>
+                      <div style={{ fontSize: '12px', color: '#4c757d' }}>
+                        {[o.admin_name, o.admin_pis].filter(Boolean).join(' · ') || o.member_name || '-'}
+                      </div>
+                    </td>
+                    <td style={s.td}>
+                      <div><strong>{o.food_type || '-'}</strong></div>
+                      <div style={{ fontSize: '12px', color: '#1b656e', fontWeight: '700' }}>
+                        Count: {o.quantity_count || 1}
+                      </div>
+                    </td>
+                    <td style={s.td}>
+                      {isBatch
+                        ? `${fmtDate(row.first.order_date)} – ${fmtDate(row.last.order_date)}`
+                        : fmtDate(o.order_date)}<br />
+                      <span style={{ fontSize: '12px', color: '#1b656e' }}>{o.order_time}</span>
+                    </td>
+                    <td style={s.td}>
+                      {(o.items || []).map((i) => `${i.item_name} ×${i.quantity}`).join(', ')}
+                    </td>
+                    <td style={s.td}>
+                      {(() => {
+                        const disc = Number(row.first.discount_amount || 0);
+                        const net = Math.max(0, row.total - disc);
+                        return (
+                          <>
+                            <strong>{money(net)}</strong>
+                            {disc > 0 && (
+                              <div style={{ fontSize: '11px', color: '#1b7a46', fontWeight: '600' }}>
+                                Disc: -{money(disc)}
+                              </div>
+                            )}
+                            {isBatch && disc === 0 && (
+                              <div style={{ fontSize: '11px', color: '#4c757d' }}>
+                                ({money(getOrderTotal(o))} × {row.orders.length}d)
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </td>
+                    <td style={s.td}>
+                      <span style={{
+                        ...s.badge,
+                        background: batchStatus === 'collected' ? '#1b7a46'
+                          : batchStatus === 'cancelled' ? '#c62828'
+                          : batchStatus === 'preparing' ? '#1b656e'
+                          : batchStatus === 'ready' ? '#2e7d32'
+                          : '#e65100',
+                      }}>
+                        {batchStatus}
+                      </span>
+                    </td>
+                    <td style={{ ...s.td, textAlign: 'center' }}>
+                      <button
+                        type="button"
+                        aria-label="Order actions"
+                        style={s.menuDotBtn}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          if (openMenu?.row?.key === row.key) {
+                            setOpenMenu(null);
+                          } else {
+                            const menuHeight = 220;
+                            const openUp = rect.bottom + menuHeight > window.innerHeight;
+                            setOpenMenu({
+                              row,
+                              top: openUp ? Math.max(8, rect.top - menuHeight) : rect.bottom + 4,
+                              right: Math.max(8, window.innerWidth - rect.right),
+                            });
+                          }
+                        }}
+                      >
+                        ⋮
+                      </button>
+                    </td>
+                  </tr>
+                  {isExpanded && row.orders.map((sub) => (
+                    <tr key={`sub-${sub.id}`} style={{ ...s.tr, background: '#f7fbfc' }}>
+                      <td style={{ ...s.td, paddingLeft: '28px', fontSize: '12px' }}>↳ <strong>{sub.bill_number}</strong></td>
+                      <td style={{ ...s.td, fontSize: '12px', color: '#4c757d' }}>{sub.client_name}</td>
+                      <td style={{ ...s.td, fontSize: '12px' }}>{sub.food_type} · Count: {sub.quantity_count || 1}</td>
+                      <td style={{ ...s.td, fontSize: '12px' }}>{fmtDate(sub.order_date)} · {sub.order_time}</td>
+                      <td style={{ ...s.td, fontSize: '12px' }}>
+                        {(sub.items || []).map((i) => `${i.item_name} ×${i.quantity}`).join(', ')}
+                      </td>
+                      <td style={{ ...s.td, fontSize: '12px' }}>{money(getOrderTotal(sub))}</td>
+                      <td style={s.td}>
+                        <span style={{
+                          ...s.badge,
+                          background: sub.status === 'collected' ? '#1b7a46'
+                            : sub.status === 'cancelled' ? '#c62828'
+                            : sub.status === 'preparing' ? '#1b656e'
+                            : sub.status === 'ready' ? '#2e7d32'
+                            : '#e65100',
+                        }}>
+                          {sub.status}
+                        </span>
+                      </td>
+                      <td style={s.td}>
+                        <button type="button" style={s.actionBtn} onClick={() => setQrOrder(sub)}>
+                          🔍 QR
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
   return (
     <div style={s.container}>
       <div style={s.header}>
@@ -1261,171 +1436,29 @@ export default function AdminOrders() {
               <div style={s.empty}>Loading admin orders...</div>
             ) : filteredOrders.length === 0 ? (
               <div style={s.empty}>No admin orders found.</div>
-            ) : (
-              <div style={s.tableWrap}>
-                <table style={s.table}>
-                  <thead>
-                    <tr style={s.tableHeader}>
-                      <th style={s.th}>Bill No</th>
-                      <th style={s.th}>Client / Project</th>
-                      <th style={s.th}>Food Type &amp; Count</th>
-                      <th style={s.th}>Order Date &amp; Time</th>
-                      <th style={s.th}>Items</th>
-                      <th style={s.th}>Total</th>
-                      <th style={s.th}>Status</th>
-                      <th style={s.th}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {displayRows.map((row) => {
-                      const o = row.first;
-                      const isBatch = row.isBatch;
-                      const isExpanded = isBatch && !!expandedBatches[row.batchId];
-                      const collectedCnt = row.orders.filter((m) => m.status === 'collected').length;
-                      const batchStatus = isBatch
-                        ? (collectedCnt === row.orders.length
-                            ? 'collected'
-                            : collectedCnt > 0
-                              ? `${collectedCnt}/${row.orders.length} collected`
-                              : o.status)
-                        : o.status;
-                      return (
-                        <React.Fragment key={row.key}>
-                          <tr style={s.tr}>
-                            <td style={s.td}>
-                              <strong>{row.first.bill_number}</strong>
-                              {isBatch && (
-                                <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                                  <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b656e', background: '#eaf5f6', padding: '2px 7px', borderRadius: '999px' }}>
-                                    Sequential ({row.orders.length} days)
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleBatchExpand(row.batchId)}
-                                    style={{ background: 'none', border: 'none', color: '#1b656e', fontSize: '11px', fontWeight: '700', cursor: 'pointer', padding: 0 }}
-                                  >
-                                    {isExpanded ? '▲ Hide days' : '▼ Show days'}
-                                  </button>
-                                </div>
-                              )}
-                            </td>
-                            <td style={s.td}>
-                              <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b656e', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                {o.order_category || 'Client'}
-                              </span>
-                              <div><strong>{o.client_name}</strong></div>
-                              <div style={{ fontSize: '12px', color: '#4c757d' }}>
-                                {[o.admin_name, o.admin_pis].filter(Boolean).join(' · ') || o.member_name || '-'}
-                              </div>
-                            </td>
-                            <td style={s.td}>
-                              <div><strong>{o.food_type || '-'}</strong></div>
-                              <div style={{ fontSize: '12px', color: '#1b656e', fontWeight: '700' }}>
-                                Count: {o.quantity_count || 1}
-                              </div>
-                            </td>
-                            <td style={s.td}>
-                              {isBatch
-                                ? `${fmtDate(row.first.order_date)} – ${fmtDate(row.last.order_date)}`
-                                : fmtDate(o.order_date)}<br />
-                              <span style={{ fontSize: '12px', color: '#1b656e' }}>{o.order_time}</span>
-                            </td>
-                            <td style={s.td}>
-                              {(o.items || []).map((i) => `${i.item_name} ×${i.quantity}`).join(', ')}
-                            </td>
-                            <td style={s.td}>
-                              {(() => {
-                                const disc = Number(row.first.discount_amount || 0);
-                                const net = Math.max(0, row.total - disc);
-                                return (
-                                  <>
-                                    <strong>{money(net)}</strong>
-                                    {disc > 0 && (
-                                      <div style={{ fontSize: '11px', color: '#1b7a46', fontWeight: '600' }}>
-                                        Disc: -{money(disc)}
-                                      </div>
-                                    )}
-                                    {isBatch && disc === 0 && (
-                                      <div style={{ fontSize: '11px', color: '#4c757d' }}>
-                                        ({money(getOrderTotal(o))} × {row.orders.length}d)
-                                      </div>
-                                    )}
-                                  </>
-                                );
-                              })()}
-                            </td>
-                            <td style={s.td}>
-                              <span style={{
-                                ...s.badge,
-                                background: batchStatus === 'collected' ? '#1b7a46'
-                                  : batchStatus === 'cancelled' ? '#c62828'
-                                  : batchStatus === 'preparing' ? '#1b656e'
-                                  : batchStatus === 'ready' ? '#2e7d32'
-                                  : '#e65100',
-                              }}>
-                                {batchStatus}
-                              </span>
-                            </td>
-                            <td style={{ ...s.td, textAlign: 'center' }}>
-                              <button
-                                type="button"
-                                aria-label="Order actions"
-                                style={s.menuDotBtn}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  const rect = e.currentTarget.getBoundingClientRect();
-                                  if (openMenu?.row?.key === row.key) {
-                                    setOpenMenu(null);
-                                  } else {
-                                    const menuHeight = 220;
-                                    const openUp = rect.bottom + menuHeight > window.innerHeight;
-                                    setOpenMenu({
-                                      row,
-                                      top: openUp ? Math.max(8, rect.top - menuHeight) : rect.bottom + 4,
-                                      right: Math.max(8, window.innerWidth - rect.right),
-                                    });
-                                  }
-                                }}
-                              >
-                                ⋮
-                              </button>
-                            </td>
-                          </tr>
-                          {isExpanded && row.orders.map((sub) => (
-                            <tr key={`sub-${sub.id}`} style={{ ...s.tr, background: '#f7fbfc' }}>
-                              <td style={{ ...s.td, paddingLeft: '28px', fontSize: '12px' }}>↳ <strong>{sub.bill_number}</strong></td>
-                              <td style={{ ...s.td, fontSize: '12px', color: '#4c757d' }}>{sub.client_name}</td>
-                              <td style={{ ...s.td, fontSize: '12px' }}>{sub.food_type} · Count: {sub.quantity_count || 1}</td>
-                              <td style={{ ...s.td, fontSize: '12px' }}>{fmtDate(sub.order_date)} · {sub.order_time}</td>
-                              <td style={{ ...s.td, fontSize: '12px' }}>
-                                {(sub.items || []).map((i) => `${i.item_name} ×${i.quantity}`).join(', ')}
-                              </td>
-                              <td style={{ ...s.td, fontSize: '12px' }}>{money(getOrderTotal(sub))}</td>
-                              <td style={s.td}>
-                                <span style={{
-                                  ...s.badge,
-                                  background: sub.status === 'collected' ? '#1b7a46'
-                                    : sub.status === 'cancelled' ? '#c62828'
-                                    : sub.status === 'preparing' ? '#1b656e'
-                                    : sub.status === 'ready' ? '#2e7d32'
-                                    : '#e65100',
-                                }}>
-                                  {sub.status}
-                                </span>
-                              </td>
-                              <td style={s.td}>
-                                <button type="button" style={s.actionBtn} onClick={() => setQrOrder(sub)}>
-                                  🔍 QR
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </React.Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
+            ) : isSuperAdmin ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                <div>
+                  <h3 style={{ margin: '0 0 10px', fontSize: '15px', fontWeight: '700', color: '#1b7a46', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span>✅ Invoice Approved</span>
+                    <span style={{ fontSize: '12px', background: '#e8f5e9', color: '#1b7a46', padding: '2px 9px', borderRadius: '999px' }}>
+                      {approvedRows.length}
+                    </span>
+                  </h3>
+                  {renderOrdersTable(approvedRows, 'No approved invoices yet.')}
+                </div>
+                <div>
+                  <h3 style={{ margin: '0 0 10px', fontSize: '15px', fontWeight: '700', color: '#92400e', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span>⏳ Pending Approval</span>
+                    <span style={{ fontSize: '12px', background: '#fef3c7', color: '#92400e', padding: '2px 9px', borderRadius: '999px' }}>
+                      {pendingApprovalRows.length}
+                    </span>
+                  </h3>
+                  {renderOrdersTable(pendingApprovalRows, 'No invoices pending approval.')}
+                </div>
               </div>
+            ) : (
+              renderOrdersTable(displayRows, 'No admin orders found.')
             )}
           </>
         )}
