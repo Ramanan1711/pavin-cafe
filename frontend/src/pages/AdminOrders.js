@@ -1018,7 +1018,20 @@ export default function AdminOrders() {
             <h1 style={s.headerTitle}>Admin Orders (Client / Project)</h1>
           </div>
         </div>
-        <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
+        {isSuperAdmin ? (
+          <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
+        ) : (
+          <button
+            style={s.backBtn}
+            onClick={() => {
+              localStorage.removeItem('token');
+              localStorage.removeItem('user');
+              navigate('/login', { replace: true });
+            }}
+          >
+            Logout
+          </button>
+        )}
       </div>
 
       <div style={s.tabs}>

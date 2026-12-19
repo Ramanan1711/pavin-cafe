@@ -50,34 +50,6 @@ function getStoredAuth() {
   }
 }
 
-function roleHomePath(role) {
-  if (role === 'admin') return '/admin';
-  if (role === 'kitchen') return '/kitchen';
-  if (role === 'tv') return '/tv';
-  return '/menu';
-}
-
-const RootRedirect = () => {
-  const { token, user } = getStoredAuth();
-  return <Navigate to={token ? roleHomePath(user.role) : '/login'} replace />;
-};
-
-const LoginRoute = () => {
-  const { token, user } = getStoredAuth();
-  return token ? <Navigate to={roleHomePath(user.role)} replace /> : <Login />;
-};
-
-const PrivateRoute = ({ children }) => {
-  const { token } = getStoredAuth();
-  return token ? children : <Navigate to="/login" replace />;
-};
-
-const AdminRoute = ({ children }) => {
-  const { token, user } = getStoredAuth();
-  if (!token) return <Navigate to="/login" replace />;
-  return user.role === 'admin' ? children : <Navigate to="/menu" replace />;
-};
-
 const isSuperAdminUser = (user) => Boolean(
   user?.role === 'admin' && (
     user?.is_super_admin === true ||
@@ -86,16 +58,56 @@ const isSuperAdminUser = (user) => Boolean(
   )
 );
 
+const isRegularAdminUser = (user) => user?.role === 'admin' && !isSuperAdminUser(user);
+
+function roleHomePath(user) {
+  if (user?.role === 'admin') return isSuperAdminUser(user) ? '/admin' : '/admin-orders';
+  if (user?.role === 'kitchen') return '/kitchen';
+  if (user?.role === 'tv') return '/tv';
+  return '/menu';
+}
+
+const RootRedirect = () => {
+  const { token, user } = getStoredAuth();
+  return <Navigate to={token ? roleHomePath(user) : '/login'} replace />;
+};
+
+const LoginRoute = () => {
+  const { token, user } = getStoredAuth();
+  return token ? <Navigate to={roleHomePath(user)} replace /> : <Login />;
+};
+
+const PrivateRoute = ({ children }) => {
+  const { token, user } = getStoredAuth();
+  if (!token) return <Navigate to="/login" replace />;
+  if (isRegularAdminUser(user)) return <Navigate to="/admin-orders" replace />;
+  return children;
+};
+
+const AdminOrderRoute = ({ children }) => {
+  const { token, user } = getStoredAuth();
+  if (!token) return <Navigate to="/login" replace />;
+  return user.role === 'admin' ? children : <Navigate to="/menu" replace />;
+};
+
+const AdminRoute = ({ children }) => {
+  const { token, user } = getStoredAuth();
+  if (!token) return <Navigate to="/login" replace />;
+  if (user.role !== 'admin') return <Navigate to="/menu" replace />;
+  return isSuperAdminUser(user) ? children : <Navigate to="/admin-orders" replace />;
+};
+
 const SuperAdminRoute = ({ children }) => {
   const { token, user } = getStoredAuth();
   if (!token) return <Navigate to="/login" replace />;
   if (user.role !== 'admin') return <Navigate to="/menu" replace />;
-  return isSuperAdminUser(user) ? children : <Navigate to="/admin" replace />;
+  return isSuperAdminUser(user) ? children : <Navigate to="/admin-orders" replace />;
 };
 
 const TvRoute = ({ children }) => {
   const { token, user } = getStoredAuth();
   if (!token) return <Navigate to="/login" replace />;
+  if (isRegularAdminUser(user)) return <Navigate to="/admin-orders" replace />;
   return ['tv', 'kitchen', 'admin'].includes(user.role) ? children : <Navigate to="/menu" replace />;
 };
 
@@ -111,7 +123,7 @@ function App() {
         <Route path="/orders" element={<PrivateRoute><Orders /></PrivateRoute>} />
         <Route path="/kitchen" element={<PrivateRoute><Kitchen /></PrivateRoute>} />
         <Route path="/admin" element={<AdminRoute><Admin /></AdminRoute>} />
-        <Route path="/admin-orders" element={<AdminRoute><AdminOrders /></AdminRoute>} />
+        <Route path="/admin-orders" element={<AdminOrderRoute><AdminOrders /></AdminOrderRoute>} />
         <Route path="/billing" element={<AdminRoute><Billing /></AdminRoute>} />
         <Route path="/preorder-admin" element={<AdminRoute><PreorderAdmin /></AdminRoute>} />
         <Route path="/customers" element={<AdminRoute><Customers /></AdminRoute>} />

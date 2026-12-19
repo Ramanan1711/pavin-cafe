@@ -27,10 +27,17 @@ export default function Login() {
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('user', JSON.stringify(res.data.user));
       toast.success('Welcome back!');
-      const role = res.data.user.role;
-      if (role === 'admin') navigate('/admin');
-      else if (role === 'kitchen') navigate('/kitchen');
-      else if (role === 'tv') navigate('/tv');
+      const u = res.data.user;
+      const isSuperAdmin = Boolean(
+        u.role === 'admin' && (
+          u.is_super_admin === true ||
+          Number(u.id) === 24 ||
+          String(u.email || '').toLowerCase() === 'admin@pavincafeteria.com'
+        )
+      );
+      if (u.role === 'admin') navigate(isSuperAdmin ? '/admin' : '/admin-orders');
+      else if (u.role === 'kitchen') navigate('/kitchen');
+      else if (u.role === 'tv') navigate('/tv');
       else navigate('/menu');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Login failed');
