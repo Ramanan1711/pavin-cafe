@@ -214,7 +214,13 @@ exports.login = async (req, res) => {
 
     res.json({
       token: signAuthToken(user),
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        is_super_admin: Boolean(user.is_super_admin),
+      },
     });
   } catch (err) {
     console.error('login error:', err.message);

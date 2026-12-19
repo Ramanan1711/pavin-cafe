@@ -24,14 +24,22 @@ export default function RoleManagement() {
   const currentUser = (() => {
     try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; }
   })();
+  const isSuperAdmin = Boolean(
+    currentUser?.role === 'admin' && (
+      currentUser?.is_super_admin === true ||
+      Number(currentUser?.id) === 24 ||
+      String(currentUser?.email || '').toLowerCase() === 'admin@pavincafeteria.com'
+    )
+  );
 
   const loadAdmins = useCallback(() => {
+    if (!isSuperAdmin) { setLoading(false); return; }
     setLoading(true);
     API.get('/customers/admins')
       .then((res) => setUsers(res.data || []))
-      .catch(() => toast.error('Could not load role accounts'))
+      .catch((err) => toast.error(err.response?.data?.message || 'Could not load role accounts'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [isSuperAdmin]);
 
   useEffect(() => { loadAdmins(); }, [loadAdmins]);
 
@@ -93,6 +101,15 @@ export default function RoleManagement() {
       </div>
 
       <div style={s.body}>
+        {!isSuperAdmin ? (
+          <div style={{ ...s.card, maxWidth: '520px', margin: '40px auto', textAlign: 'center' }}>
+            <h2 style={s.cardTitle}>🔒 Super Admin Access Required</h2>
+            <p style={s.muted}>Only the Super Admin (admin@pavincafeteria.com) can access Role Management.</p>
+            <button type="button" style={{ ...s.primaryBtn, marginTop: '14px' }} onClick={() => navigate('/admin')}>
+              ← Back to Admin
+            </button>
+          </div>
+        ) : (
         <div style={s.grid}>
           <form onSubmit={handleCreate} style={s.card}>
             <h2 style={s.cardTitle}>➕ Create Admin</h2>
@@ -180,11 +197,12 @@ export default function RoleManagement() {
                           <span style={{ ...s.badge, background: ROLE_COLORS[u.role] || '#154d55' }}>
                             {u.role}
                           </span>
+                          {u.is_super_admin && <span style={s.superTag}>⭐ Super Admin</span>}
                           {isSelf && <span style={s.youTag}>You</span>}
                         </div>
                         <div style={s.userMeta}>{u.email}{u.phone ? ` · ${u.phone}` : ''}</div>
                       </div>
-                      {!isSelf && (
+                      {!isSelf && !u.is_super_admin && (
                         <button type="button" style={s.removeBtn} onClick={() => handleDelete(u)}>
                           Remove
                         </button>
@@ -196,6 +214,7 @@ export default function RoleManagement() {
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );
@@ -231,6 +250,7 @@ const s = {
   userMeta: { fontSize: '12px', color: '#4c757d', marginTop: '3px' },
   badge: { padding: '2px 9px', borderRadius: '999px', color: 'white', fontSize: '11px', fontWeight: '700', textTransform: 'uppercase' },
   youTag: { padding: '2px 8px', borderRadius: '999px', background: '#d6ecf4', color: '#0e3b43', fontSize: '11px', fontWeight: '700' },
+  superTag: { padding: '2px 9px', borderRadius: '999px', background: '#fef3c7', color: '#92400e', border: '1px solid #f59e0b', fontSize: '11px', fontWeight: '700' },
   removeBtn: { padding: '6px 12px', background: '#fff5f5', color: '#c62828', border: '1px solid #ffcdd2', borderRadius: '8px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
   muted: { color: '#4c757d', fontSize: '14px' },
 };

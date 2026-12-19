@@ -78,6 +78,21 @@ const AdminRoute = ({ children }) => {
   return user.role === 'admin' ? children : <Navigate to="/menu" replace />;
 };
 
+const isSuperAdminUser = (user) => Boolean(
+  user?.role === 'admin' && (
+    user?.is_super_admin === true ||
+    Number(user?.id) === 24 ||
+    String(user?.email || '').toLowerCase() === 'admin@pavincafeteria.com'
+  )
+);
+
+const SuperAdminRoute = ({ children }) => {
+  const { token, user } = getStoredAuth();
+  if (!token) return <Navigate to="/login" replace />;
+  if (user.role !== 'admin') return <Navigate to="/menu" replace />;
+  return isSuperAdminUser(user) ? children : <Navigate to="/admin" replace />;
+};
+
 const TvRoute = ({ children }) => {
   const { token, user } = getStoredAuth();
   if (!token) return <Navigate to="/login" replace />;
@@ -112,7 +127,7 @@ function App() {
         <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
         <Route path="/tv" element={<TvRoute><TVDisplay /></TvRoute>} />
         <Route path="/tv-display" element={<TvRoute><TVDisplay /></TvRoute>} />
-        <Route path="/roles" element={<AdminRoute><RoleManagement /></AdminRoute>} />
+        <Route path="/roles" element={<SuperAdminRoute><RoleManagement /></SuperAdminRoute>} />
       </Routes>
     </BrowserRouter>
   );

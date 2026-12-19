@@ -88,6 +88,16 @@ export default function Admin() {
 
   const availableCount = menuItems.filter((i) => i.is_available).length;
   const totalOrderValue = orders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+  const currentUser = (() => {
+    try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; }
+  })();
+  const isSuperAdmin = Boolean(
+    currentUser?.role === 'admin' && (
+      currentUser?.is_super_admin === true ||
+      Number(currentUser?.id) === 24 ||
+      String(currentUser?.email || '').toLowerCase() === 'admin@pavincafeteria.com'
+    )
+  );
 
   return (
     <div className="admin-page">
@@ -99,7 +109,9 @@ export default function Admin() {
                 <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" className="admin-logo-img" />
               </div>
               <div>
-                <p className="admin-kicker">Pavin Cafeteria</p>
+                <p className="admin-kicker">
+                  Pavin Cafeteria {isSuperAdmin ? '· ⭐ Super Admin' : ''}
+                </p>
                 <h1 className="admin-title">Admin Control Center</h1>
               </div>
             </div>
@@ -116,7 +128,9 @@ export default function Admin() {
             <button type="button" className="admin-nav-pill" onClick={() => navigate('/kitchen')}>🍳 Kitchen</button>
             <button type="button" className="admin-nav-pill" onClick={() => navigate('/billing')}>🧾 Billing</button>
             <button type="button" className="admin-nav-pill" onClick={() => navigate('/tv')}>📺 TV Board</button>
-            <button type="button" className="admin-nav-pill" onClick={() => navigate('/roles')}>🛡️ Role</button>
+            {isSuperAdmin && (
+              <button type="button" className="admin-nav-pill" onClick={() => navigate('/roles')}>🛡️ Role</button>
+            )}
           </nav>
         </div>
       </header>

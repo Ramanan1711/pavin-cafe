@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const pool = require('../config/db');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || JWT_SECRET.length < 32) {
@@ -35,8 +36,23 @@ function requireRole(...roles) {
 const requireStaff = requireRole('admin', 'kitchen');
 const requireAdmin = requireRole('admin');
 
+async function requireSuperAdmin(req, res, next) {
+  if (!req.user) return res.status(401).json({ message: 'Authentication required' });
+  if (req.user.role !== 'admin') return res.status(403).json({ message: 'Forbidden' });
+  try {
+    const result = await pool.query('SELECT is_super_admin FROM users WHERE id = $1', [req.user.id]);
+    if (!result.rows[0]?.is_super_admin) {
+      return res.status(403).json({ message: 'Super Admin access required' });
+    }
+    next();
+  } catch {
+    res.status(500).json({ message: 'Could not verify admin privileges' });
+  }
+}
+
 module.exports = auth;
 module.exports.auth = auth;
 module.exports.requireRole = requireRole;
 module.exports.requireStaff = requireStaff;
 module.exports.requireAdmin = requireAdmin;
+module.exports.requireSuperAdmin = requireSuperAdmin;
