@@ -864,7 +864,7 @@ export default function AdminOrders() {
 
                 <label style={s.label}>Category *</label>
                 <select
-                  style={{ ...s.input, background: 'white' }}
+                  style={s.select}
                   value={orderCategory}
                   onChange={(e) => setOrderCategory(e.target.value)}
                 >
@@ -885,7 +885,7 @@ export default function AdminOrders() {
                   <div style={{ flex: 1 }}>
                     <label style={s.label}>Food Type *</label>
                     <select
-                      style={{ ...s.input, background: 'white' }}
+                      style={s.select}
                       value={foodType}
                       onChange={(e) => setFoodType(e.target.value)}
                     >
@@ -1655,6 +1655,23 @@ const s = {
   cardTitle: { margin: '0 0 14px', fontSize: '17px', fontWeight: '700', color: '#0e3b43' },
   label: { display: 'block', fontSize: '12px', fontWeight: '700', color: '#154d55', marginBottom: '6px', marginTop: '10px', textTransform: 'uppercase' },
   input: { width: '100%', padding: '10px 12px', border: '1.5px solid #cde2e6', borderRadius: '9px', fontSize: '14px', color: '#0e3b43', boxSizing: 'border-box' },
+  select: {
+    width: '100%',
+    padding: '10px 36px 10px 12px',
+    border: '1.5px solid #cde2e6',
+    borderRadius: '9px',
+    fontSize: '14px',
+    color: '#0e3b43',
+    boxSizing: 'border-box',
+    backgroundColor: 'white',
+    backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23154d55' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E\")",
+    backgroundRepeat: 'no-repeat',
+    backgroundPosition: 'right 12px center',
+    backgroundSize: '16px 16px',
+    appearance: 'none',
+    WebkitAppearance: 'none',
+    cursor: 'pointer',
+  },
   row2: { display: 'flex', gap: '12px' },
   chip: { padding: '6px 12px', borderRadius: '999px', border: '1px solid #cde2e6', background: '#f5fafb', color: '#154d55', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
   chipActive: { padding: '6px 12px', borderRadius: '999px', border: '1px solid #1b656e', background: '#1b656e', color: 'white', fontSize: '12px', fontWeight: '700', cursor: 'pointer' },
