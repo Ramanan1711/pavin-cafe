@@ -756,11 +756,36 @@ export default function AdminOrders() {
     XLSX.writeFile(wb, `Admin_Orders_Report_${todayStr()}.xlsx`);
   };
 
-  const filteredMenu = menuItems.filter((m) =>
-    !itemSearch.trim() ||
-    m.name.toLowerCase().includes(itemSearch.trim().toLowerCase()) ||
-    (m.category || '').toLowerCase().includes(itemSearch.trim().toLowerCase())
-  );
+  const matchesFoodType = (category, type) => {
+    const cat = String(category || '').trim().toLowerCase();
+    const ft = String(type || '').trim().toLowerCase();
+    if (!ft) return true;
+    if (ft === 'breakfast') return cat === 'breakfast';
+    if (ft === 'lunch') return cat === 'lunch';
+    if (ft === 'dinner') return cat === 'dinner';
+    if (ft === 'snacks') {
+      return ['snacks', 'snack', 'veg starter', 'chicken starter', 'egg starter', 'seafood starter', 'chinese'].some(
+        (k) => cat.includes(k)
+      );
+    }
+    if (ft === 'beverages') {
+      return ['beverage', 'drink', 'juice', 'tea', 'coffee', 'milkshake'].some((k) => cat.includes(k));
+    }
+    if (ft === 'other') {
+      return !['breakfast', 'lunch', 'dinner'].includes(cat);
+    }
+    return cat === ft || cat.includes(ft);
+  };
+
+  const filteredMenu = menuItems.filter((m) => {
+    if (!matchesFoodType(m.category, foodType)) return false;
+    if (!itemSearch.trim()) return true;
+    const q = itemSearch.trim().toLowerCase();
+    return (
+      m.name.toLowerCase().includes(q) ||
+      (m.category || '').toLowerCase().includes(q)
+    );
+  });
 
   const collectedOrders = filteredOrders.filter((o) => o.status === 'collected');
   const pendingOrders = filteredOrders.filter((o) => o.status === 'pending');
@@ -1082,15 +1107,24 @@ export default function AdminOrders() {
             </div>
 
             <div style={s.card}>
-              <h2 style={s.cardTitle}>3. Select Food Items</h2>
+              <h2 style={s.cardTitle}>
+                3. Select Food Items
+                <span style={{ fontSize: '12px', fontWeight: '600', color: '#1b656e', background: '#eaf5f6', padding: '2px 9px', borderRadius: '999px', marginLeft: '8px' }}>
+                  {foodType} · {filteredMenu.length}
+                </span>
+              </h2>
               <input
                 style={{ ...s.input, marginBottom: '12px' }}
-                placeholder="Search menu items by name or category..."
+                placeholder={`Search ${foodType} items...`}
                 value={itemSearch}
                 onChange={(e) => setItemSearch(e.target.value)}
               />
               <div style={s.menuList}>
-                {filteredMenu.map((item) => {
+                {filteredMenu.length === 0 ? (
+                  <div style={{ padding: '28px', textAlign: 'center', color: '#4c757d', fontSize: '13px' }}>
+                    No {foodType} items found.
+                  </div>
+                ) : filteredMenu.map((item) => {
                   const qty = cart[item.id] || 0;
                   return (
                     <div key={item.id} style={s.menuRow}>
