@@ -92,7 +92,8 @@ exports.createAdminOrder = async (req, res) => {
          RETURNING id, bill_number, batch_id, order_category, client_name, member_name, member_phone,
                    food_type, quantity_count, admin_name, admin_pis, admin_phone,
                    order_date::text AS order_date, order_time, notes,
-                   total_amount, qr_token, status, collected_at, created_at`,
+                   total_amount, qr_token, status, collected_at,
+                   invoice_approved, invoice_approved_at, invoice_approved_by, created_at`,
         [
           tempBill,
           batchId,
@@ -173,7 +174,9 @@ exports.listAdminOrders = async (req, res) => {
       `SELECT o.id, o.bill_number, o.batch_id, o.order_category, o.client_name, o.member_name, o.member_phone,
               o.food_type, o.quantity_count, o.admin_name, o.admin_pis, o.admin_phone,
               o.order_date::text AS order_date, o.order_time, o.notes, o.total_amount,
-              o.qr_token, o.status, o.collected_at, o.created_at,
+              o.qr_token, o.status, o.collected_at,
+              COALESCE(o.invoice_approved, FALSE) AS invoice_approved,
+              o.invoice_approved_at, o.invoice_approved_by, o.created_at,
               COALESCE(
                 json_agg(
                   json_build_object(
@@ -208,7 +211,9 @@ exports.scanAdminOrder = async (req, res) => {
       `SELECT id, bill_number, batch_id, order_category, client_name, member_name, member_phone,
               food_type, quantity_count, admin_name, admin_pis, admin_phone,
               order_date::text AS order_date, order_time, notes, total_amount,
-              qr_token, status, collected_at, created_at
+              qr_token, status, collected_at,
+              COALESCE(invoice_approved, FALSE) AS invoice_approved,
+              invoice_approved_at, invoice_approved_by, created_at
        FROM admin_orders
        WHERE qr_token = $1`,
       [token]
@@ -272,7 +277,9 @@ exports.collectAdminOrder = async (req, res) => {
        RETURNING id, bill_number, batch_id, order_category, client_name, member_name, member_phone,
                  food_type, quantity_count, admin_name, admin_pis, admin_phone,
                  order_date::text AS order_date, order_time, notes, total_amount,
-                 qr_token, status, collected_at, created_at`,
+                 qr_token, status, collected_at,
+                 COALESCE(invoice_approved, FALSE) AS invoice_approved,
+                 invoice_approved_at, invoice_approved_by, created_at`,
       [id]
     );
     const itemsRes = await pool.query(
@@ -283,6 +290,46 @@ exports.collectAdminOrder = async (req, res) => {
   } catch (err) {
     console.error('collectAdminOrder error:', err.message);
     res.status(500).json({ message: 'Could not collect admin order' });
+  }
+};
+
+// POST /api/orders/admin-orders/:id/approve-invoice — Super Admin only.
+exports.approveAdminOrderInvoice = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const existing = await pool.query(
+      'SELECT id, bill_number, batch_id, COALESCE(invoice_approved, FALSE) AS invoice_approved FROM admin_orders WHERE id = $1',
+      [id]
+    );
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ message: 'Admin order not found' });
+    }
+    const row = existing.rows[0];
+    if (row.batch_id) {
+      await pool.query(
+        `UPDATE admin_orders
+         SET invoice_approved = TRUE, invoice_approved_at = NOW(), invoice_approved_by = $1
+         WHERE batch_id = $2`,
+        [req.user.id, row.batch_id]
+      );
+    } else {
+      await pool.query(
+        `UPDATE admin_orders
+         SET invoice_approved = TRUE, invoice_approved_at = NOW(), invoice_approved_by = $1
+         WHERE id = $2`,
+        [req.user.id, id]
+      );
+    }
+    res.json({
+      success: true,
+      id: row.id,
+      bill_number: row.bill_number,
+      batch_id: row.batch_id,
+      invoice_approved: true,
+    });
+  } catch (err) {
+    console.error('approveAdminOrderInvoice error:', err.message);
+    res.status(500).json({ message: 'Could not approve invoice' });
   }
 };
 

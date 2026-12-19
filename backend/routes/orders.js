@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
-const { requireStaff, requireRole, requireAdmin } = require('../middleware/auth');
+const { requireStaff, requireRole, requireAdmin, requireSuperAdmin } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const orderController = require('../controllers/orderController');
@@ -30,6 +30,7 @@ router.get('/admin-orders', auth, requireAdmin, adminOrderController.listAdminOr
 router.get('/admin-orders/scan/:token', auth, requireStaff, validate(schemas.scanToken), adminOrderController.scanAdminOrder);
 router.patch('/admin-orders/:id/status', auth, requireStaff, validate(schemas.orderStatus), adminOrderController.updateAdminOrderStatus);
 router.post('/admin-orders/:id/collect', auth, requireStaff, validate(schemas.idParam), adminOrderController.collectAdminOrder);
+router.post('/admin-orders/:id/approve-invoice', auth, requireSuperAdmin, validate(schemas.idParam), adminOrderController.approveAdminOrderInvoice);
 
 router.get('/:id/details', auth, validate(schemas.idParam), orderController.getOrderDetails);
 

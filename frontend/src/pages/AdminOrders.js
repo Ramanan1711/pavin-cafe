@@ -81,6 +81,17 @@ const loadLogoDataUrl = () => new Promise((resolve) => {
 
 export default function AdminOrders() {
   const navigate = useNavigate();
+  const currentUser = (() => {
+    try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; }
+  })();
+  const isSuperAdmin = Boolean(
+    currentUser?.role === 'admin' && (
+      currentUser?.is_super_admin === true ||
+      Number(currentUser?.id) === 24 ||
+      String(currentUser?.email || '').toLowerCase() === 'admin@pavincafeteria.com'
+    )
+  );
+  const [approvingId, setApprovingId] = useState(null);
   const [tab, setTab] = useState('create'); // 'create' | 'list'
   const [menuItems, setMenuItems] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -260,7 +271,25 @@ export default function AdminOrders() {
     }
   };
 
+  const approveInvoice = async (order) => {
+    const label = order.bill_number || `#${order.id}`;
+    if (!window.confirm(`Approve invoice ${label} so it becomes visible to regular Admins?`)) return;
+    setApprovingId(order.id);
+    try {
+      await API.post(`/orders/admin-orders/${order.id}/approve-invoice`);
+      toast.success(`Invoice ${label} approved!`);
+      loadOrders();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not approve invoice');
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
   const downloadInvoice = async (order) => {
+    if (!isSuperAdmin && !order.invoice_approved) {
+      return toast.error('Invoice is pending Super Admin approval');
+    }
     const doc = new jsPDF();
     const logoData = await loadLogoDataUrl();
     const batchOrders = order.batch_id
@@ -1044,17 +1073,46 @@ export default function AdminOrders() {
                               </span>
                             </td>
                             <td style={s.td}>
-                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
                                 <button type="button" style={s.actionBtn} onClick={() => setQrOrder(o)}>
                                   {isBatch ? `🔍 QRs (${row.orders.length})` : '🔍 QR'}
                                 </button>
-                                <button
-                                  type="button"
-                                  style={{ ...s.actionBtn, background: batchStatus === 'collected' ? '#1b7a46' : '#4c757d' }}
-                                  onClick={() => downloadInvoice(o)}
-                                >
-                                  {isBatch ? `📄 Invoice (${row.orders.length}d)` : '📄 Invoice'}
-                                </button>
+                                {row.orders.every((m) => m.invoice_approved) ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      style={{ ...s.actionBtn, background: '#1b7a46' }}
+                                      onClick={() => downloadInvoice(o)}
+                                    >
+                                      {isBatch ? `📄 Invoice (${row.orders.length}d)` : '📄 Invoice'}
+                                    </button>
+                                    <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b7a46', background: '#e8f5e9', padding: '2px 7px', borderRadius: '999px' }}>
+                                      ✓ Approved
+                                    </span>
+                                  </>
+                                ) : isSuperAdmin ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={approvingId === o.id}
+                                      style={{ ...s.actionBtn, background: '#d97706', opacity: approvingId === o.id ? 0.6 : 1 }}
+                                      onClick={() => approveInvoice(o)}
+                                    >
+                                      {approvingId === o.id ? 'Approving...' : '✅ Approve'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      style={{ ...s.actionBtn, background: '#4c757d' }}
+                                      onClick={() => downloadInvoice(o)}
+                                    >
+                                      {isBatch ? `📄 Invoice (${row.orders.length}d)` : '📄 Invoice'}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <span style={{ fontSize: '11px', fontWeight: '700', color: '#92400e', background: '#fef3c7', border: '1px solid #f59e0b', padding: '4px 9px', borderRadius: '999px' }}>
+                                    ⏳ Pending Approval
+                                  </span>
+                                )}
                               </div>
                             </td>
                           </tr>
