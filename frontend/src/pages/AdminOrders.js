@@ -126,6 +126,18 @@ export default function AdminOrders() {
   const [search, setSearch] = useState('');
   const [qrOrder, setQrOrder] = useState(null);
   const [expandedBatches, setExpandedBatches] = useState({});
+  const [openMenu, setOpenMenu] = useState(null); // { row, top, right }
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const close = () => setOpenMenu(null);
+    window.addEventListener('click', close);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [openMenu]);
 
   const loadOrders = useCallback(() => {
     setLoading(true);
@@ -1253,65 +1265,29 @@ export default function AdminOrders() {
                                 {batchStatus}
                               </span>
                             </td>
-                            <td style={s.td}>
-                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                                <button type="button" style={s.actionBtn} onClick={() => setQrOrder(o)}>
-                                  {isBatch ? `🔍 QRs (${row.orders.length})` : '🔍 QR'}
-                                </button>
-                                {row.orders.every((m) => m.invoice_approved) ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      style={{ ...s.actionBtn, background: '#1b7a46' }}
-                                      onClick={() => downloadInvoice(o)}
-                                    >
-                                      {isBatch ? `📄 Invoice (${row.orders.length}d)` : '📄 Invoice'}
-                                    </button>
-                                    <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b7a46', background: '#e8f5e9', padding: '2px 7px', borderRadius: '999px' }}>
-                                      ✓ Approved
-                                    </span>
-                                  </>
-                                ) : isSuperAdmin ? (
-                                  row.orders.every((m) => m.invoice_generated) ? (
-                                    <>
-                                      <button
-                                        type="button"
-                                        disabled={approvingId === o.id}
-                                        style={{ ...s.actionBtn, background: '#1b7a46', opacity: approvingId === o.id ? 0.6 : 1 }}
-                                        onClick={() => approveInvoice(o)}
-                                      >
-                                        {approvingId === o.id ? 'Approving...' : '✅ Approve Invoice'}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        style={{ ...s.actionBtn, background: '#4c757d' }}
-                                        onClick={() => downloadInvoice(o)}
-                                      >
-                                        {isBatch ? `📄 Invoice (${row.orders.length}d)` : '📄 Invoice'}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        style={{ ...s.actionBtn, background: '#d97706' }}
-                                        onClick={() => openGenerateInvoice(o)}
-                                      >
-                                        ✏️ Edit
-                                      </button>
-                                    </>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      style={{ ...s.actionBtn, background: '#d97706' }}
-                                      onClick={() => openGenerateInvoice(o)}
-                                    >
-                                      🧾 Generate Invoice
-                                    </button>
-                                  )
-                                ) : (
-                                  <span style={{ fontSize: '11px', fontWeight: '700', color: '#92400e', background: '#fef3c7', border: '1px solid #f59e0b', padding: '4px 9px', borderRadius: '999px' }}>
-                                    ⏳ Pending Approval
-                                  </span>
-                                )}
-                              </div>
+                            <td style={{ ...s.td, textAlign: 'center' }}>
+                              <button
+                                type="button"
+                                aria-label="Order actions"
+                                style={s.menuDotBtn}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  if (openMenu?.row?.key === row.key) {
+                                    setOpenMenu(null);
+                                  } else {
+                                    const menuHeight = 220;
+                                    const openUp = rect.bottom + menuHeight > window.innerHeight;
+                                    setOpenMenu({
+                                      row,
+                                      top: openUp ? Math.max(8, rect.top - menuHeight) : rect.bottom + 4,
+                                      right: Math.max(8, window.innerWidth - rect.right),
+                                    });
+                                  }
+                                }}
+                              >
+                                ⋮
+                              </button>
                             </td>
                           </tr>
                           {isExpanded && row.orders.map((sub) => (
@@ -1353,6 +1329,107 @@ export default function AdminOrders() {
           </>
         )}
       </div>
+
+      {openMenu && (() => {
+        const { row, top, right } = openMenu;
+        const o = row.first;
+        const isBatch = row.isBatch;
+        const allApproved = row.orders.every((m) => m.invoice_approved);
+        const allGenerated = row.orders.every((m) => m.invoice_generated);
+        const disc = Number(o.discount_amount || 0);
+        return (
+          <div
+            style={{ ...s.actionMenu, top: `${top}px`, right: `${right}px` }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={s.actionMenuHeader}>
+              <div style={{ fontWeight: '700', color: '#0e3b43', fontSize: '13px' }}>
+                {o.bill_number}
+              </div>
+              <div style={{ fontSize: '11px', color: '#4c757d', marginTop: '2px' }}>
+                {o.client_name} · {isBatch ? `${row.orders.length} days` : fmtDate(o.order_date)}
+              </div>
+              <div style={{ marginTop: '6px', display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                {allApproved ? (
+                  <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b7a46', background: '#e8f5e9', padding: '2px 7px', borderRadius: '999px' }}>
+                    ✓ Invoice Approved
+                  </span>
+                ) : allGenerated ? (
+                  <span style={{ fontSize: '10px', fontWeight: '700', color: '#154d55', background: '#eaf5f6', padding: '2px 7px', borderRadius: '999px' }}>
+                    🧾 Generated · Awaiting Approval
+                  </span>
+                ) : (
+                  <span style={{ fontSize: '10px', fontWeight: '700', color: '#92400e', background: '#fef3c7', padding: '2px 7px', borderRadius: '999px' }}>
+                    ⏳ Pending Approval
+                  </span>
+                )}
+                {disc > 0 && (
+                  <span style={{ fontSize: '10px', fontWeight: '700', color: '#1b7a46', background: '#e8f5e9', padding: '2px 7px', borderRadius: '999px' }}>
+                    Disc: -{money(disc)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              style={s.actionMenuItem}
+              onClick={() => { setOpenMenu(null); setQrOrder(o); }}
+            >
+              🔍 {isBatch ? `View QRs (${row.orders.length} days)` : 'View QR'}
+            </button>
+
+            {allApproved ? (
+              <button
+                type="button"
+                style={{ ...s.actionMenuItem, color: '#1b7a46', fontWeight: '700' }}
+                onClick={() => { setOpenMenu(null); downloadInvoice(o); }}
+              >
+                📄 {isBatch ? `Download Invoice (${row.orders.length}d)` : 'Download Invoice'}
+              </button>
+            ) : isSuperAdmin ? (
+              allGenerated ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={approvingId === o.id}
+                    style={{ ...s.actionMenuItem, color: '#1b7a46', fontWeight: '700' }}
+                    onClick={() => { setOpenMenu(null); approveInvoice(o); }}
+                  >
+                    {approvingId === o.id ? 'Approving...' : '✅ Approve Invoice'}
+                  </button>
+                  <button
+                    type="button"
+                    style={s.actionMenuItem}
+                    onClick={() => { setOpenMenu(null); downloadInvoice(o); }}
+                  >
+                    📄 {isBatch ? `Preview Invoice (${row.orders.length}d)` : 'Preview Invoice'}
+                  </button>
+                  <button
+                    type="button"
+                    style={{ ...s.actionMenuItem, color: '#b45309' }}
+                    onClick={() => { setOpenMenu(null); openGenerateInvoice(o); }}
+                  >
+                    ✏️ Edit Discount / Invoice
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  style={{ ...s.actionMenuItem, color: '#b45309', fontWeight: '700' }}
+                  onClick={() => { setOpenMenu(null); openGenerateInvoice(o); }}
+                >
+                  🧾 Generate Invoice
+                </button>
+              )
+            ) : (
+              <div style={{ ...s.actionMenuItem, color: '#92400e', cursor: 'default', fontSize: '12px' }}>
+                ⏳ Waiting for Super Admin approval
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {qrOrder && (() => {
         const siblings = qrOrder.batch_id
@@ -1580,6 +1657,10 @@ const s = {
   td: { padding: '12px 16px', fontSize: '13px', color: '#0e3b43', verticalAlign: 'middle' },
   badge: { padding: '4px 10px', borderRadius: '999px', color: 'white', fontSize: '11px', fontWeight: '700', textTransform: 'uppercase' },
   actionBtn: { padding: '6px 11px', background: '#1b656e', color: 'white', border: 'none', borderRadius: '8px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
+  menuDotBtn: { width: '34px', height: '34px', borderRadius: '8px', border: '1px solid #cde2e6', background: '#f5fafb', color: '#0e3b43', fontSize: '18px', fontWeight: '700', lineHeight: 1, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
+  actionMenu: { position: 'fixed', zIndex: 200, width: '240px', background: 'white', borderRadius: '12px', border: '1px solid #cde2e6', boxShadow: '0 12px 32px rgba(11, 45, 51, 0.18)', overflow: 'hidden', textAlign: 'left' },
+  actionMenuHeader: { padding: '10px 14px', background: '#f5fafb', borderBottom: '1px solid #e6f1f3' },
+  actionMenuItem: { width: '100%', padding: '10px 14px', background: 'white', border: 'none', borderBottom: '1px solid #f0f6f7', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#0e3b43', cursor: 'pointer', display: 'block' },
   empty: { padding: '48px', textAlign: 'center', background: 'white', borderRadius: '16px', border: '1px solid #d5e8eb', color: '#4c757d' },
   modal: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(9,36,41,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '16px' },
   modalContent: { background: 'white', borderRadius: '18px', padding: '28px', width: '100%', maxWidth: '420px', textAlign: 'center' },
