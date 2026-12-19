@@ -1436,7 +1436,7 @@ export default function AdminOrders() {
               <div style={s.empty}>Loading admin orders...</div>
             ) : filteredOrders.length === 0 ? (
               <div style={s.empty}>No admin orders found.</div>
-            ) : isSuperAdmin ? (
+            ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                 <div>
                   <h3 style={{ margin: '0 0 10px', fontSize: '15px', fontWeight: '700', color: '#1b7a46', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1457,8 +1457,6 @@ export default function AdminOrders() {
                   {renderOrdersTable(pendingApprovalRows, 'No invoices pending approval.')}
                 </div>
               </div>
-            ) : (
-              renderOrdersTable(displayRows, 'No admin orders found.')
             )}
           </>
         )}
