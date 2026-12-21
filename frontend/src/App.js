@@ -84,6 +84,14 @@ const PrivateRoute = ({ children }) => {
   return children;
 };
 
+const MenuRoute = ({ children }) => {
+  const { token, user } = getStoredAuth();
+  const isGuest = !token && localStorage.getItem('guestMode') === 'true';
+  if (!token && !isGuest) return <Navigate to="/login" replace />;
+  if (token && isRegularAdminUser(user)) return <Navigate to="/admin-orders" replace />;
+  return children;
+};
+
 const AdminOrderRoute = ({ children }) => {
   const { token, user } = getStoredAuth();
   if (!token) return <Navigate to="/login" replace />;
@@ -119,7 +127,7 @@ function App() {
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginRoute />} />
         <Route path="/signup" element={<Signup />} />
-        <Route path="/menu" element={<PrivateRoute><Menu /></PrivateRoute>} />
+        <Route path="/menu" element={<MenuRoute><Menu /></MenuRoute>} />
         <Route path="/orders" element={<PrivateRoute><Orders /></PrivateRoute>} />
         <Route path="/kitchen" element={<PrivateRoute><Kitchen /></PrivateRoute>} />
         <Route path="/admin" element={<AdminRoute><Admin /></AdminRoute>} />
