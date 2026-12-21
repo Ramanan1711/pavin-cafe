@@ -75,25 +75,6 @@ export default function AdminScreen({ navigation }) {
     }
   };
 
-  const clearKOTs = () => {
-    Alert.alert('Clear KOTs', 'Clear all pending KOTs? This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Clear KOTs',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await API.post('/orders/clear-kot');
-            await fetchOrders();
-            Alert.alert('Done', 'Pending KOTs cleared.');
-          } catch (err) {
-            Alert.alert('Error', err.response?.data?.message || 'Could not clear KOTs.');
-          }
-        },
-      },
-    ]);
-  };
-
   const toggleItem = async (id) => {
     const res = await API.patch(`/menu/${id}/toggle`);
     setMenuItems(menuItems.map(i => i.id === id ? res.data : i));
@@ -196,16 +177,10 @@ export default function AdminScreen({ navigation }) {
               </TouchableOpacity>
             </View>
           </View>
-          <View style={styles.menuActionRow}>
-            <TouchableOpacity style={[styles.addItemBtn, styles.inlineBtn, { flex: 1, marginBottom: 0 }]} onPress={openAddItem}>
-              <Ionicons name="add" size={18} color={Colors.white} />
-              <Text style={styles.addItemBtnText}>Add Item</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.clearKotBtn, styles.inlineBtn]} onPress={clearKOTs}>
-              <Ionicons name="trash-outline" size={16} color={Colors.white} />
-              <Text style={styles.addItemBtnText}>Clear KOTs</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity style={[styles.addItemBtn, styles.inlineBtn]} onPress={openAddItem}>
+            <Ionicons name="add" size={18} color={Colors.white} />
+            <Text style={styles.addItemBtnText}>Add Item</Text>
+          </TouchableOpacity>
           <TextInput
             style={styles.filterInput}
             placeholder="Search menu items..."
@@ -440,8 +415,6 @@ const styles = StyleSheet.create({
   menuItemCat: { fontSize: 13, color: Colors.subtext },
   menuCardActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   addItemBtn: { backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginBottom: 14 },
-  menuActionRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
-  clearKotBtn: { backgroundColor: Colors.error, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center' },
   filterInput: {
     backgroundColor: Colors.white,
     borderWidth: 1.5,
