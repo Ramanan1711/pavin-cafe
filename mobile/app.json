@@ -23,7 +23,10 @@
       },
       "versionCode": 13,
       "permissions": [
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.INTERNET"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
@@ -66,8 +69,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "4e6f04ff-97f1-489d-b218-d07b3d6c211f"
+        "projectId": "d01f1577-2492-4b7f-880c-746a8ef1de8a"
       }
-    }
+    },
+    "owner": "ajayramanan"
   }
 }
