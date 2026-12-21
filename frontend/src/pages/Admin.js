@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import API from '../api';
 import toast from 'react-hot-toast';
 import AdminReports from '../components/AdminReports';
 import AdminFeedback from '../components/AdminFeedback';
+import AdminShell from '../components/AdminShell';
 import './Admin.css';
 
 export default function Admin() {
@@ -13,7 +13,6 @@ export default function Admin() {
   const [newItem, setNewItem] = useState({ name: '', description: '', price: '', category: '' });
   const [editItem, setEditItem] = useState(null);
   const [editForm, setEditForm] = useState({ name: '', description: '', price: '', category: '' });
-  const navigate = useNavigate();
 
   useEffect(() => {
     API.get('/menu/admin').then(res => setMenuItems(res.data));
@@ -77,8 +76,6 @@ export default function Admin() {
     toast.success('All items turned OFF');
   };
 
-  const logout = () => { localStorage.clear(); navigate('/login'); };
-
   const statusColor = (status) => {
     if (status === 'pending') return '#ff9800';
     if (status === 'preparing') return '#31929b';
@@ -100,42 +97,11 @@ export default function Admin() {
   );
 
   return (
-    <div className="admin-page">
-      <header className="admin-hero">
-        <div className="admin-hero-inner">
-          <div className="admin-top-row">
-            <div className="admin-brand-group">
-              <div className="admin-logo-badge">
-                <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" className="admin-logo-img" />
-              </div>
-              <div>
-                <p className="admin-kicker">
-                  Pavin Cafeteria {isSuperAdmin ? '· ⭐ Super Admin' : ''}
-                </p>
-                <h1 className="admin-title">Admin Control Center</h1>
-              </div>
-            </div>
-            <button type="button" className="admin-logout-btn" onClick={logout}>Logout</button>
-          </div>
-
-          <nav className="admin-nav-strip" aria-label="Admin sections">
-            <button type="button" className="admin-nav-pill is-featured" onClick={() => navigate('/meal-plans')}>🍽️ Meal Plans</button>
-            <button type="button" className="admin-nav-pill is-featured" onClick={() => navigate('/admin-orders')}>📋 Admin Order</button>
-            <button type="button" className="admin-nav-pill" onClick={() => navigate('/preorder-groups')}>📦 Pre-order Groups</button>
-            <button type="button" className="admin-nav-pill" onClick={() => navigate('/quantity-control')}>📊 Quantity</button>
-            <button type="button" className="admin-nav-pill" onClick={() => navigate('/customers')}>👥 Customers</button>
-            <button type="button" className="admin-nav-pill" onClick={() => navigate('/slots')}>🕐 Slots</button>
-            <button type="button" className="admin-nav-pill" onClick={() => navigate('/kitchen')}>🍳 Kitchen</button>
-            <button type="button" className="admin-nav-pill" onClick={() => navigate('/billing')}>🧾 Billing</button>
-            <button type="button" className="admin-nav-pill" onClick={() => navigate('/tv')}>📺 TV Board</button>
-            {isSuperAdmin && (
-              <button type="button" className="admin-nav-pill" onClick={() => navigate('/roles')}>🛡️ Role</button>
-            )}
-          </nav>
-        </div>
-      </header>
-
-      <main className="admin-main">
+    <AdminShell
+      title="Admin Dashboard"
+      subtitle={`Pavin Cafeteria${isSuperAdmin ? ' · Super Admin' : ''}`}
+    >
+      <div className="admin-main" style={{ padding: 0 }}>
         <section className="admin-kpi-grid" aria-label="Summary metrics">
           <div className="admin-kpi-card">
             <span className="admin-kpi-label">Menu Items</span>
@@ -274,7 +240,7 @@ export default function Admin() {
 
         {tab === 'reports' && <AdminReports />}
         {tab === 'feedback' && <AdminFeedback />}
-      </main>
+      </div>
 
       {editItem && (
         <div className="admin-modal">
@@ -295,6 +261,6 @@ export default function Admin() {
           </div>
         </div>
       )}
-    </div>
+    </AdminShell>
   );
 }

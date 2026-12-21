@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import API from '../api';
+import AdminShell from '../components/AdminShell';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -9,7 +9,6 @@ export default function Customers() {
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
 
   useEffect(() => {
     API.get('/customers').then(res => {
@@ -63,17 +62,18 @@ export default function Customers() {
     doc.save('Pavin_Cafeteria_Customers.pdf');
   };
 
-  if (loading) return <div style={s.loading}>Loading customers...</div>;
+  if (loading) return (
+    <AdminShell title="Customers" subtitle="Customer directory & order history" flush>
+      <div style={s.loading}>Loading customers...</div>
+    </AdminShell>
+  );
 
   return (
-    <div style={s.container}>
-      <div style={s.header}>
-        <h1 style={s.headerTitle}>👥 Customers</h1>
-        <div style={s.headerRight}>
-          <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
-        </div>
-      </div>
-
+    <AdminShell
+      title="Customers"
+      subtitle="Customer directory & order history"
+      flush
+    >
       <div style={s.toolbar}>
         <div style={s.stats}>
           <div style={s.statChip}>Total: {customers.length} customers</div>
@@ -135,7 +135,7 @@ export default function Customers() {
           </div>
         )}
       </div>
-    </div>
+    </AdminShell>
   );
 }
 

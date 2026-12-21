@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import API from '../api';
+import AdminShell from '../components/AdminShell';
 import toast from 'react-hot-toast';
 
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snacks', 'Dinner'];
@@ -16,7 +16,6 @@ export default function SlotManagement() {
     end_time: '',
     is_active: true,
   });
-  const navigate = useNavigate();
 
   useEffect(() => {
     fetchSlots();
@@ -76,15 +75,14 @@ export default function SlotManagement() {
   }, {});
 
   return (
-    <div style={s.container}>
-      <div style={s.header}>
-        <h1 style={s.headerTitle}>🕐 Slot Management</h1>
-        <div style={s.headerRight}>
-          <button style={s.addBtn} onClick={() => { setEditSlot(null); setShowForm(true); }}>+ New Slot</button>
-          <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
-        </div>
-      </div>
-
+    <AdminShell
+      title="Slot Management"
+      subtitle="Pickup time slots for meals & pre-orders"
+      flush
+      headerRight={
+        <button style={s.addBtn} onClick={() => { setEditSlot(null); setShowForm(true); }}>+ New Slot</button>
+      }
+    >
       <div style={s.infoBar}>
         💡 Create pickup slots for each meal type. Customers select their slot when pre-ordering.
       </div>
@@ -171,7 +169,7 @@ export default function SlotManagement() {
           </div>
         </div>
       )}
-    </div>
+    </AdminShell>
   );
 }
 

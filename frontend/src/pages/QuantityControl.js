@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import API from '../api';
+import AdminShell from '../components/AdminShell';
 import toast from 'react-hot-toast';
 
 export default function QuantityControl() {
@@ -9,7 +9,6 @@ export default function QuantityControl() {
   const [isUnlimited, setIsUnlimited] = useState(true);
   const [dailyQty, setDailyQty] = useState('');
   const [restock, setRestock] = useState({ item: null, qty: '' });
-  const navigate = useNavigate();
 
   useEffect(() => {
     fetchItems();
@@ -51,12 +50,11 @@ export default function QuantityControl() {
   const categories = [...new Set(items.map(i => i.category))];
 
   return (
-    <div style={s.container}>
-      <div style={s.header}>
-        <h1 style={s.headerTitle}>📊 Quantity Control</h1>
-        <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
-      </div>
-
+    <AdminShell
+      title="Quantity Control"
+      subtitle="Daily stock limits & live remaining counts"
+      flush
+    >
       <div style={s.infoBar}>
         💡 Set daily quantity for limited items. Quantities reset at midnight automatically.
       </div>
@@ -178,7 +176,7 @@ export default function QuantityControl() {
           </div>
         </div>
       )}
-    </div>
+    </AdminShell>
   );
 }
 

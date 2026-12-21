@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import API from '../api';
+import AdminShell from '../components/AdminShell';
 
 const ROLE_COLORS = {
   admin: '#154d55',
@@ -86,20 +87,11 @@ export default function RoleManagement() {
   };
 
   return (
-    <div style={s.container}>
-      <div style={s.header}>
-        <div style={s.headerBrand}>
-          <div style={s.logoBadge}>
-            <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" style={s.logoImg} />
-          </div>
-          <div>
-            <p style={s.headerKicker}>Pavin Cafeteria</p>
-            <h1 style={s.headerTitle}>Role &amp; Admin Provisioning</h1>
-          </div>
-        </div>
-        <button type="button" style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
-      </div>
-
+    <AdminShell
+      title="Role & Admin Provisioning"
+      subtitle="Manage Super Admin & Admin accounts"
+      flush
+    >
       <div style={s.body}>
         {!isSuperAdmin ? (
           <div style={{ ...s.card, maxWidth: '520px', margin: '40px auto', textAlign: 'center' }}>
@@ -216,7 +208,7 @@ export default function RoleManagement() {
         </div>
         )}
       </div>
-    </div>
+    </AdminShell>
   );
 }
 

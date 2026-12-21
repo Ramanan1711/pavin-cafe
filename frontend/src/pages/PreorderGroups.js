@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import API from '../api';
+import AdminShell from '../components/AdminShell';
 import toast from 'react-hot-toast';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -46,7 +46,6 @@ export default function PreorderGroups() {
     preorder_start: '', preorder_end: '', pickup_date: '', pickup_slot: SLOTS[1],
     live_start: '', live_end: ''
   });
-  const navigate = useNavigate();
 
   useEffect(() => {
     fetchGroups();
@@ -167,23 +166,14 @@ export default function PreorderGroups() {
   };
 
   return (
-    <div style={s.container}>
-      <div style={s.header}>
-        <div style={s.headerBrand}>
-          <div style={s.logoBadge}>
-            <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" style={s.logoImg} />
-          </div>
-          <div>
-            <p style={s.headerKicker}>Pavin Cafeteria</p>
-            <h1 style={s.headerTitle}>Pre-order Groups</h1>
-          </div>
-        </div>
-        <div style={s.headerRight}>
-          <button style={s.addBtn} onClick={openNewGroup}>+ New Group</button>
-          <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
-        </div>
-      </div>
-
+    <AdminShell
+      title="Pre-order Groups"
+      subtitle="Manage meal groups, schedules & items"
+      flush
+      headerRight={
+        <button style={s.addBtn} onClick={openNewGroup}>+ New Group</button>
+      }
+    >
       <div style={s.body}>
         <div style={s.statsGrid}>
           <div style={s.statCard}>
@@ -407,7 +397,7 @@ export default function PreorderGroups() {
           </div>
         </div>
       )}
-    </div>
+    </AdminShell>
   );
 }
 

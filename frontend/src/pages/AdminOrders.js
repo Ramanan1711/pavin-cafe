@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import API from '../api';
+import AdminShell from '../components/AdminShell';
 
 const todayStr = () => {
   const pad = (n) => String(n).padStart(2, '0');
@@ -83,7 +83,6 @@ const loadLogoDataUrl = () => new Promise((resolve) => {
 });
 
 export default function AdminOrders() {
-  const navigate = useNavigate();
   const currentUser = (() => {
     try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; }
   })();
@@ -1011,33 +1010,11 @@ export default function AdminOrders() {
   };
 
   return (
-    <div style={s.container}>
-      <div style={s.header}>
-        <div style={s.headerBrand}>
-          <div style={s.logoBadge}>
-            <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" style={s.logoImg} />
-          </div>
-          <div>
-            <p style={s.headerKicker}>Pavin Cafeteria</p>
-            <h1 style={s.headerTitle}>Admin Orders (Client / Project)</h1>
-          </div>
-        </div>
-        {isSuperAdmin ? (
-          <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
-        ) : (
-          <button
-            style={s.backBtn}
-            onClick={() => {
-              localStorage.removeItem('token');
-              localStorage.removeItem('user');
-              navigate('/login', { replace: true });
-            }}
-          >
-            Logout
-          </button>
-        )}
-      </div>
-
+    <AdminShell
+      title="Admin Orders"
+      subtitle="Client / Project Bulk Orders & Invoices"
+      flush
+    >
       <div style={s.tabs}>
         <button style={tab === 'create' ? s.tabActive : s.tab} onClick={() => setTab('create')}>
           ➕ Create Admin Order
@@ -1770,7 +1747,7 @@ export default function AdminOrders() {
           </div>
         );
       })()}
-    </div>
+    </AdminShell>
   );
 }
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api';
+import AdminShell from '../components/AdminShell';
 import toast from 'react-hot-toast';
 
 export default function Billing() {
@@ -70,22 +71,11 @@ export default function Billing() {
   const categoryEmoji = { Breakfast: '🌅', Lunch: '🍱', Snacks: '🍔', Beverages: '🥤', Desserts: '🍰' };
 
   return (
-    <div style={s.root}>
-      {/* TOP BAR */}
-      <div style={s.topBar}>
-        <div style={s.topBarLeft}>
-          <span style={s.logo}>🍽️</span>
-          <div>
-            <div style={s.appName}>Pavin Cafeteria</div>
-            <div style={s.appSub}>Billing Desk</div>
-          </div>
-        </div>
-        <div style={s.topBarRight}>
-          <span style={s.clock}>{new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
-          <button style={s.logoutBtn} onClick={() => { localStorage.clear(); navigate('/login'); }}>Logout</button>
-        </div>
-      </div>
-
+    <AdminShell
+      title="Counter Billing"
+      subtitle={new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Kolkata' })}
+      flush
+    >
       {/* MAIN BODY */}
       <div style={s.body}>
 
@@ -250,7 +240,7 @@ export default function Billing() {
           #printBill { position: absolute; left: 0; top: 0; width: 100%; }
         }
       `}</style>
-    </div>
+    </AdminShell>
   );
 }
 

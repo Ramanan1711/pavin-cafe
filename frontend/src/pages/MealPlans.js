@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import API from '../api';
+import AdminShell from '../components/AdminShell';
 import toast from 'react-hot-toast';
 
 // ---------------------------------------------------------------------------
@@ -166,7 +166,6 @@ export default function MealPlans() {
   const [tab, setTab] = useState('active');
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
 
   // Create tab
   const [form, setForm] = useState(emptyForm);
@@ -772,22 +771,11 @@ export default function MealPlans() {
   };
 
   return (
-    <div style={s.container}>
-      <div style={s.header}>
-        <div style={s.headerBrand}>
-          <div style={s.logoBadge}>
-            <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" style={s.logoImg} />
-          </div>
-          <div>
-            <p style={s.headerKicker}>Pavin Cafeteria</p>
-            <h1 style={s.headerTitle}>Meal Plans &amp; Wallet Hub</h1>
-          </div>
-        </div>
-        <div style={s.headerRight}>
-          <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin</button>
-        </div>
-      </div>
-
+    <AdminShell
+      title="Meal Plans & Wallet Hub"
+      subtitle="Subsidy plans, subscribers, floors & reports"
+      flush
+    >
       <div style={s.tabs}>
         <button style={tab === 'active' ? s.tabActive : s.tab} onClick={() => setTab('active')}>Active Plans</button>
         <button style={tab === 'create' ? s.tabActive : s.tab} onClick={() => setTab('create')}>Create Plan</button>
@@ -1612,7 +1600,7 @@ export default function MealPlans() {
           </div>
         </div>
       )}
-    </div>
+    </AdminShell>
   );
 }
 
