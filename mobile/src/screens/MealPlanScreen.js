@@ -512,7 +512,13 @@ export default function MealPlanScreen({ navigation }) {
         {/* Balance card */}
         <SectionCard style={styles.walletCard}>
           <Text style={styles.walletLabel}>Wallet Balance</Text>
-          <Text style={styles.walletBalance}>{fmt(wallet?.balance || 0)}</Text>
+          <Text
+            style={[
+              styles.walletBalance,
+              { color: Number(wallet?.balance || 0) < 0 ? Colors.error : Colors.success },
+            ]}>
+            {fmt(wallet?.balance || 0)}
+          </Text>
           {!!wallet?.updated_at && (
             <Text style={styles.walletUpdated}>Updated {fmtDateTime(wallet.updated_at)}</Text>
           )}
