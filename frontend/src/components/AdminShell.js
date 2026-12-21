@@ -9,7 +9,7 @@ const Icon = ({ name, size = 18 }) => {
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: '2',
+    strokeWidth: '1.85',
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
     'aria-hidden': true,
@@ -18,10 +18,10 @@ const Icon = ({ name, size = 18 }) => {
     case 'grid':
       return (
         <svg {...props}>
-          <rect x="3" y="3" width="7" height="7" rx="1.5" />
-          <rect x="14" y="3" width="7" height="7" rx="1.5" />
-          <rect x="3" y="14" width="7" height="7" rx="1.5" />
-          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          <rect x="3" y="3" width="7" height="7" rx="1.75" />
+          <rect x="14" y="3" width="7" height="7" rx="1.75" />
+          <rect x="3" y="14" width="7" height="7" rx="1.75" />
+          <rect x="14" y="14" width="7" height="7" rx="1.75" />
         </svg>
       );
     case 'briefcase':
@@ -107,12 +107,11 @@ const Icon = ({ name, size = 18 }) => {
           <path d="m9 12 2 2 4-4" />
         </svg>
       );
-    case 'menu':
+    case 'sidebar':
       return (
         <svg {...props}>
-          <line x1="4" y1="6" x2="20" y2="6" />
-          <line x1="4" y1="12" x2="20" y2="12" />
-          <line x1="4" y1="18" x2="20" y2="18" />
+          <rect x="3" y="3" width="18" height="18" rx="2.5" />
+          <line x1="9" y1="3" x2="9" y2="21" />
         </svg>
       );
     case 'close':
@@ -128,6 +127,15 @@ const Icon = ({ name, size = 18 }) => {
           <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
           <polyline points="16 17 21 12 16 7" />
           <line x1="21" y1="12" x2="9" y2="12" />
+        </svg>
+      );
+    case 'calendar':
+      return (
+        <svg {...props}>
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
         </svg>
       );
     default:
@@ -154,11 +162,10 @@ export function isSuperAdminUser(user) {
 }
 
 /**
- * Shared Pavin Cafeteria Admin Sidebar + Sticky Header Shell (mirrors Mobile AdminShell).
+ * Executive Pavin Cafeteria Admin Shell — seamless dark-teal sidebar + frosted glass header.
  */
 export default function AdminShell({
   title,
-  subtitle = 'Pavin Cafeteria',
   headerRight = null,
   flush = false,
   children,
@@ -187,7 +194,7 @@ export default function AdminShell({
   const sections = isSuperAdmin
     ? [
         {
-          title: 'Overview & Orders',
+          title: 'Overview',
           items: [
             { path: '/admin', label: 'Admin Dashboard', icon: 'grid' },
             { path: '/admin-orders', label: 'Admin Orders', icon: 'briefcase' },
@@ -243,6 +250,13 @@ export default function AdminShell({
     .map((p) => p[0]?.toUpperCase() || '')
     .join('') || 'A';
 
+  const todayLabel = new Date().toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'Asia/Kolkata',
+  });
+
   return (
     <div className="as-layout">
       <div
@@ -261,7 +275,10 @@ export default function AdminShell({
           </div>
           <div className="as-brand-text">
             <p className="as-brand-title">Pavin Cafeteria</p>
-            <p className="as-brand-sub">{isSuperAdmin ? 'Super Admin Console' : 'Admin Console'}</p>
+            <span className="as-role-chip">
+              <span className="as-role-dot" />
+              {isSuperAdmin ? 'Super Admin' : 'Admin'}
+            </span>
           </div>
           <button
             type="button"
@@ -269,7 +286,7 @@ export default function AdminShell({
             onClick={() => setMobileOpen(false)}
             aria-label="Close navigation"
           >
-            <Icon name="close" size={18} />
+            <Icon name="close" size={16} />
           </button>
         </div>
 
@@ -291,10 +308,9 @@ export default function AdminShell({
                     }}
                   >
                     <span className="as-nav-icon">
-                      <Icon name={item.icon} size={18} />
+                      <Icon name={item.icon} size={17} />
                     </span>
                     <span className="as-nav-label">{item.label}</span>
-                    {active && <span className="as-active-dot" />}
                   </button>
                 );
               })}
@@ -307,12 +323,12 @@ export default function AdminShell({
             <div className="as-avatar" aria-hidden="true">{initials}</div>
             <div className="as-user-meta">
               <div className="as-user-name">{user?.name || 'Admin'}</div>
-              <div className="as-user-role">{isSuperAdmin ? 'Super Admin' : 'Admin'}</div>
+              <div className="as-user-email">{user?.email || (isSuperAdmin ? 'Super Admin' : 'Admin')}</div>
             </div>
           </div>
           <button type="button" className="as-logout-btn" onClick={handleLogout} title="Log Out">
-            <Icon name="logout" size={18} />
-            <span className="as-logout-text">Log Out</span>
+            <Icon name="logout" size={16} />
+            <span className="as-logout-text">Sign out</span>
           </button>
         </div>
       </aside>
@@ -324,21 +340,27 @@ export default function AdminShell({
               type="button"
               className="as-menu-btn"
               onClick={handleMenuToggle}
-              aria-label="Toggle navigation menu"
+              aria-label="Toggle navigation sidebar"
+              title="Toggle sidebar"
             >
-              <Icon name="menu" size={20} />
+              <Icon name="sidebar" size={17} />
             </button>
             <div className="as-header-title-wrap">
+              <span className="as-crumb-root">Pavin</span>
+              <span className="as-crumb-sep" aria-hidden="true">/</span>
               <h1 className="as-header-title">{title}</h1>
-              {subtitle && <p className="as-header-sub">{subtitle}</p>}
             </div>
           </div>
 
           <div className="as-header-right">
             {headerRight}
-            <button type="button" className="as-header-logout" onClick={handleLogout}>
-              <Icon name="logout" size={16} />
-              <span className="as-header-logout-text">Logout</span>
+            <span className="as-date-pill">
+              <Icon name="calendar" size={13} />
+              {todayLabel}
+            </span>
+            <button type="button" className="as-header-logout" onClick={handleLogout} title="Sign out">
+              <Icon name="logout" size={15} />
+              <span className="as-header-logout-text">Sign out</span>
             </button>
           </div>
         </header>
