@@ -136,7 +136,7 @@ export default function TVDisplayScreen({ navigation }) {
           {readyOrders.map((o) => (
             <View key={o.id} style={styles.card}>
               <View style={styles.cardTop}>
-                <Text style={styles.billNo}>#{o.bill_number}</Text>
+                <Text style={styles.billNo}>{o.bill_number}</Text>
                 <View style={styles.readyBadge}>
                   <Text style={styles.readyBadgeText}>Ready for Pickup</Text>
                 </View>

@@ -284,7 +284,7 @@ export default function AdminScreen({ navigation }) {
           {orders.map(order => (
             <View key={order.id} style={styles.orderCard}>
               <View style={styles.orderCardTop}>
-                <Text style={styles.billNo}>#{order.bill_number}</Text>
+                <Text style={styles.billNo}>{order.bill_number}</Text>
                 <View style={[styles.statusBadge, {backgroundColor: statusColor(order.status)}]}>
                   <Text style={styles.statusText}>{order.status}</Text>
                 </View>
@@ -393,7 +393,7 @@ export default function AdminScreen({ navigation }) {
                           style={styles.billLinkBtn}
                           activeOpacity={0.7}
                           onPress={() => openFeedbackItems(f)}>
-                          <Text style={styles.billLinkText}>#{f.bill_number}</Text>
+                          <Text style={styles.billLinkText}>{f.bill_number}</Text>
                           <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
                         </TouchableOpacity>
                       )}
@@ -450,7 +450,7 @@ export default function AdminScreen({ navigation }) {
               <>
                 <View style={styles.fbModalHeader}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.modalTitle}>Order #{selectedFeedback.bill_number}</Text>
+                    <Text style={styles.modalTitle}>Order {selectedFeedback.bill_number}</Text>
                     <Text style={styles.fbModalMeta}>
                       {selectedFeedback.customer_name} · {new Date(selectedFeedback.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
                     </Text>
