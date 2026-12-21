@@ -27,6 +27,9 @@ const fmtDate = (d) => {
 
 const money = (n) => `₹${Number(n || 0).toFixed(2)}`;
 
+// Feature toggle: set to true to re-enable Tomorrow (Pre-order) and Sequential (Start → End) scheduling
+const ENABLE_SCHEDULE_MODES = false;
+
 const getOrderTotal = (o) => {
   const list = o?.items || [];
   if (list.length > 0) {
@@ -225,7 +228,8 @@ export default function AdminOrders() {
     if (!orderDate || !orderTime.trim()) {
       return toast.error('Select Order Date and Time');
     }
-    if (dateMode === 'range') {
+    const effectiveDateMode = ENABLE_SCHEDULE_MODES ? dateMode : 'single';
+    if (effectiveDateMode === 'range') {
       if (!endDate || endDate < orderDate) {
         return toast.error('End Date must be on or after Start Date');
       }
@@ -250,8 +254,8 @@ export default function AdminOrders() {
         admin_name: adminName.trim(),
         admin_pis: adminPis.trim(),
         admin_phone: adminPhone.trim(),
-        order_date: dateMode === 'range' ? selectedSeqDates[0] : orderDate,
-        ...(dateMode === 'range' ? { order_dates: selectedSeqDates } : {}),
+        order_date: effectiveDateMode === 'range' ? selectedSeqDates[0] : (ENABLE_SCHEDULE_MODES ? orderDate : todayStr()),
+        ...(effectiveDateMode === 'range' ? { order_dates: selectedSeqDates } : {}),
         order_time: orderTime.trim(),
         notes: notes.trim(),
         items: selectedItems.map((i) => ({ menu_item_id: i.id, quantity: i.quantity })),
@@ -1110,15 +1114,36 @@ export default function AdminOrders() {
                   </button>
                   <button
                     type="button"
-                    style={dateMode === 'single' && orderDate === tomorrowStr() ? s.chipActive : s.chip}
-                    onClick={() => { setDateMode('single'); setOrderDate(tomorrowStr()); }}
+                    disabled={!ENABLE_SCHEDULE_MODES}
+                    title={!ENABLE_SCHEDULE_MODES ? 'Temporarily disabled' : undefined}
+                    style={
+                      !ENABLE_SCHEDULE_MODES
+                        ? s.chipDisabled
+                        : dateMode === 'single' && orderDate === tomorrowStr()
+                          ? s.chipActive
+                          : s.chip
+                    }
+                    onClick={() => {
+                      if (!ENABLE_SCHEDULE_MODES) return;
+                      setDateMode('single');
+                      setOrderDate(tomorrowStr());
+                    }}
                   >
                     Tomorrow (Pre-order)
                   </button>
                   <button
                     type="button"
-                    style={dateMode === 'range' ? s.chipActive : s.chip}
+                    disabled={!ENABLE_SCHEDULE_MODES}
+                    title={!ENABLE_SCHEDULE_MODES ? 'Temporarily disabled' : undefined}
+                    style={
+                      !ENABLE_SCHEDULE_MODES
+                        ? s.chipDisabled
+                        : dateMode === 'range'
+                          ? s.chipActive
+                          : s.chip
+                    }
                     onClick={() => {
+                      if (!ENABLE_SCHEDULE_MODES) return;
                       setDateMode('range');
                       if (!endDate || endDate < orderDate) setEndDate(orderDate);
                     }}
@@ -1126,17 +1151,26 @@ export default function AdminOrders() {
                     Sequential (Start → End)
                   </button>
                 </div>
+                {!ENABLE_SCHEDULE_MODES && (
+                  <div style={{ fontSize: '12px', color: '#607d8b', marginBottom: '6px' }}>
+                    Tomorrow &amp; Sequential ordering are temporarily disabled (daily menu mode).
+                  </div>
+                )}
 
-                {dateMode === 'single' ? (
+                {(!ENABLE_SCHEDULE_MODES || dateMode === 'single') ? (
                   <div style={s.row2}>
                     <div style={{ flex: 1 }}>
                       <label style={s.label}>Order Date *</label>
                       <input
                         type="date"
                         style={s.input}
-                        value={orderDate}
+                        value={ENABLE_SCHEDULE_MODES ? orderDate : todayStr()}
                         min={todayStr()}
-                        onChange={(e) => setOrderDate(e.target.value)}
+                        max={ENABLE_SCHEDULE_MODES ? undefined : todayStr()}
+                        onChange={(e) => {
+                          if (!ENABLE_SCHEDULE_MODES) return;
+                          setOrderDate(e.target.value);
+                        }}
                         required
                       />
                     </div>
@@ -1786,6 +1820,7 @@ const s = {
   row2: { display: 'flex', gap: '12px' },
   chip: { padding: '6px 12px', borderRadius: '999px', border: '1px solid #cde2e6', background: '#f5fafb', color: '#154d55', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
   chipActive: { padding: '6px 12px', borderRadius: '999px', border: '1px solid #1b656e', background: '#1b656e', color: 'white', fontSize: '12px', fontWeight: '700', cursor: 'pointer' },
+  chipDisabled: { padding: '6px 12px', borderRadius: '999px', border: '1px solid #d5e8eb', background: '#eef4f5', color: '#78909c', fontSize: '12px', fontWeight: '600', cursor: 'not-allowed', opacity: 0.6 },
   rangeHint: { marginTop: '10px', padding: '10px 12px', background: '#eaf5f6', border: '1px solid #cde2e6', borderRadius: '10px', fontSize: '12px', fontWeight: '600', color: '#154d55' },
   dayCardsGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: '6px', marginTop: '8px' },
   dayCardActive: { display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '6px 4px', borderRadius: '8px', border: '1.5px solid #1b656e', background: '#1b656e', color: 'white', cursor: 'pointer' },
