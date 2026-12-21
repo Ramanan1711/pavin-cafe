@@ -81,7 +81,23 @@ exports.getAllFeedback = async (req, res) => {
 
   try {
     const result = await pool.query(
-      `SELECT f.*, u.name AS customer_name, o.bill_number, o.total_amount
+      `SELECT f.*, u.name AS customer_name, o.bill_number, o.total_amount,
+              COALESCE(
+                (SELECT json_agg(
+                          json_build_object(
+                            'id', oi.id,
+                            'menu_item_id', oi.menu_item_id,
+                            'name', COALESCE(mi.name, 'Deleted Item'),
+                            'category', mi.category,
+                            'quantity', oi.quantity,
+                            'price', oi.price
+                          ) ORDER BY oi.id
+                        )
+                 FROM order_items oi
+                 LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
+                 WHERE oi.order_id = f.order_id),
+                '[]'::json
+              ) AS items
        FROM order_feedback f
        JOIN users u ON u.id = f.user_id
        JOIN orders o ON o.id = f.order_id

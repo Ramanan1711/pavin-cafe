@@ -34,6 +34,10 @@ export default function AdminScreen({ navigation }) {
   const [feedbackSummary, setFeedbackSummary] = useState(null);
   const [feedbackList, setFeedbackList] = useState([]);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [selectedFeedback, setSelectedFeedback] = useState(null);
+  const [selectedItems, setSelectedItems] = useState([]);
+  const [selectedItemsLoading, setSelectedItemsLoading] = useState(false);
+  const [selectedItemsError, setSelectedItemsError] = useState('');
 
   useEffect(() => {
     fetchMenu();
@@ -72,6 +76,51 @@ export default function AdminScreen({ navigation }) {
     } catch (_) {
     } finally {
       setFeedbackLoading(false);
+    }
+  };
+
+  const openFeedbackItems = async (f) => {
+    setSelectedFeedback(f);
+    setSelectedItemsError('');
+
+    // Fast path: backend already attached items to /feedback/all
+    if (Array.isArray(f.items) && f.items.length > 0) {
+      setSelectedItems(f.items);
+      setSelectedItemsLoading(false);
+      return;
+    }
+
+    // Fallback: look up the order by bill_number (or order_id) and load items via /orders/scan/:token
+    setSelectedItems([]);
+    setSelectedItemsLoading(true);
+    try {
+      let poolOrders = orders;
+      const findOrder = (list) =>
+        list.find(
+          (o) =>
+            (f.bill_number && String(o.bill_number) === String(f.bill_number)) ||
+            (f.order_id && Number(o.id) === Number(f.order_id))
+        );
+
+      let matched = findOrder(poolOrders);
+      if (!matched) {
+        const allRes = await API.get('/orders/all');
+        poolOrders = Array.isArray(allRes.data) ? allRes.data : [];
+        setOrders(poolOrders);
+        matched = findOrder(poolOrders);
+      }
+
+      if (!matched?.public_token) {
+        setSelectedItemsError('Could not find order details for this bill.');
+        return;
+      }
+
+      const scanRes = await API.get(`/orders/scan/${encodeURIComponent(matched.public_token)}`);
+      setSelectedItems(Array.isArray(scanRes.data?.items) ? scanRes.data.items : []);
+    } catch (err) {
+      setSelectedItemsError(err.response?.data?.message || 'Could not load ordered items.');
+    } finally {
+      setSelectedItemsLoading(false);
     }
   };
 
@@ -335,11 +384,19 @@ export default function AdminScreen({ navigation }) {
                 feedbackList.map((f) => (
                   <View key={f.id} style={styles.orderCard}>
                     <View style={styles.orderCardTop}>
-                      <Text style={styles.billNo}>
-                        {fbType === 'subsidy'
-                          ? [f.pis_id, f.plan_name].filter(Boolean).join(' · ') || 'General Subsidy'
-                          : `#${f.bill_number}`}
-                      </Text>
+                      {fbType === 'subsidy' ? (
+                        <Text style={styles.billNo}>
+                          {[f.pis_id, f.plan_name].filter(Boolean).join(' · ') || 'General Subsidy'}
+                        </Text>
+                      ) : (
+                        <TouchableOpacity
+                          style={styles.billLinkBtn}
+                          activeOpacity={0.7}
+                          onPress={() => openFeedbackItems(f)}>
+                          <Text style={styles.billLinkText}>#{f.bill_number}</Text>
+                          <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
+                        </TouchableOpacity>
+                      )}
                       <Text style={styles.feedbackStars}>{'⭐'.repeat(f.rating)}</Text>
                     </View>
                     <Text style={styles.customerName}>{f.customer_name}</Text>
@@ -377,6 +434,83 @@ export default function AdminScreen({ navigation }) {
                 </TouchableOpacity>
               </View>
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Order Feedback Items Modal */}
+      <Modal
+        visible={!!selectedFeedback}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setSelectedFeedback(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            {selectedFeedback ? (
+              <>
+                <View style={styles.fbModalHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.modalTitle}>Order #{selectedFeedback.bill_number}</Text>
+                    <Text style={styles.fbModalMeta}>
+                      {selectedFeedback.customer_name} · {new Date(selectedFeedback.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.fbCloseIcon}
+                    onPress={() => setSelectedFeedback(null)}>
+                    <Ionicons name="close" size={20} color={Colors.dark} />
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.fbRatingBox}>
+                  <Text style={styles.feedbackStars}>{'⭐'.repeat(selectedFeedback.rating)}</Text>
+                  {selectedFeedback.comment ? (
+                    <Text style={styles.fbCommentText}>“{selectedFeedback.comment}”</Text>
+                  ) : null}
+                </View>
+
+                <Text style={styles.fieldLabel}>Ordered Items</Text>
+                <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
+                  {selectedItemsLoading ? (
+                    <ActivityIndicator color={Colors.primary} style={{ marginVertical: 24 }} />
+                  ) : selectedItemsError ? (
+                    <Text style={styles.fbEmptyText}>{selectedItemsError}</Text>
+                  ) : selectedItems.length > 0 ? (
+                    selectedItems.map((item, idx) => (
+                      <View key={`${item.id || idx}`} style={styles.fbItemRow}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={styles.fbItemName}>{item.name || item.item_name || 'Item'}</Text>
+                          {item.category ? (
+                            <Text style={styles.fbItemCat}>{item.category}</Text>
+                          ) : null}
+                        </View>
+                        <Text style={styles.fbItemQty}>× {item.quantity}</Text>
+                        <Text style={styles.fbItemPrice}>
+                          ₹{(Number(item.price || 0) * Number(item.quantity || 0)).toFixed(2)}
+                        </Text>
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={styles.fbEmptyText}>
+                      No ordered items found for this bill.
+                    </Text>
+                  )}
+                </ScrollView>
+
+                <View style={styles.fbTotalRow}>
+                  <Text style={styles.fbTotalLabel}>Order Total</Text>
+                  <Text style={styles.fbTotalVal}>
+                    ₹{Number(selectedFeedback.total_amount || 0).toFixed(2)}
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.saveBtn, { flex: 0, marginTop: 14, marginBottom: insets.bottom || 8 }]}
+                  onPress={() => setSelectedFeedback(null)}>
+                  <Text style={styles.saveBtnText}>Close</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
           </View>
         </View>
       </Modal>
@@ -490,4 +624,51 @@ const styles = StyleSheet.create({
   cancelBtnText: { color: Colors.primary, fontWeight: 'bold', fontSize: 15 },
   saveBtn: { flex: 1, backgroundColor: Colors.primary, borderRadius: 10, paddingVertical: 13, alignItems: 'center' },
   saveBtnText: { color: Colors.white, fontWeight: 'bold', fontSize: 15 },
+
+  // Feedback bill link & order items modal
+  billLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: Colors.pale,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  billLinkText: { fontSize: 14, fontWeight: '800', color: Colors.primary },
+  fbModalHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 },
+  fbModalMeta: { fontSize: 13, color: Colors.subtext, marginTop: -8 },
+  fbCloseIcon: { padding: 6, borderRadius: 999, backgroundColor: Colors.surface },
+  fbRatingBox: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+  },
+  fbCommentText: { fontSize: 13.5, color: Colors.dark, marginTop: 6, fontStyle: 'italic' },
+  fbItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.pale,
+  },
+  fbItemName: { fontSize: 14.5, fontWeight: '700', color: Colors.dark },
+  fbItemCat: { fontSize: 12, color: Colors.subtext, marginTop: 2 },
+  fbItemQty: { fontSize: 13.5, fontWeight: '700', color: Colors.medium, marginRight: 14 },
+  fbItemPrice: { fontSize: 14, fontWeight: '700', color: Colors.dark, minWidth: 70, textAlign: 'right' },
+  fbEmptyText: { fontSize: 13.5, color: Colors.subtext, textAlign: 'center', paddingVertical: 18 },
+  fbTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1.5,
+    borderTopColor: Colors.border,
+    paddingTop: 12,
+    marginTop: 6,
+  },
+  fbTotalLabel: { fontSize: 14, fontWeight: '700', color: Colors.subtext },
+  fbTotalVal: { fontSize: 17, fontWeight: '800', color: Colors.primary },
 });
