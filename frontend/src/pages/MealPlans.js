@@ -177,8 +177,8 @@ export default function MealPlans() {
   const [editSelectedDays, setEditSelectedDays] = useState([]);
   const [saving, setSaving] = useState(false);
 
-  // Three-dot action menu (Active Plans table)
-  const [openPlanMenu, setOpenPlanMenu] = useState(null); // { plan, top, left, openUp }
+  // Three-dot action menu (Active Plans & Floors tables)
+  const [openPlanMenu, setOpenPlanMenu] = useState(null); // { plan, floor, kind, top, left, openUp }
   const planMenuRef = useRef(null);
 
   useEffect(() => {
@@ -206,7 +206,7 @@ export default function MealPlans() {
 
   const togglePlanMenu = (e, plan) => {
     e.stopPropagation();
-    if (openPlanMenu?.plan?.id === plan.id) {
+    if (openPlanMenu?.kind === 'plan' && openPlanMenu?.plan?.id === plan.id) {
       setOpenPlanMenu(null);
       return;
     }
@@ -216,7 +216,22 @@ export default function MealPlans() {
     const openUp = window.innerHeight - rect.bottom < approxHeight && rect.top > approxHeight;
     const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
     const top = openUp ? rect.top - 8 : rect.bottom + 8;
-    setOpenPlanMenu({ plan, top, left, openUp });
+    setOpenPlanMenu({ kind: 'plan', plan, top, left, openUp });
+  };
+
+  const toggleFloorMenu = (e, floor) => {
+    e.stopPropagation();
+    if (openPlanMenu?.kind === 'floor' && openPlanMenu?.floor?.id === floor.id) {
+      setOpenPlanMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 250;
+    const approxHeight = 230;
+    const openUp = window.innerHeight - rect.bottom < approxHeight && rect.top > approxHeight;
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+    const top = openUp ? rect.top - 8 : rect.bottom + 8;
+    setOpenPlanMenu({ kind: 'floor', floor, top, left, openUp });
   };
 
   // Subscribers tab
@@ -1139,7 +1154,7 @@ export default function MealPlans() {
                       <th style={s.th}>Name</th>
                       <th style={s.th}>Status</th>
                       <th style={s.th}>Sort Order</th>
-                      <th style={s.th}>Actions</th>
+                      <th style={{ ...s.th, textAlign: 'center', width: '80px' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1152,21 +1167,21 @@ export default function MealPlans() {
                           </span>
                         </td>
                         <td style={s.td}>{f.sort_order}</td>
-                        <td style={s.td}>
-                          <div style={s.actionRow}>
-                            <button style={s.smallBtn} onClick={() => openEditFloor(f)}>Edit</button>
-                            <button style={s.smallBtn} onClick={() => toggleFloorActive(f)}>
-                              {f.is_active ? 'Deactivate' : 'Activate'}
-                            </button>
-                            <button
-                              style={{ ...s.smallBtnDanger, ...(f.in_use ? s.smallBtnDisabled : {}) }}
-                              disabled={f.in_use}
-                              title={f.in_use ? 'Cannot delete a floor with subscriptions' : ''}
-                              onClick={() => deleteFloor(f)}
-                            >
-                              Delete
-                            </button>
-                          </div>
+                        <td style={{ ...s.td, textAlign: 'center' }}>
+                          <button
+                            type="button"
+                            className="mp-kebab-btn"
+                            aria-label={`Actions for ${f.name}`}
+                            aria-haspopup="menu"
+                            aria-expanded={openPlanMenu?.kind === 'floor' && openPlanMenu?.floor?.id === f.id}
+                            style={{
+                              ...s.kebabBtn,
+                              ...(openPlanMenu?.kind === 'floor' && openPlanMenu?.floor?.id === f.id ? s.kebabBtnActive : {}),
+                            }}
+                            onClick={(e) => toggleFloorMenu(e, f)}
+                          >
+                            ⋮
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -1634,7 +1649,7 @@ export default function MealPlans() {
           </div>
         </div>
       )}
-      {openPlanMenu && (() => {
+      {openPlanMenu && openPlanMenu.kind === 'plan' && (() => {
         const p = openPlanMenu.plan;
         const hasSubs = Number(p.subscriber_count) > 0;
         return (
@@ -1733,6 +1748,87 @@ export default function MealPlans() {
             >
               <span>🗑️</span>
               <span>Delete Plan{hasSubs ? ' (locked)' : ''}</span>
+            </button>
+          </div>
+        );
+      })()}
+
+      {openPlanMenu && openPlanMenu.kind === 'floor' && (() => {
+        const f = openPlanMenu.floor;
+        return (
+          <div
+            ref={planMenuRef}
+            role="menu"
+            style={{
+              ...s.kebabMenu,
+              width: '250px',
+              top: openPlanMenu.top,
+              left: openPlanMenu.left,
+              transform: openPlanMenu.openUp ? 'translateY(-100%)' : 'none',
+            }}
+          >
+            <div style={s.kebabHeader}>
+              <div style={s.kebabTitleRow}>
+                <span style={s.kebabTitle}>{f.name}</span>
+                <span style={{
+                  ...s.kebabStatusPill,
+                  background: f.is_active ? '#e8f5e9' : '#f1f5f9',
+                  color: f.is_active ? '#2e7d32' : '#475569',
+                }}>
+                  {f.is_active ? '● Active' : '● Inactive'}
+                </span>
+              </div>
+              <div style={s.kebabInfoGrid}>
+                <span style={s.kebabMetaLine}>Sort Order: <strong>{f.sort_order}</strong></span>
+                <span style={s.kebabMetaLine}>
+                  Usage: <strong>{f.in_use ? 'In use by subscriptions' : 'No subscriptions linked'}</strong>
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="menuitem"
+              style={s.kebabItem}
+              onClick={() => {
+                setOpenPlanMenu(null);
+                openEditFloor(f);
+              }}
+            >
+              <span>✏️</span>
+              <span>Edit Floor</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              style={{ ...s.kebabItem, color: f.is_active ? '#b45309' : '#2e7d32' }}
+              onClick={() => {
+                setOpenPlanMenu(null);
+                toggleFloorActive(f);
+              }}
+            >
+              <span>{f.is_active ? '⏸️' : '▶️'}</span>
+              <span>{f.is_active ? 'Deactivate Floor' : 'Activate Floor'}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              disabled={f.in_use}
+              title={f.in_use ? 'Cannot delete a floor with subscriptions' : ''}
+              style={{
+                ...s.kebabItem,
+                color: f.in_use ? '#94a3b8' : '#c62828',
+                ...(f.in_use ? s.kebabItemDisabled : {}),
+              }}
+              onClick={() => {
+                setOpenPlanMenu(null);
+                deleteFloor(f);
+              }}
+            >
+              <span>🗑️</span>
+              <span>Delete Floor{f.in_use ? ' (locked)' : ''}</span>
             </button>
           </div>
         );
