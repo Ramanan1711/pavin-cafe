@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api';
+import './TVDisplay.css';
 
 const REFRESH_MS = 5000;
 
@@ -20,19 +21,55 @@ const dateFmt = new Intl.DateTimeFormat('en-IN', {
   year: 'numeric',
 });
 
-// status -> how it reads on the board
-const STATUS_LABEL = { pending: 'In Queue', preparing: 'Preparing', ready: 'Ready for Pickup' };
-
-const elapsedLabel = (createdAt) => {
+const elapsedMinutes = (createdAt) => {
   const mins = Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000);
-  if (!Number.isFinite(mins) || mins < 1) return 'just now';
-  if (mins < 60) return `${mins} min`;
-  const h = Math.floor(mins / 60);
-  return `${h}h ${mins % 60}m`;
+  return Number.isFinite(mins) && mins >= 0 ? mins : 0;
 };
 
+const elapsedLabel = (createdAt) => {
+  const mins = elapsedMinutes(createdAt);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min`;
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+};
+
+const waitTone = (createdAt) => {
+  const mins = elapsedMinutes(createdAt);
+  if (mins >= 12) return 'is-long';
+  if (mins >= 5) return 'is-warm';
+  return 'is-fresh';
+};
+
+// Pleasant two-tone café pickup chime via Web Audio API (no audio asset needed)
+function playReadyChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const playTone = (freq, start, duration) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
+    };
+    playTone(659.25, now, 0.35);        // E5
+    playTone(987.77, now + 0.14, 0.55); // B5
+    setTimeout(() => ctx.close().catch(() => {}), 900);
+  } catch {
+    // ignore autoplay restrictions
+  }
+}
+
 const TrayIcon = () => (
-  <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M3 17h18" />
     <path d="M5 17a7 7 0 0 1 14 0" />
     <path d="M12 7v3" />
@@ -41,17 +78,97 @@ const TrayIcon = () => (
   </svg>
 );
 
+const SoundIcon = ({ on }) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    {on ? (
+      <>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+      </>
+    ) : (
+      <>
+        <line x1="23" y1="9" x2="17" y2="15" />
+        <line x1="17" y1="9" x2="23" y2="15" />
+      </>
+    )}
+  </svg>
+);
+
+const FullscreenIcon = ({ active }) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {active ? (
+      <>
+        <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
+      </>
+    ) : (
+      <>
+        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+      </>
+    )}
+  </svg>
+);
+
+const TICKER_MESSAGES = [
+  'Fresh daily meals prepared with care',
+  'Watch your token number on screen for pickup',
+  'Please keep your QR code ready at the counter',
+  'Thank you for dining at Pavin Cafeteria',
+];
+
 export default function TVDisplay() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [now, setNow] = useState(() => new Date());
   const [connIssue, setConnIssue] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [newReadyKeys, setNewReadyKeys] = useState({});
+  const [spotlight, setSpotlight] = useState(null);
+
   const loadedOnce = useRef(false);
+  const prevReadyKeysRef = useRef(new Set());
+  const soundOnRef = useRef(false);
+  const spotlightTimerRef = useRef(null);
+
+  useEffect(() => {
+    soundOnRef.current = soundOn;
+  }, [soundOn]);
 
   const fetchOrders = useCallback(async () => {
     try {
       const res = await API.get('/tv/orders');
-      setOrders(Array.isArray(res.data) ? res.data : []);
+      const list = Array.isArray(res.data) ? res.data : [];
+      const ready = list.filter((o) => o.status === 'ready');
+      const currentKeys = new Set(ready.map((o) => `${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`));
+
+      if (loadedOnce.current) {
+        const arrived = ready.filter((o) => !prevReadyKeysRef.current.has(`${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`));
+        if (arrived.length > 0) {
+          const fresh = arrived[0];
+          setSpotlight({ bill_number: fresh.bill_number, customer_name: fresh.customer_name || 'Guest' });
+          if (spotlightTimerRef.current) clearTimeout(spotlightTimerRef.current);
+          spotlightTimerRef.current = setTimeout(() => setSpotlight(null), 6000);
+
+          setNewReadyKeys((prev) => {
+            const next = { ...prev };
+            arrived.forEach((o) => { next[`${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`] = true; });
+            return next;
+          });
+          setTimeout(() => {
+            setNewReadyKeys((prev) => {
+              const next = { ...prev };
+              arrived.forEach((o) => { delete next[`${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`]; });
+              return next;
+            });
+          }, 9000);
+
+          if (soundOnRef.current) playReadyChime();
+        }
+      }
+
+      prevReadyKeysRef.current = currentKeys;
+      setOrders(list);
       setConnIssue(false);
       loadedOnce.current = true;
     } catch (err) {
@@ -65,7 +182,6 @@ export default function TVDisplay() {
         navigate('/menu', { replace: true });
         return;
       }
-      // keep showing the last good snapshot, just flag it
       setConnIssue(true);
     }
   }, [navigate]);
@@ -81,7 +197,33 @@ export default function TVDisplay() {
     return () => clearInterval(t);
   }, []);
 
-  const readyOrders = orders.filter((o) => o.status === 'ready');
+  useEffect(() => () => {
+    if (spotlightTimerRef.current) clearTimeout(spotlightTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // ignore unsupported browsers
+    }
+  };
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    if (next) playReadyChime(); // unlocks audio context & previews chime
+  };
 
   const clearKOTs = async () => {
     if (!window.confirm('Clear all pending KOTs? This cannot be undone.')) return;
@@ -89,306 +231,173 @@ export default function TVDisplay() {
     fetchOrders();
   };
 
-  return (
-    <div style={styles.screen}>
-      <style>{CSS}</style>
+  const readyOrders = orders.filter((o) => o.status === 'ready');
+  const preparingCount = orders.filter((o) => o.status === 'preparing' || o.status === 'pending').length;
 
-      <header style={styles.header}>
-        <div style={styles.brandBlock}>
-          <div style={styles.logoBadge}>
-            <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" style={styles.logoImg} />
+  return (
+    <div className="tv-screen">
+      {/* Drifting ambient aurora orbs */}
+      <div className="tv-orb tv-orb-1" aria-hidden="true" />
+      <div className="tv-orb tv-orb-2" aria-hidden="true" />
+      <div className="tv-orb tv-orb-3" aria-hidden="true" />
+
+      {/* Animated "Now Ready" Spotlight Banner */}
+      {spotlight && (
+        <div className="tv-spotlight" role="status" aria-live="polite">
+          <span className="tv-spotlight-tag">Now Ready</span>
+          <span className="tv-spotlight-bill">{spotlight.bill_number}</span>
+          <span className="tv-spotlight-name">{spotlight.customer_name}</span>
+        </div>
+      )}
+
+      {/* Executive Glass Header */}
+      <header className="tv-header">
+        <div className="tv-brand-block">
+          <div className="tv-logo-badge">
+            <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" className="tv-logo-img" />
           </div>
           <div>
-            <div style={styles.liveRow}>
+            <div className="tv-live-row">
               <span
                 className={!connIssue ? 'tv-live-dot' : undefined}
                 style={{
-                  ...styles.liveDot,
+                  width: '9px',
+                  height: '9px',
+                  borderRadius: '999px',
+                  display: 'inline-block',
                   background: connIssue ? '#fbbf24' : '#34d399',
                 }}
               />
-              <span style={styles.subtitle}>
+              <span className="tv-eyebrow">
                 {connIssue ? 'Reconnecting…' : 'Live Order Status'}
               </span>
             </div>
-            <div style={styles.brand}>PAVIN CAFETERIA</div>
+            <div className="tv-brand">PAVIN CAFETERIA</div>
           </div>
         </div>
 
-        <div style={styles.rightBlock}>
-          <div style={styles.readyCountPill}>
-            <span style={styles.readyCountNum}>{readyOrders.length}</span>
-            <span style={styles.readyCountLabel}>Ready for Pickup</span>
-          </div>
-          <div style={styles.clockBlock}>
-            <div style={styles.clock}>{clockFmt.format(now)}</div>
-            <div style={styles.dateRow}>
-              <span style={styles.dateText}>{dateFmt.format(now)}</span>
-              <button type="button" style={styles.clearBtn} onClick={clearKOTs}>Clear</button>
+        <div className="tv-right-block">
+          <div className="tv-counters">
+            <div className="tv-counter-pill is-ready">
+              <span className="tv-counter-num">{readyOrders.length}</span>
+              <span className="tv-counter-lbl">Ready</span>
             </div>
+            {preparingCount > 0 && (
+              <div className="tv-counter-pill is-prep">
+                <span className="tv-counter-num">{preparingCount}</span>
+                <span className="tv-counter-lbl">Kitchen</span>
+              </div>
+            )}
           </div>
+
+          <div className="tv-clock-block">
+            <div className="tv-clock">{clockFmt.format(now)}</div>
+            <div className="tv-date">{dateFmt.format(now)}</div>
+          </div>
+
+          <div className="tv-controls">
+            <button
+              type="button"
+              className={`tv-ctrl-btn ${soundOn ? 'is-on' : ''}`}
+              onClick={toggleSound}
+              title={soundOn ? 'Mute pickup chime' : 'Enable pickup chime'}
+            >
+              <SoundIcon on={soundOn} />
+              <span>{soundOn ? 'Chime On' : 'Muted'}</span>
+            </button>
+            <button
+              type="button"
+              className="tv-ctrl-btn"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            >
+              <FullscreenIcon active={isFullscreen} />
+            </button>
+            <button type="button" className="tv-ctrl-btn" onClick={clearKOTs}>
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <div className="tv-sync-track" aria-hidden="true">
+          <div className="tv-sync-bar" />
         </div>
       </header>
 
+      {/* Main Content */}
       {readyOrders.length === 0 ? (
-        <div style={styles.emptyWrap}>
-          <div style={styles.emptyIconFrame}>
-            <TrayIcon />
+        <div className="tv-empty-wrap">
+          <div className="tv-sonar" aria-hidden="true">
+            <span className="tv-sonar-ring" />
+            <span className="tv-sonar-ring" />
+            <span className="tv-sonar-ring" />
+            <div className="tv-empty-icon-frame">
+              <TrayIcon />
+            </div>
           </div>
-          <div style={styles.emptyText}>
+          <div className="tv-empty-text">
             {loadedOnce.current ? 'No orders ready for pickup' : 'Loading live orders…'}
           </div>
-          <div style={styles.emptySub}>
-            Ready tokens will appear here automatically.
+          <div className="tv-empty-sub">
+            Ready tokens will animate onto this screen automatically.
           </div>
         </div>
       ) : (
-        <div style={styles.grid}>
-          {readyOrders.map((o) => {
-            const ready = o.status === 'ready';
+        <div className="tv-grid">
+          {readyOrders.map((o, idx) => {
+            const key = `${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`;
+            const isNew = Boolean(newReadyKeys[key]);
             return (
               <div
-                key={`${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`}
-                className={`tv-card${ready ? ' tv-card-ready' : ''}`}
-                style={styles.card}
+                key={key}
+                className={`tv-card ${isNew ? 'is-new' : ''}`}
+                style={{ animationDelay: `${Math.min(idx * 65, 450)}ms` }}
               >
-                <div style={styles.cardTop}>
+                <div className="tv-card-top">
                   <div>
-                    <div style={styles.billLabel}>TOKEN / BILL</div>
-                    <div style={styles.billNo}>{o.bill_number}</div>
+                    <div className="tv-bill-label">TOKEN / BILL</div>
+                    <div className="tv-bill-no">{o.bill_number}</div>
                   </div>
-                  <span style={styles.waitingPill}>{elapsedLabel(o.created_at)}</span>
+                  <span className={`tv-wait-pill ${waitTone(o.created_at)}`}>
+                    {elapsedLabel(o.created_at)}
+                  </span>
                 </div>
 
-                <div style={styles.customer}>{o.customer_name || 'Guest'}</div>
+                <div className="tv-customer">{o.customer_name || 'Guest'}</div>
 
                 {o.items && o.items.length > 0 && (
-                  <div style={styles.items}>
+                  <div className="tv-items">
                     {o.items.map((item, i) => (
-                      <span key={i} style={styles.itemChip}>
+                      <span key={i} className="tv-item-chip">
                         {item.name} <strong>×{item.quantity}</strong>
                       </span>
                     ))}
                   </div>
                 )}
 
-                {o.slot_name && <div style={styles.slot}>Slot: {o.slot_name}</div>}
+                {o.slot_name && <div className="tv-slot">Slot: {o.slot_name}</div>}
 
-                <div style={styles.cardFooter}>
-                  <span
-                    className={ready ? 'tv-badge-ready' : undefined}
-                    style={{
-                      ...styles.badge,
-                      ...(o.status === 'preparing' ? styles.badgePreparing : {}),
-                      ...(o.status === 'pending' ? styles.badgePending : {}),
-                      ...(ready ? styles.badgeReady : {}),
-                    }}
-                  >
-                    {ready ? '✓ ' : ''}{STATUS_LABEL[o.status] || o.status}
-                  </span>
+                <div className="tv-card-footer">
+                  <span className="tv-badge-ready">✓ Ready for Pickup</span>
+                  {isNew && <span className="tv-new-tag">Just Ready</span>}
                 </div>
               </div>
             );
           })}
         </div>
       )}
+
+      {/* Smooth Infinite Bottom Ticker */}
+      <footer className="tv-ticker" aria-hidden="true">
+        <span className="tv-ticker-badge">Live Board</span>
+        <div className="tv-ticker-track">
+          {[...TICKER_MESSAGES, ...TICKER_MESSAGES].map((msg, i) => (
+            <span key={i} className="tv-ticker-item">
+              {msg} •
+            </span>
+          ))}
+        </div>
+      </footer>
     </div>
   );
 }
-
-const CSS = `
-@keyframes tvCardIn {
-  from { opacity: 0; transform: translateY(18px) scale(0.96); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes tvReadyPulse {
-  0%   { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.58); }
-  70%  { box-shadow: 0 0 0 18px rgba(52, 211, 153, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
-}
-@keyframes tvReadyGlow {
-  0%, 100% { border-color: rgba(52, 211, 153, 0.48); box-shadow: 0 12px 30px rgba(4, 20, 24, 0.35), 0 0 22px rgba(52, 211, 153, 0.18); }
-  50%      { border-color: rgba(95, 212, 222, 0.92); box-shadow: 0 12px 34px rgba(4, 20, 24, 0.42), 0 0 38px rgba(52, 211, 153, 0.38); }
-}
-@keyframes tvLiveDot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%      { opacity: 0.45; transform: scale(0.85); }
-}
-.tv-card { animation: tvCardIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.tv-card-ready { animation: tvCardIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both, tvReadyGlow 2.4s ease-in-out infinite; }
-.tv-badge-ready { animation: tvReadyPulse 1.9s ease-in-out infinite; }
-.tv-live-dot { animation: tvLiveDot 1.6s ease-in-out infinite; }
-`;
-
-const styles = {
-  screen: {
-    minHeight: '100vh',
-    width: '100%',
-    boxSizing: 'border-box',
-    background:
-      'radial-gradient(circle at 12% 12%, rgba(95, 212, 222, 0.18) 0%, transparent 40%), radial-gradient(circle at 88% 84%, rgba(52, 211, 153, 0.14) 0%, transparent 45%), linear-gradient(155deg, #061d22 0%, #0d363e 52%, #16555f 100%)',
-    color: '#ffffff',
-    padding: '24px 36px 44px',
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif",
-  },
-  header: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: '20px',
-    background: 'rgba(6, 26, 30, 0.56)',
-    backdropFilter: 'blur(14px)',
-    WebkitBackdropFilter: 'blur(14px)',
-    border: '1px solid rgba(214, 236, 244, 0.14)',
-    borderRadius: '22px',
-    padding: '18px 26px',
-    marginBottom: '30px',
-    boxShadow: '0 14px 36px rgba(4, 20, 24, 0.28)',
-  },
-  brandBlock: { display: 'flex', alignItems: 'center', gap: '18px' },
-  logoBadge: {
-    background: '#ffffff',
-    borderRadius: '16px',
-    padding: '8px 14px',
-    display: 'inline-flex',
-    alignItems: 'center',
-    boxShadow: '0 8px 20px rgba(0, 0, 0, 0.28)',
-  },
-  logoImg: { height: 'clamp(34px, 3.6vw, 48px)', width: 'auto', display: 'block', objectFit: 'contain' },
-  liveRow: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' },
-  liveDot: { width: '9px', height: '9px', borderRadius: '999px', display: 'inline-block' },
-  subtitle: {
-    fontSize: 'clamp(11px, 1vw, 13px)',
-    fontWeight: 700,
-    color: '#8ee5ec',
-    letterSpacing: '2.5px',
-    textTransform: 'uppercase',
-  },
-  brand: {
-    fontSize: 'clamp(22px, 2.8vw, 38px)',
-    fontWeight: 800,
-    letterSpacing: '1.2px',
-    color: '#ffffff',
-    lineHeight: 1.1,
-  },
-  rightBlock: { display: 'flex', alignItems: 'center', gap: '20px', flexWrap: 'wrap' },
-  readyCountPill: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: '10px 20px',
-    borderRadius: '16px',
-    background: 'rgba(16, 185, 129, 0.16)',
-    border: '1px solid rgba(52, 211, 153, 0.42)',
-  },
-  readyCountNum: { fontSize: 'clamp(22px, 2.4vw, 32px)', fontWeight: 800, color: '#6ee7b7', lineHeight: 1, fontVariantNumeric: 'tabular-nums' },
-  readyCountLabel: { fontSize: '10.5px', fontWeight: 700, color: '#d1fae5', textTransform: 'uppercase', letterSpacing: '0.08em', marginTop: '3px' },
-  clockBlock: { textAlign: 'right' },
-  clock: { fontSize: 'clamp(22px, 2.5vw, 36px)', fontWeight: 800, color: '#ffffff', fontVariantNumeric: 'tabular-nums', lineHeight: 1.05 },
-  dateRow: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', marginTop: '5px' },
-  dateText: { fontSize: '12.5px', fontWeight: 600, color: '#b7e4ea' },
-  clearBtn: {
-    background: 'rgba(255, 255, 255, 0.08)',
-    color: '#b7e4ea',
-    border: '1px solid rgba(214, 236, 244, 0.22)',
-    borderRadius: '7px',
-    padding: '3px 10px',
-    fontSize: '11.5px',
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-
-  grid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
-    gap: '22px',
-    maxWidth: '1600px',
-    margin: '0 auto',
-  },
-  card: {
-    background: 'rgba(255, 255, 255, 0.08)',
-    backdropFilter: 'blur(14px)',
-    WebkitBackdropFilter: 'blur(14px)',
-    border: '2px solid rgba(52, 211, 153, 0.45)',
-    borderTop: '5px solid #34d399',
-    borderRadius: '22px',
-    padding: '22px 24px 20px',
-    display: 'flex',
-    flexDirection: 'column',
-    minHeight: '210px',
-  },
-  cardTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' },
-  billLabel: { fontSize: '10px', fontWeight: 700, letterSpacing: '0.12em', color: '#8ee5ec', marginBottom: '2px' },
-  billNo: { fontSize: 'clamp(28px, 2.7vw, 40px)', fontWeight: 800, color: '#ffffff', letterSpacing: '0.5px', lineHeight: 1.08, fontVariantNumeric: 'tabular-nums' },
-  waitingPill: {
-    padding: '4px 11px',
-    borderRadius: '999px',
-    background: 'rgba(255, 255, 255, 0.1)',
-    border: '1px solid rgba(214, 236, 244, 0.2)',
-    color: '#d6ecf4',
-    fontSize: '12px',
-    fontWeight: 700,
-    whiteSpace: 'nowrap',
-  },
-  customer: { fontSize: 'clamp(17px, 1.7vw, 22px)', fontWeight: 700, color: '#d6ecf4', marginTop: '10px' },
-  items: { display: 'flex', flexWrap: 'wrap', gap: '7px', marginTop: '12px' },
-  itemChip: {
-    padding: '4px 10px',
-    borderRadius: '999px',
-    background: 'rgba(95, 212, 222, 0.14)',
-    border: '1px solid rgba(95, 212, 222, 0.24)',
-    fontSize: 'clamp(12px, 1vw, 14px)',
-    color: '#e6f6f8',
-    fontWeight: 500,
-  },
-  slot: { fontSize: '12.5px', fontWeight: 600, color: '#8ee5ec', marginTop: '10px' },
-  cardFooter: {
-    marginTop: 'auto',
-    paddingTop: '18px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  badge: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '6px',
-    padding: '8px 18px',
-    borderRadius: '999px',
-    fontSize: 'clamp(13px, 1.25vw, 17px)',
-    fontWeight: 800,
-    letterSpacing: '0.4px',
-    background: 'rgba(255,255,255,0.12)',
-    color: '#ffffff',
-  },
-  badgePending: { background: 'rgba(120, 144, 156, 0.25)', color: '#cfd8dc' },
-  badgePreparing: { background: '#d97706', color: '#ffffff' },
-  badgeReady: { background: 'linear-gradient(135deg, #10b981 0%, #34d399 100%)', color: '#04251b' },
-
-  emptyWrap: {
-    minHeight: '62vh',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: '14px',
-    textAlign: 'center',
-  },
-  emptyIconFrame: {
-    width: '120px',
-    height: '120px',
-    borderRadius: '34px',
-    background: 'rgba(255, 255, 255, 0.07)',
-    border: '1px solid rgba(214, 236, 244, 0.18)',
-    color: '#7ee3ec',
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: '6px',
-    boxShadow: '0 14px 36px rgba(4, 20, 24, 0.24)',
-  },
-  emptyText: { fontSize: 'clamp(22px, 2.8vw, 38px)', color: '#ffffff', fontWeight: 800, letterSpacing: '-0.015em' },
-  emptySub: { fontSize: 'clamp(14px, 1.3vw, 18px)', color: '#9cc4ca', fontWeight: 500 },
-};

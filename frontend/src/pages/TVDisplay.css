@@ -1,0 +1,664 @@
+/* ── Ambient Wall Canvas & Floating Orbs ── */
+.tv-screen {
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+  box-sizing: border-box;
+  background: linear-gradient(155deg, #05181c 0%, #0b3037 50%, #144d56 100%);
+  color: #ffffff;
+  padding: 22px 34px 72px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.tv-orb {
+  position: fixed;
+  border-radius: 999px;
+  filter: blur(80px);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.42;
+  will-change: transform;
+}
+
+.tv-orb-1 {
+  width: 46vw;
+  height: 46vw;
+  top: -16vw;
+  left: -10vw;
+  background: radial-gradient(circle, rgba(95, 212, 222, 0.38) 0%, transparent 70%);
+  animation: tvDriftA 18s ease-in-out infinite alternate;
+}
+
+.tv-orb-2 {
+  width: 42vw;
+  height: 42vw;
+  bottom: -14vw;
+  right: -8vw;
+  background: radial-gradient(circle, rgba(52, 211, 153, 0.3) 0%, transparent 70%);
+  animation: tvDriftB 22s ease-in-out infinite alternate;
+}
+
+.tv-orb-3 {
+  width: 28vw;
+  height: 28vw;
+  top: 38%;
+  left: 42%;
+  background: radial-gradient(circle, rgba(49, 146, 155, 0.28) 0%, transparent 72%);
+  animation: tvDriftC 16s ease-in-out infinite alternate;
+}
+
+@keyframes tvDriftA {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(5vw, 4vh) scale(1.1); }
+}
+
+@keyframes tvDriftB {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(-6vw, -5vh) scale(1.08); }
+}
+
+@keyframes tvDriftC {
+  from { transform: translate(-3vw, 2vh) scale(0.95); }
+  to   { transform: translate(4vw, -3vh) scale(1.12); }
+}
+
+/* ── Header ── */
+.tv-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  background: rgba(6, 26, 30, 0.58);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(214, 236, 244, 0.16);
+  border-radius: 22px;
+  padding: 16px 24px 20px;
+  margin-bottom: 26px;
+  overflow: hidden;
+  box-shadow: 0 16px 42px rgba(3, 16, 19, 0.34);
+}
+
+.tv-sync-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(214, 236, 244, 0.08);
+}
+
+.tv-sync-bar {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #34d399 0%, #5fd4de 100%);
+  animation: tvSyncFill 5s linear infinite;
+}
+
+@keyframes tvSyncFill {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+
+.tv-brand-block {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.tv-logo-badge {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 7px 14px;
+  display: inline-flex;
+  align-items: center;
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.28),
+    0 0 0 3px rgba(95, 212, 222, 0.18);
+}
+
+.tv-logo-img {
+  height: clamp(32px, 3.4vw, 46px);
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.tv-live-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.tv-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  display: inline-block;
+  animation: tvLiveDot 1.6s ease-in-out infinite;
+}
+
+@keyframes tvLiveDot {
+  0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
+  50%      { opacity: 0.7; transform: scale(1.1); box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+}
+
+.tv-eyebrow {
+  font-size: clamp(10.5px, 0.9vw, 12.5px);
+  font-weight: 700;
+  color: #8ee5ec;
+  letter-spacing: 2.6px;
+  text-transform: uppercase;
+}
+
+.tv-brand {
+  font-size: clamp(22px, 2.7vw, 36px);
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  color: #ffffff;
+  line-height: 1.08;
+}
+
+.tv-right-block {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.tv-counters {
+  display: flex;
+  gap: 10px;
+}
+
+.tv-counter-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  border-radius: 14px;
+  min-width: 78px;
+}
+
+.tv-counter-pill.is-ready {
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+}
+
+.tv-counter-pill.is-prep {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.36);
+}
+
+.tv-counter-num {
+  font-size: clamp(20px, 2.1vw, 28px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-counter-pill.is-ready .tv-counter-num { color: #6ee7b7; }
+.tv-counter-pill.is-prep .tv-counter-num { color: #fcd34d; }
+
+.tv-counter-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.8);
+  margin-top: 3px;
+}
+
+.tv-clock-block {
+  text-align: right;
+}
+
+.tv-clock {
+  font-size: clamp(22px, 2.4vw, 34px);
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.tv-date {
+  font-size: 12px;
+  font-weight: 600;
+  color: #b7e4ea;
+  margin-top: 3px;
+}
+
+.tv-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tv-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(214, 236, 244, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #d6ecf4;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.tv-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.tv-ctrl-btn.is-on {
+  background: rgba(52, 211, 153, 0.2);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #6ee7b7;
+}
+
+/* ── Now Ready Spotlight Toast Banner ── */
+.tv-spotlight {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 26px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #059669 0%, #10b981 60%, #34d399 100%);
+  color: #032219;
+  box-shadow:
+    0 20px 50px rgba(16, 185, 129, 0.45),
+    0 0 0 4px rgba(255, 255, 255, 0.22);
+  animation: tvSpotlightIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes tvSpotlightIn {
+  from { opacity: 0; transform: translate(-50%, -32px) scale(0.92); }
+  to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+.tv-spotlight-tag {
+  background: #032219;
+  color: #6ee7b7;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.tv-spotlight-bill {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+}
+
+.tv-spotlight-name {
+  font-size: 16px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+/* ── Ready Order Cards Grid ── */
+.tv-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(315px, 1fr));
+  gap: 22px;
+  max-width: 1640px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.tv-card {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 2px solid rgba(52, 211, 153, 0.42);
+  border-top: 5px solid #34d399;
+  border-radius: 22px;
+  padding: 22px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  min-height: 215px;
+  animation:
+    tvCardIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both,
+    tvReadyGlow 2.8s ease-in-out infinite;
+}
+
+.tv-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 32%,
+    rgba(255, 255, 255, 0.09) 48%,
+    rgba(95, 212, 222, 0.14) 52%,
+    transparent 68%
+  );
+  transform: translateX(-140%);
+  animation: tvShimmer 5.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.tv-card.is-new {
+  animation:
+    tvCardNewPop 0.7s cubic-bezier(0.16, 1, 0.3, 1) both,
+    tvReadyGlow 1.5s ease-in-out infinite;
+}
+
+@keyframes tvCardIn {
+  from { opacity: 0; transform: translateY(22px) scale(0.95); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tvCardNewPop {
+  0%   { opacity: 0; transform: translateY(24px) scale(0.9); }
+  60%  { opacity: 1; transform: translateY(-4px) scale(1.03); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tvReadyGlow {
+  0%, 100% {
+    border-color: rgba(52, 211, 153, 0.44);
+    box-shadow: 0 12px 30px rgba(3, 16, 19, 0.34), 0 0 18px rgba(52, 211, 153, 0.14);
+  }
+  50% {
+    border-color: rgba(95, 212, 222, 0.9);
+    box-shadow: 0 14px 36px rgba(3, 16, 19, 0.42), 0 0 38px rgba(52, 211, 153, 0.36);
+  }
+}
+
+@keyframes tvShimmer {
+  0%, 40% { transform: translateX(-140%); }
+  100%    { transform: translateX(140%); }
+}
+
+.tv-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.tv-bill-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #8ee5ec;
+  margin-bottom: 2px;
+}
+
+.tv-bill-no {
+  font-size: clamp(28px, 2.7vw, 40px);
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+  line-height: 1.06;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-wait-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid;
+}
+
+.tv-wait-pill.is-fresh {
+  background: rgba(52, 211, 153, 0.15);
+  border-color: rgba(52, 211, 153, 0.38);
+  color: #6ee7b7;
+}
+
+.tv-wait-pill.is-warm {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fcd34d;
+}
+
+.tv-wait-pill.is-long {
+  background: rgba(248, 113, 113, 0.2);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fca5a5;
+}
+
+.tv-customer {
+  font-size: clamp(17px, 1.7vw, 22px);
+  font-weight: 700;
+  color: #d6ecf4;
+  margin-top: 10px;
+}
+
+.tv-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.tv-item-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(95, 212, 222, 0.14);
+  border: 1px solid rgba(95, 212, 222, 0.24);
+  font-size: clamp(12px, 1vw, 14px);
+  color: #e9f8fa;
+  font-weight: 500;
+}
+
+.tv-slot {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #8ee5ec;
+  margin-top: 10px;
+}
+
+.tv-card-footer {
+  margin-top: auto;
+  padding-top: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tv-badge-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: clamp(13px, 1.25vw, 16px);
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  background: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+  color: #032219;
+  animation: tvBadgePulse 2s ease-in-out infinite;
+}
+
+@keyframes tvBadgePulse {
+  0%   { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.6); }
+  70%  { box-shadow: 0 0 0 16px rgba(52, 211, 153, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+
+.tv-new-tag {
+  background: rgba(95, 212, 222, 0.22);
+  border: 1px solid rgba(95, 212, 222, 0.55);
+  color: #a5f3fc;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ── Animated Sonar Empty State ── */
+.tv-empty-wrap {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 56vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.tv-sonar {
+  position: relative;
+  width: 160px;
+  height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.tv-sonar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 1.5px solid rgba(95, 212, 222, 0.45);
+  animation: tvSonar 3.2s ease-out infinite;
+}
+
+.tv-sonar-ring:nth-child(2) { animation-delay: 1.05s; }
+.tv-sonar-ring:nth-child(3) { animation-delay: 2.1s; }
+
+@keyframes tvSonar {
+  0%   { transform: scale(0.55); opacity: 0.7; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+.tv-empty-icon-frame {
+  position: relative;
+  z-index: 2;
+  width: 112px;
+  height: 112px;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(214, 236, 244, 0.24);
+  color: #7ee3ec;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 18px 40px rgba(3, 16, 19, 0.3);
+  animation: tvFloat 3.6s ease-in-out infinite;
+}
+
+@keyframes tvFloat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-9px); }
+}
+
+.tv-empty-text {
+  font-size: clamp(24px, 3vw, 40px);
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.tv-empty-sub {
+  font-size: clamp(14px, 1.3vw, 18px);
+  color: #9cc4ca;
+  font-weight: 500;
+}
+
+/* ── Bottom Marquee Ticker ── */
+.tv-ticker {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  height: 44px;
+  background: rgba(4, 19, 22, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(95, 212, 222, 0.2);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.tv-ticker-badge {
+  height: 100%;
+  padding: 0 18px;
+  background: linear-gradient(135deg, #154d55 0%, #277d86 100%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  z-index: 2;
+  box-shadow: 6px 0 16px rgba(0, 0, 0, 0.28);
+}
+
+.tv-ticker-track {
+  display: flex;
+  white-space: nowrap;
+  will-change: transform;
+  animation: tvMarquee 32s linear infinite;
+}
+
+.tv-ticker-item {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #d6ecf4;
+  padding: 0 36px;
+}
+
+@keyframes tvMarquee {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-orb,
+  .tv-card,
+  .tv-card::after,
+  .tv-badge-ready,
+  .tv-live-dot,
+  .tv-sync-bar,
+  .tv-sonar-ring,
+  .tv-empty-icon-frame,
+  .tv-ticker-track {
+    animation: none !important;
+  }
+}
