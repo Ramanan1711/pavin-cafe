@@ -4,6 +4,8 @@ import API from '../api';
 import './TVDisplay.css';
 
 const REFRESH_MS = 5000;
+const PAGE_ROTATE_MS = 8000;
+const CARDS_PER_PAGE = 8;
 
 const clockFmt = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Kolkata',
@@ -41,11 +43,13 @@ const waitTone = (createdAt) => {
 };
 
 // Pleasant two-tone café pickup chime via Web Audio API (no audio asset needed)
-function playReadyChime() {
+function playReadyChime(sharedCtx) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ownsCtx = !sharedCtx;
+    const ctx = sharedCtx || new AudioCtx();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     const now = ctx.currentTime;
     const playTone = (freq, start, duration) => {
       const osc = ctx.createOscillator();
@@ -62,7 +66,7 @@ function playReadyChime() {
     };
     playTone(659.25, now, 0.35);        // E5
     playTone(987.77, now + 0.14, 0.55); // B5
-    setTimeout(() => ctx.close().catch(() => {}), 900);
+    if (ownsCtx) setTimeout(() => ctx.close().catch(() => {}), 900);
   } catch {
     // ignore autoplay restrictions
   }
@@ -121,15 +125,43 @@ export default function TVDisplay() {
   const [orders, setOrders] = useState([]);
   const [now, setNow] = useState(() => new Date());
   const [connIssue, setConnIssue] = useState(false);
-  const [soundOn, setSoundOn] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [idleCursor, setIdleCursor] = useState(false);
+  const [pageIdx, setPageIdx] = useState(0);
   const [newReadyKeys, setNewReadyKeys] = useState({});
   const [spotlight, setSpotlight] = useState(null);
 
   const loadedOnce = useRef(false);
   const prevReadyKeysRef = useRef(new Set());
-  const soundOnRef = useRef(false);
+  const soundOnRef = useRef(true);
   const spotlightTimerRef = useRef(null);
+  const audioCtxRef = useRef(null);
+
+  // Best-effort AudioContext unlock so pickup chime works automatically on TVs
+  const ensureAudioUnlocked = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
+      if (audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    } catch {
+      // ignore unsupported environments
+    }
+  }, []);
+
+  useEffect(() => {
+    ensureAudioUnlocked();
+    const unlock = () => ensureAudioUnlocked();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [ensureAudioUnlocked]);
 
   useEffect(() => {
     soundOnRef.current = soundOn;
@@ -163,7 +195,7 @@ export default function TVDisplay() {
             });
           }, 9000);
 
-          if (soundOnRef.current) playReadyChime();
+          if (soundOnRef.current) playReadyChime(audioCtxRef.current);
         }
       }
 
@@ -207,6 +239,41 @@ export default function TVDisplay() {
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
 
+  // Auto-hide cursor on TV after 4s of inactivity
+  useEffect(() => {
+    let t;
+    const onMove = () => {
+      setIdleCursor(false);
+      clearTimeout(t);
+      t = setTimeout(() => setIdleCursor(true), 4000);
+    };
+    onMove();
+    window.addEventListener('mousemove', onMove);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      clearTimeout(t);
+    };
+  }, []);
+
+  const readyOrders = orders.filter((o) => o.status === 'ready');
+  const preparingCount = orders.filter((o) => o.status === 'preparing' || o.status === 'pending').length;
+  const totalPages = Math.max(1, Math.ceil(readyOrders.length / CARDS_PER_PAGE));
+
+  useEffect(() => {
+    if (pageIdx >= totalPages) setPageIdx(0);
+  }, [pageIdx, totalPages]);
+
+  // Zero-scroll automatic page rotation when more than 8 orders are ready
+  useEffect(() => {
+    if (totalPages <= 1) return undefined;
+    const rotator = setInterval(() => {
+      setPageIdx((prev) => (prev + 1) % totalPages);
+    }, PAGE_ROTATE_MS);
+    return () => clearInterval(rotator);
+  }, [totalPages]);
+
+  const visibleOrders = readyOrders.slice(pageIdx * CARDS_PER_PAGE, (pageIdx + 1) * CARDS_PER_PAGE);
+
   const toggleFullscreen = async () => {
     try {
       if (!document.fullscreenElement) {
@@ -222,7 +289,10 @@ export default function TVDisplay() {
   const toggleSound = () => {
     const next = !soundOn;
     setSoundOn(next);
-    if (next) playReadyChime(); // unlocks audio context & previews chime
+    if (next) {
+      ensureAudioUnlocked();
+      playReadyChime(audioCtxRef.current);
+    }
   };
 
   const clearKOTs = async () => {
@@ -231,11 +301,8 @@ export default function TVDisplay() {
     fetchOrders();
   };
 
-  const readyOrders = orders.filter((o) => o.status === 'ready');
-  const preparingCount = orders.filter((o) => o.status === 'preparing' || o.status === 'pending').length;
-
   return (
-    <div className="tv-screen">
+    <div className={`tv-screen ${idleCursor ? 'is-idle-cursor' : ''}`}>
       {/* Drifting ambient aurora orbs */}
       <div className="tv-orb tv-orb-1" aria-hidden="true" />
       <div className="tv-orb tv-orb-2" aria-hidden="true" />
@@ -343,47 +410,57 @@ export default function TVDisplay() {
           </div>
         </div>
       ) : (
-        <div className="tv-grid">
-          {readyOrders.map((o, idx) => {
-            const key = `${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`;
-            const isNew = Boolean(newReadyKeys[key]);
-            return (
-              <div
-                key={key}
-                className={`tv-card ${isNew ? 'is-new' : ''}`}
-                style={{ animationDelay: `${Math.min(idx * 65, 450)}ms` }}
-              >
-                <div className="tv-card-top">
-                  <div>
-                    <div className="tv-bill-label">TOKEN / BILL</div>
-                    <div className="tv-bill-no">{o.bill_number}</div>
+        <div className="tv-stage">
+          <div className="tv-grid" key={`page-${pageIdx}`}>
+            {visibleOrders.map((o, idx) => {
+              const key = `${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`;
+              const isNew = Boolean(newReadyKeys[key]);
+              return (
+                <div
+                  key={key}
+                  className={`tv-card ${isNew ? 'is-new' : ''}`}
+                  style={{ animationDelay: `${Math.min(idx * 65, 450)}ms` }}
+                >
+                  <div className="tv-card-top">
+                    <div>
+                      <div className="tv-bill-label">TOKEN / BILL</div>
+                      <div className="tv-bill-no">{o.bill_number}</div>
+                    </div>
+                    <span className={`tv-wait-pill ${waitTone(o.created_at)}`}>
+                      {elapsedLabel(o.created_at)}
+                    </span>
                   </div>
-                  <span className={`tv-wait-pill ${waitTone(o.created_at)}`}>
-                    {elapsedLabel(o.created_at)}
-                  </span>
-                </div>
 
-                <div className="tv-customer">{o.customer_name || 'Guest'}</div>
+                  <div className="tv-customer">{o.customer_name || 'Guest'}</div>
 
-                {o.items && o.items.length > 0 && (
-                  <div className="tv-items">
-                    {o.items.map((item, i) => (
-                      <span key={i} className="tv-item-chip">
-                        {item.name} <strong>×{item.quantity}</strong>
-                      </span>
-                    ))}
+                  {o.items && o.items.length > 0 && (
+                    <div className="tv-items">
+                      {o.items.map((item, i) => (
+                        <span key={i} className="tv-item-chip">
+                          {item.name} <strong>×{item.quantity}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {o.slot_name && <div className="tv-slot">Slot: {o.slot_name}</div>}
+
+                  <div className="tv-card-footer">
+                    <span className="tv-badge-ready">✓ Ready for Pickup</span>
+                    {isNew && <span className="tv-new-tag">Just Ready</span>}
                   </div>
-                )}
-
-                {o.slot_name && <div className="tv-slot">Slot: {o.slot_name}</div>}
-
-                <div className="tv-card-footer">
-                  <span className="tv-badge-ready">✓ Ready for Pickup</span>
-                  {isNew && <span className="tv-new-tag">Just Ready</span>}
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          {totalPages > 1 && (
+            <div className="tv-pager" aria-label={`Page ${pageIdx + 1} of ${totalPages}`}>
+              {Array.from({ length: totalPages }).map((_, i) => (
+                <span key={i} className={`tv-pager-dot ${i === pageIdx ? 'is-active' : ''}`} />
+              ))}
+              <span className="tv-pager-label">PAGE {pageIdx + 1} / {totalPages}</span>
+            </div>
+          )}
         </div>
       )}
 
