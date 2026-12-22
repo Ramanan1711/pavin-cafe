@@ -1,0 +1,363 @@
+.cu-wrap {
+  padding: 22px 26px 44px;
+  max-width: 1320px;
+  margin: 0 auto;
+}
+
+.cu-export-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cu-btn-excel,
+.cu-btn-pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.15s ease;
+}
+
+.cu-btn-excel {
+  border: 1px solid #b8e4cc;
+  background: #e8f6ef;
+  color: #167a4b;
+}
+
+.cu-btn-excel:hover {
+  transform: translateY(-1px);
+  background: #d8f0e3;
+}
+
+.cu-btn-pdf {
+  border: none;
+  background: linear-gradient(135deg, #154d55 0%, #277d86 100%);
+  color: #ffffff;
+  box-shadow: 0 5px 14px rgba(21, 77, 85, 0.22);
+}
+
+.cu-btn-pdf:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(21, 77, 85, 0.28);
+}
+
+/* KPI Strip */
+.cu-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.cu-kpi-card {
+  background: #ffffff;
+  border: 1px solid #d9e8eb;
+  border-top: 3px solid #154d55;
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 4px 14px rgba(11, 45, 51, 0.04);
+}
+
+.cu-kpi-card.is-green {
+  border-top-color: #1b8a5a;
+}
+
+.cu-kpi-card.is-teal {
+  border-top-color: #277d86;
+}
+
+.cu-kpi-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #5b7c82;
+}
+
+.cu-kpi-value {
+  display: block;
+  font-size: 25px;
+  font-weight: 800;
+  color: #0b2d33;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Toolbar */
+.cu-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.cu-toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+}
+
+.cu-search-wrap {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 360px;
+}
+
+.cu-search-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #6b8b90;
+  display: inline-flex;
+  pointer-events: none;
+}
+
+.cu-search {
+  width: 100%;
+  height: 41px;
+  padding: 0 34px 0 38px;
+  border-radius: 11px;
+  border: 1.5px solid #d5e5e8;
+  background: #ffffff;
+  color: #0b2d33;
+  font-family: inherit;
+  font-size: 13.5px;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cu-search:focus {
+  outline: none;
+  border-color: #21737c;
+  box-shadow: 0 0 0 3px rgba(49, 146, 155, 0.16);
+}
+
+.cu-search-clear {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: #e8f1f3;
+  color: #154d55;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cu-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cu-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #d2e4e8;
+  background: #ffffff;
+  color: #1b4f57;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.cu-pill:hover {
+  border-color: #76b4bd;
+  background: #f0f8f9;
+}
+
+.cu-pill.is-active {
+  border-color: transparent;
+  background: linear-gradient(135deg, #154d55 0%, #277d86 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(21, 77, 85, 0.22);
+}
+
+.cu-pill-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #eaf4f6;
+  color: #154d55;
+}
+
+.cu-pill.is-active .cu-pill-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.cu-result-meta {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #6b8b90;
+  margin-bottom: 10px;
+}
+
+/* Table */
+.cu-table-wrap {
+  background: #ffffff;
+  border: 1px solid #d9e8eb;
+  border-radius: 16px;
+  overflow-x: auto;
+  box-shadow: 0 6px 18px rgba(11, 45, 51, 0.05);
+}
+
+.cu-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cu-table thead tr {
+  background: linear-gradient(135deg, #0e3b43 0%, #21737c 100%);
+}
+
+.cu-table th {
+  padding: 13px 16px;
+  text-align: left;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.cu-table tbody tr {
+  border-bottom: 1px solid #edf4f6;
+  transition: background-color 0.12s ease;
+}
+
+.cu-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.cu-table tbody tr:hover {
+  background: #f5fafb;
+}
+
+.cu-table td {
+  padding: 13px 16px;
+  font-size: 13.5px;
+  color: #0b2d33;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.cu-index {
+  color: #78909c;
+  font-weight: 600;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cu-identity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.cu-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #e7f4f6 0%, #cfe8ed 100%);
+  color: #154d55;
+  font-size: 12.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cu-name {
+  font-weight: 700;
+  color: #0b2d33;
+  font-size: 13.5px;
+}
+
+.cu-email {
+  font-size: 12px;
+  color: #6b8b90;
+  margin-top: 1px;
+}
+
+.cu-order-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #e6f3f5;
+  color: #154d55;
+  border: 1px solid #c5dfe4;
+}
+
+.cu-order-pill.is-zero {
+  background: #f3f6f7;
+  color: #78909c;
+  border-color: #dce4e6;
+}
+
+.cu-amount {
+  font-weight: 800;
+  font-size: 14px;
+  color: #154d55;
+  font-variant-numeric: tabular-nums;
+}
+
+.cu-date {
+  color: #466970;
+  font-size: 13px;
+}
+
+.cu-empty,
+.cu-loading {
+  padding: 48px 24px;
+  text-align: center;
+  background: #ffffff;
+  border: 1.5px dashed #cfe2e6;
+  border-radius: 16px;
+  color: #5b7c82;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .cu-wrap {
+    padding: 16px 14px 36px;
+  }
+
+  .cu-export-group {
+    width: 100%;
+  }
+
+  .cu-btn-excel,
+  .cu-btn-pdf {
+    flex: 1;
+    justify-content: center;
+  }
+}
