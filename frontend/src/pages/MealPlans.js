@@ -177,6 +177,48 @@ export default function MealPlans() {
   const [editSelectedDays, setEditSelectedDays] = useState([]);
   const [saving, setSaving] = useState(false);
 
+  // Three-dot action menu (Active Plans table)
+  const [openPlanMenu, setOpenPlanMenu] = useState(null); // { plan, top, left, openUp }
+  const planMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!openPlanMenu) return;
+    const handleOutside = (e) => {
+      if (planMenuRef.current && planMenuRef.current.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('.mp-kebab-btn')) return;
+      setOpenPlanMenu(null);
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setOpenPlanMenu(null);
+    };
+    const handleScroll = () => setOpenPlanMenu(null);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+    };
+  }, [openPlanMenu]);
+
+  const togglePlanMenu = (e, plan) => {
+    e.stopPropagation();
+    if (openPlanMenu?.plan?.id === plan.id) {
+      setOpenPlanMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 280;
+    const approxHeight = 310;
+    const openUp = window.innerHeight - rect.bottom < approxHeight && rect.top > approxHeight;
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+    const top = openUp ? rect.top - 8 : rect.bottom + 8;
+    setOpenPlanMenu({ plan, top, left, openUp });
+  };
+
   // Subscribers tab
   const [subsData, setSubsData] = useState(null);
   const [subsLoading, setSubsLoading] = useState(false);
@@ -804,7 +846,7 @@ export default function MealPlans() {
                       <th style={s.th}>Subscription Window</th>
                       <th style={s.th}>Subscribers</th>
                       <th style={s.th}>Status</th>
-                      <th style={s.th}>Actions</th>
+                      <th style={{ ...s.th, textAlign: 'center', width: '80px' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -831,29 +873,21 @@ export default function MealPlans() {
                             {p.is_active ? 'Active' : 'Inactive'}
                           </span>
                         </td>
-                        <td style={s.td}>
-                          <div style={s.actionRow}>
-                            <button
-                              style={{ ...s.smallBtn, ...(p.subscriber_count > 0 ? s.smallBtnDisabled : {}) }}
-                              disabled={p.subscriber_count > 0}
-                              title={p.subscriber_count > 0 ? 'Cannot edit a plan with subscribers' : ''}
-                              onClick={() => openEdit(p)}
-                            >
-                              Edit
-                            </button>
-                            <button style={s.smallBtn} onClick={() => toggleActive(p)}>
-                              {p.is_active ? 'Deactivate' : 'Activate'}
-                            </button>
-                            <button
-                              style={{ ...s.smallBtnDanger, ...(p.subscriber_count > 0 ? s.smallBtnDisabled : {}) }}
-                              disabled={p.subscriber_count > 0}
-                              title={p.subscriber_count > 0 ? 'Cannot delete a plan with subscribers' : ''}
-                              onClick={() => deletePlan(p)}
-                            >
-                              Delete
-                            </button>
-                            <button style={s.smallBtnView} onClick={() => viewSubscribers(p)}>View Subscribers</button>
-                          </div>
+                        <td style={{ ...s.td, textAlign: 'center' }}>
+                          <button
+                            type="button"
+                            className="mp-kebab-btn"
+                            aria-label={`Actions for ${p.name}`}
+                            aria-haspopup="menu"
+                            aria-expanded={openPlanMenu?.plan?.id === p.id}
+                            style={{
+                              ...s.kebabBtn,
+                              ...(openPlanMenu?.plan?.id === p.id ? s.kebabBtnActive : {}),
+                            }}
+                            onClick={(e) => togglePlanMenu(e, p)}
+                          >
+                            ⋮
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -1600,6 +1634,109 @@ export default function MealPlans() {
           </div>
         </div>
       )}
+      {openPlanMenu && (() => {
+        const p = openPlanMenu.plan;
+        const hasSubs = Number(p.subscriber_count) > 0;
+        return (
+          <div
+            ref={planMenuRef}
+            role="menu"
+            style={{
+              ...s.kebabMenu,
+              top: openPlanMenu.top,
+              left: openPlanMenu.left,
+              transform: openPlanMenu.openUp ? 'translateY(-100%)' : 'none',
+            }}
+          >
+            <div style={s.kebabHeader}>
+              <div style={s.kebabTitleRow}>
+                <span style={s.kebabTitle}>{p.name}</span>
+                <span style={{
+                  ...s.kebabStatusPill,
+                  background: p.is_active ? '#e8f5e9' : '#f1f5f9',
+                  color: p.is_active ? '#2e7d32' : '#475569',
+                }}>
+                  {p.is_active ? '● Active' : '● Inactive'}
+                </span>
+              </div>
+              <div style={s.kebabInfoGrid}>
+                <span style={s.kebabMetaLine}>{p.start_date} → {p.end_date} ({p.total_days} days)</span>
+                <span style={s.kebabMetaLine}>
+                  Customer ₹{Number(p.customer_price_per_day).toFixed(0)}/d · Emp ₹{Number(p.employee_subsidy_per_day).toFixed(0)}/d · Penalty ₹{Number(p.penalty_amount).toFixed(0)}
+                </span>
+                <span style={s.kebabMetaLine}>
+                  Window: {p.subscription_start || p.subscription_end
+                    ? `${formatWindowDateTime(p.subscription_start) || 'No start'} → ${formatWindowDateTime(p.subscription_end) || 'No end'}`
+                    : 'Open'}
+                </span>
+                <span style={s.kebabMetaLine}>
+                  Subscribers: <strong>{p.subscriber_count}</strong>
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="menuitem"
+              style={{ ...s.kebabItem, color: '#154d55' }}
+              onClick={() => {
+                setOpenPlanMenu(null);
+                viewSubscribers(p);
+              }}
+            >
+              <span>👥</span>
+              <span>View Subscribers ({p.subscriber_count})</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              disabled={hasSubs}
+              title={hasSubs ? 'Cannot edit a plan with subscribers' : ''}
+              style={{ ...s.kebabItem, ...(hasSubs ? s.kebabItemDisabled : {}) }}
+              onClick={() => {
+                setOpenPlanMenu(null);
+                openEdit(p);
+              }}
+            >
+              <span>✏️</span>
+              <span>Edit Plan{hasSubs ? ' (locked)' : ''}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              style={{ ...s.kebabItem, color: p.is_active ? '#b45309' : '#2e7d32' }}
+              onClick={() => {
+                setOpenPlanMenu(null);
+                toggleActive(p);
+              }}
+            >
+              <span>{p.is_active ? '⏸️' : '▶️'}</span>
+              <span>{p.is_active ? 'Deactivate Plan' : 'Activate Plan'}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              disabled={hasSubs}
+              title={hasSubs ? 'Cannot delete a plan with subscribers' : ''}
+              style={{
+                ...s.kebabItem,
+                color: hasSubs ? '#94a3b8' : '#c62828',
+                ...(hasSubs ? s.kebabItemDisabled : {}),
+              }}
+              onClick={() => {
+                setOpenPlanMenu(null);
+                deletePlan(p);
+              }}
+            >
+              <span>🗑️</span>
+              <span>Delete Plan{hasSubs ? ' (locked)' : ''}</span>
+            </button>
+          </div>
+        );
+      })()}
     </AdminShell>
   );
 }
@@ -1702,6 +1839,90 @@ const s = {
   smallBtnDanger: { padding: '6px 11px', background: '#e53935', color: 'white', border: 'none', borderRadius: '8px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
   smallBtnView: { padding: '6px 11px', background: '#0e3b43', color: 'white', border: 'none', borderRadius: '8px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
   smallBtnDisabled: { opacity: 0.4, cursor: 'not-allowed' },
+  kebabBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '34px',
+    height: '34px',
+    borderRadius: '10px',
+    border: '1px solid #cfe4e8',
+    background: '#f4fafb',
+    color: '#0e3b43',
+    fontSize: '20px',
+    lineHeight: 1,
+    fontWeight: '700',
+    cursor: 'pointer',
+  },
+  kebabBtnActive: {
+    background: '#154d55',
+    borderColor: '#154d55',
+    color: '#ffffff',
+  },
+  kebabMenu: {
+    position: 'fixed',
+    zIndex: 300,
+    width: '280px',
+    background: '#ffffff',
+    border: '1px solid #cfe4e8',
+    borderRadius: '14px',
+    boxShadow: '0 18px 42px rgba(7, 30, 34, 0.22), 0 2px 8px rgba(7, 30, 34, 0.08)',
+    padding: '8px',
+  },
+  kebabHeader: {
+    padding: '8px 10px 10px',
+    borderBottom: '1px solid #e6f2f4',
+    marginBottom: '6px',
+  },
+  kebabTitleRow: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: '8px',
+    marginBottom: '6px',
+  },
+  kebabTitle: {
+    fontSize: '14px',
+    fontWeight: '700',
+    color: '#0e3b43',
+    lineHeight: 1.25,
+  },
+  kebabStatusPill: {
+    flexShrink: 0,
+    fontSize: '11px',
+    fontWeight: '700',
+    padding: '2px 8px',
+    borderRadius: '999px',
+  },
+  kebabInfoGrid: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '3px',
+  },
+  kebabMetaLine: {
+    fontSize: '12px',
+    color: '#537178',
+    lineHeight: 1.35,
+  },
+  kebabItem: {
+    width: '100%',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '9px 10px',
+    border: 'none',
+    borderRadius: '9px',
+    background: 'transparent',
+    color: '#0e3b43',
+    fontSize: '13.5px',
+    fontWeight: '600',
+    textAlign: 'left',
+    cursor: 'pointer',
+  },
+  kebabItemDisabled: {
+    opacity: 0.48,
+    cursor: 'not-allowed',
+  },
 
   form: {
     background: 'white',
