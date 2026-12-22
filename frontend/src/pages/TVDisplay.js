@@ -6,19 +6,6 @@ import './TVDisplay.css';
 const REFRESH_MS = 5000;
 const PAGE_ROTATE_MS = 8000;
 const CARDS_PER_PAGE = 8;
-const STORY_VIDEO_SRC = '/tv-cafeteria-story.mp4';
-
-const STORY_STEPS = [
-  { key: 'pickup', label: '1. Pick Up', text: 'Order ready? Collect your tray at the counter' },
-  { key: 'join', label: '2. Join In', text: 'Head over to your table with your team' },
-  { key: 'enjoy', label: '3. Enjoy', text: 'Savor fresh daily meals at Pavin Cafeteria' },
-];
-
-const getStoryStepIndex = (seconds) => {
-  if (seconds < 7) return 0;
-  if (seconds < 10.5) return 1;
-  return 2;
-};
 
 const clockFmt = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Kolkata',
@@ -128,7 +115,6 @@ export default function TVDisplay() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [idleCursor, setIdleCursor] = useState(false);
   const [pageIdx, setPageIdx] = useState(0);
-  const [storyStep, setStoryStep] = useState(0);
   const [newReadyKeys, setNewReadyKeys] = useState({});
   const [spotlight, setSpotlight] = useState(null);
 
@@ -454,35 +440,8 @@ export default function TVDisplay() {
         )}
       </main>
 
-      {/* ── PORTION 3: BOTTOM (Edge-to-Edge Panoramic Video + Live Board Ticker) ── */}
+      {/* ── PORTION 3: BOTTOM (Live Board Ticker) ── */}
       <div className="tv-bottom-dock">
-        <aside
-          className={`tv-story-strip ${readyOrders.length === 0 ? 'is-hero' : ''}`}
-          aria-label="Pavin Cafeteria dining experience"
-        >
-          <video
-            className="tv-story-video"
-            src={STORY_VIDEO_SRC}
-            autoPlay
-            loop
-            muted
-            playsInline
-            onTimeUpdate={(e) => {
-              const next = getStoryStepIndex(e.currentTarget.currentTime);
-              setStoryStep((prev) => (prev === next ? prev : next));
-            }}
-          />
-          <div className="tv-story-gradient" />
-          <div className="tv-story-top-pill">
-            <span className="tv-live-dot" style={{ width: '7px', height: '7px', borderRadius: '999px', background: '#5fd4de', display: 'inline-block' }} />
-            Dining Lounge
-          </div>
-          <div className="tv-story-caption-box">
-            <div className="tv-story-step">{STORY_STEPS[storyStep].label}</div>
-            <div className="tv-story-caption">{STORY_STEPS[storyStep].text}</div>
-          </div>
-        </aside>
-
         <footer className="tv-ticker" aria-hidden="true">
           <span className="tv-ticker-badge">Live Board</span>
           <div className="tv-ticker-track">

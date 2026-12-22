@@ -635,7 +635,7 @@
   margin: 0;
 }
 
-/* ── PORTION 3: Edge-to-Edge Video Strip + Live Board Ticker ── */
+/* ── PORTION 3: Live Board Ticker (full height above now shared by 8 cards) ── */
 .tv-bottom-dock {
   position: relative;
   z-index: 3;
@@ -643,91 +643,6 @@
   width: 100vw;
   display: flex;
   flex-direction: column;
-}
-
-.tv-story-strip {
-  position: relative;
-  width: 100%;
-  height: clamp(135px, 22vh, 225px);
-  overflow: hidden;
-  border-top: 1.5px solid rgba(95, 212, 222, 0.38);
-  background: #061d22;
-  box-shadow: 0 -10px 30px rgba(3, 16, 19, 0.34);
-}
-
-.tv-story-strip.is-hero {
-  height: clamp(260px, 46vh, 480px);
-}
-
-.tv-story-video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 62%;
-  display: block;
-}
-
-.tv-story-gradient {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    rgba(6, 26, 30, 0.52) 0%,
-    transparent 22%,
-    transparent 76%,
-    rgba(6, 26, 30, 0.58) 100%
-  );
-  pointer-events: none;
-}
-
-.tv-story-top-pill {
-  position: absolute;
-  top: 10px;
-  left: 18px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: rgba(6, 26, 30, 0.72);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(95, 212, 222, 0.38);
-  color: #8ee5ec;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  z-index: 2;
-}
-
-.tv-story-caption-box {
-  position: absolute;
-  right: 18px;
-  bottom: 12px;
-  z-index: 2;
-  text-align: right;
-  max-width: 440px;
-  padding: 6px 14px;
-  border-radius: 12px;
-  background: rgba(6, 26, 30, 0.72);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(214, 236, 244, 0.18);
-}
-
-.tv-story-step {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #6ee7b7;
-  margin-bottom: 2px;
-}
-
-.tv-story-caption {
-  font-size: clamp(12.5px, 1.05vw, 15px);
-  font-weight: 700;
-  color: #ffffff;
-  line-height: 1.25;
 }
 
 .tv-ticker {
