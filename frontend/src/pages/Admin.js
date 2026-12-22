@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import API from '../api';
 import toast from 'react-hot-toast';
 import AdminReports from '../components/AdminReports';
@@ -13,6 +13,46 @@ export default function Admin() {
   const [newItem, setNewItem] = useState({ name: '', description: '', price: '', category: '' });
   const [editItem, setEditItem] = useState(null);
   const [editForm, setEditForm] = useState({ name: '', description: '', price: '', category: '' });
+  const [openMenu, setOpenMenu] = useState(null); // { item, top, left, openUp }
+  const actionMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const handleOutside = (e) => {
+      if (actionMenuRef.current && actionMenuRef.current.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('.admin-kebab-btn')) return;
+      setOpenMenu(null);
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    const handleScroll = () => setOpenMenu(null);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+    };
+  }, [openMenu]);
+
+  const toggleActionMenu = (e, item) => {
+    e.stopPropagation();
+    if (openMenu?.item?.id === item.id) {
+      setOpenMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 240;
+    const approxHeight = 215;
+    const openUp = window.innerHeight - rect.bottom < approxHeight && rect.top > approxHeight;
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+    const top = openUp ? rect.top - 8 : rect.bottom + 8;
+    setOpenMenu({ item, top, left, openUp });
+  };
 
   useEffect(() => {
     API.get('/menu/admin').then(res => setMenuItems(res.data));
@@ -152,7 +192,7 @@ export default function Admin() {
                   <th>Category</th>
                   <th>Price</th>
                   <th>Status</th>
-                  <th>Actions</th>
+                  <th className="admin-actions-col">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -166,15 +206,17 @@ export default function Admin() {
                         {item.is_available ? 'Available' : 'Unavailable'}
                       </span>
                     </td>
-                    <td>
-                      <button type="button" className="admin-action-btn" onClick={() => toggleItem(item.id)}>
-                        {item.is_available ? 'Turn Off' : 'Turn On'}
+                    <td className="admin-actions-col">
+                      <button
+                        type="button"
+                        className={`admin-kebab-btn ${openMenu?.item?.id === item.id ? 'is-open' : ''}`}
+                        aria-label={`Actions for ${item.name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={openMenu?.item?.id === item.id}
+                        onClick={(e) => toggleActionMenu(e, item)}
+                      >
+                        ⋮
                       </button>
-                      <button type="button" className="admin-action-btn" onClick={() => {
-                        setEditItem(item);
-                        setEditForm({ name: item.name, description: item.description || '', price: item.price, category: item.category });
-                      }}>Edit</button>
-                      <button type="button" className="admin-delete-btn" onClick={() => deleteItem(item.id)}>Delete</button>
                     </td>
                   </tr>
                 ))}
@@ -241,6 +283,73 @@ export default function Admin() {
         {tab === 'reports' && <AdminReports />}
         {tab === 'feedback' && <AdminFeedback />}
       </div>
+
+      {openMenu && (
+        <div
+          ref={actionMenuRef}
+          className={`admin-kebab-menu ${openMenu.openUp ? 'is-up' : ''}`}
+          style={{ top: openMenu.top, left: openMenu.left }}
+          role="menu"
+        >
+          <div className="admin-kebab-header">
+            <p className="admin-kebab-title">{openMenu.item.name}</p>
+            <div className="admin-kebab-meta">
+              <span>{openMenu.item.category} · ₹{openMenu.item.price}</span>
+              <span className={`admin-kebab-status ${openMenu.item.is_available ? 'is-on' : 'is-off'}`}>
+                {openMenu.item.is_available ? '● Available' : '● Off'}
+              </span>
+            </div>
+            {openMenu.item.description && (
+              <p className="admin-kebab-desc">{openMenu.item.description}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            className={`admin-kebab-item ${openMenu.item.is_available ? '' : 'is-on'}`}
+            onClick={() => {
+              const target = openMenu.item;
+              setOpenMenu(null);
+              toggleItem(target.id);
+            }}
+          >
+            <span>{openMenu.item.is_available ? '🔴' : '🟢'}</span>
+            <span>{openMenu.item.is_available ? 'Turn Off Item' : 'Turn On Item'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="admin-kebab-item"
+            onClick={() => {
+              const target = openMenu.item;
+              setOpenMenu(null);
+              setEditItem(target);
+              setEditForm({
+                name: target.name,
+                description: target.description || '',
+                price: target.price,
+                category: target.category,
+              });
+            }}
+          >
+            <span>✏️</span>
+            <span>Edit Item Details</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="admin-kebab-item is-danger"
+            onClick={() => {
+              const target = openMenu.item;
+              setOpenMenu(null);
+              deleteItem(target.id);
+            }}
+          >
+            <span>🗑️</span>
+            <span>Delete Item</span>
+          </button>
+        </div>
+      )}
 
       {editItem && (
         <div className="admin-modal">
