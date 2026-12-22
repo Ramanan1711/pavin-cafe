@@ -493,7 +493,7 @@ const styles = {
   container: {
     minHeight: '100vh',
     background: '#f0f4f8',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontFamily: 'var(--app-font)',
   },
 
   /* Loading */

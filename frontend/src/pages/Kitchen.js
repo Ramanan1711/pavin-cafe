@@ -917,7 +917,7 @@ const styles = {
     minHeight: '100vh',
     background: 'radial-gradient(circle at 12% 10%, rgba(95, 212, 222, 0.14) 0%, transparent 38%), radial-gradient(circle at 90% 85%, rgba(49, 146, 155, 0.22) 0%, transparent 44%), linear-gradient(155deg, #061d22 0%, #0d363e 52%, #154f58 100%)',
     color: 'white',
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif",
+    fontFamily: 'var(--app-font)',
   },
   header: {
     background: 'rgba(6, 26, 30, 0.62)',

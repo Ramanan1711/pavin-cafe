@@ -18,7 +18,7 @@
   color: #ffffff;
   display: flex;
   flex-direction: column;
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  font-family: var(--app-font);
 }
 
 .mpk-hid-input {

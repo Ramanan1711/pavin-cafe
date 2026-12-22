@@ -6,7 +6,7 @@
   box-sizing: border-box;
   background: linear-gradient(155deg, #05181c 0%, #0b3037 50%, #144d56 100%);
   color: #ffffff;
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  font-family: var(--app-font);
   overflow: hidden;
   display: flex;
   flex-direction: column;
