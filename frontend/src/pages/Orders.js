@@ -6,10 +6,12 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { QRCodeSVG } from 'qrcode.react';
 import StarRating from '../components/StarRating';
+import './Orders.css';
 
 export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState('all');
   const [expandedOrder, setExpandedOrder] = useState(null);
   const [orderDetails, setOrderDetails] = useState({});
   const [showQR, setShowQR] = useState(null);
@@ -91,12 +93,12 @@ export default function Orders() {
     const doc = new jsPDF();
 
     doc.setFontSize(20);
-    doc.setTextColor(0, 27, 72);
+    doc.setTextColor(14, 59, 67);
     doc.text('Pavin Cafeteria', 105, 20, { align: 'center' });
     doc.setFontSize(12);
-    doc.setTextColor(1, 138, 190);
+    doc.setTextColor(35, 120, 130);
     doc.text('Invoice / Receipt', 105, 28, { align: 'center' });
-    doc.setDrawColor(2, 69, 122);
+    doc.setDrawColor(21, 77, 85);
     doc.line(14, 32, 196, 32);
     doc.setFontSize(10);
     doc.setTextColor(0, 0, 0);
@@ -110,82 +112,164 @@ export default function Orders() {
       head: [['Item', 'Qty', 'Rate (₹)', 'Amount (₹)']],
       body: items.map(item => [item.name, item.quantity, parseFloat(item.price).toFixed(2), (item.quantity * parseFloat(item.price)).toFixed(2)]),
       foot: [['', '', 'Total', `₹${parseFloat(order.total_amount).toFixed(2)}`]],
-      headStyles: { fillColor: [2, 69, 122] },
-      footStyles: { fillColor: [214, 235, 238], textColor: [0, 27, 72], fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: [240, 246, 248] },
+      headStyles: { fillColor: [21, 77, 85] },
+      footStyles: { fillColor: [230, 243, 245], textColor: [14, 59, 67], fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [244, 250, 251] },
     });
 
     const finalY = doc.lastAutoTable.finalY + 10;
     doc.setFontSize(10);
-    doc.setTextColor(1, 138, 190);
+    doc.setTextColor(35, 120, 130);
     doc.text('Thank you for ordering from Pavin Cafeteria!', 105, finalY, { align: 'center' });
     doc.save(`Invoice_${order.bill_number}.pdf`);
   };
 
-  const statusColor = (s) => {
-    if (s === 'pending') return '#ff9800';
-    if (s === 'preparing') return '#018ABE';
-    if (s === 'ready') return '#4caf50';
-    if (s === 'completed') return '#9e9e9e';
-    return '#9e9e9e';
+  const statusClass = (s) => {
+    if (s === 'pending') return 'ord-status-pending';
+    if (s === 'preparing') return 'ord-status-preparing';
+    if (s === 'ready') return 'ord-status-ready';
+    if (s === 'completed') return 'ord-status-completed';
+    if (s === 'cancelled') return 'ord-status-cancelled';
+    return 'ord-status-completed';
   };
 
   const isOpen = (status) => ['pending', 'preparing', 'ready'].includes(status);
 
-  if (loading) return <div style={styles.loading}>Loading orders...</div>;
+  const activeOrdersCount = orders.filter(o => isOpen(o.status)).length;
+  const completedOrdersCount = orders.filter(o => o.status === 'completed').length;
+  const filteredOrders = orders.filter(o => {
+    if (filter === 'active') return isOpen(o.status);
+    if (filter === 'completed') return o.status === 'completed';
+    return true;
+  });
+
+  if (loading) {
+    return (
+      <div className="ord-loading">
+        <div className="ord-spinner" />
+        <span>Loading your orders...</span>
+      </div>
+    );
+  }
 
   return (
-    <div style={styles.container}>
-      <div style={styles.header}>
-        <button style={styles.backBtn} onClick={() => navigate('/menu')}>← Back</button>
-        <h1 style={styles.headerTitle}>My Orders</h1>
-        <div style={{width: '60px'}} />
-      </div>
+    <div className="ord-page">
+      <header className="ord-hero">
+        <div className="ord-hero-inner">
+          <div className="ord-brand-group">
+            <div className="ord-logo-badge">
+              <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" className="ord-logo-img" />
+            </div>
+            <div>
+              <p className="ord-kicker">Sorgavasal · Pavin Cafeteria</p>
+              <h1 className="ord-title">My Orders</h1>
+              <p className="ord-subtitle">Track status, show QR pickup codes &amp; download invoices</p>
+            </div>
+          </div>
+          <nav className="ord-nav-actions" aria-label="Customer navigation">
+            <button type="button" className="ord-nav-btn" onClick={() => navigate('/menu')}>🍽️ Menu</button>
+            <button type="button" className="ord-nav-btn" onClick={() => navigate('/preorder')}>📦 Pre-order</button>
+          </nav>
+        </div>
+      </header>
 
-      <div style={styles.body}>
-        {orders.length === 0 ? (
-          <div style={styles.empty}>
-            <div style={styles.emptyIcon}>🛍️</div>
-            <p style={styles.emptyText}>No orders yet</p>
-            <button style={styles.orderNowBtn} onClick={() => navigate('/menu')}>Order Now</button>
+      <main className="ord-body">
+        <section className="ord-stats-grid" aria-label="Order summary">
+          <div className="ord-stat-card">
+            <span className="ord-stat-label">Total Orders</span>
+            <span className="ord-stat-value">{orders.length}</span>
+          </div>
+          <div className="ord-stat-card">
+            <span className="ord-stat-label">Active Now</span>
+            <span className={`ord-stat-value ${activeOrdersCount > 0 ? 'is-live' : ''}`}>{activeOrdersCount}</span>
+          </div>
+          <div className="ord-stat-card">
+            <span className="ord-stat-label">Completed</span>
+            <span className="ord-stat-value">{completedOrdersCount}</span>
+          </div>
+        </section>
+
+        {orders.length > 0 && (
+          <div className="ord-filters" role="tablist">
+            <button
+              type="button"
+              className={`ord-filter-pill ${filter === 'all' ? 'is-active' : ''}`}
+              onClick={() => setFilter('all')}
+            >
+              All ({orders.length})
+            </button>
+            <button
+              type="button"
+              className={`ord-filter-pill ${filter === 'active' ? 'is-active' : ''}`}
+              onClick={() => setFilter('active')}
+            >
+              Active ({activeOrdersCount})
+            </button>
+            <button
+              type="button"
+              className={`ord-filter-pill ${filter === 'completed' ? 'is-active' : ''}`}
+              onClick={() => setFilter('completed')}
+            >
+              Completed ({completedOrdersCount})
+            </button>
+          </div>
+        )}
+
+        {filteredOrders.length === 0 ? (
+          <div className="ord-empty">
+            <div className="ord-empty-icon">🛍️</div>
+            <h2 className="ord-empty-title">
+              {orders.length === 0 ? 'No orders yet' : 'No orders in this filter'}
+            </h2>
+            <p className="ord-empty-sub">
+              {orders.length === 0
+                ? 'Browse today’s menu and place your first order.'
+                : 'Switch filter tabs to view your other orders.'}
+            </p>
+            <button type="button" className="ord-primary-btn" onClick={() => navigate('/menu')}>
+              Order Now →
+            </button>
           </div>
         ) : (
-          orders.map(order => (
-            <div key={order.id} style={styles.card}>
-              <div style={styles.cardTop}>
+          filteredOrders.map(order => (
+            <article key={order.id} className="ord-card">
+              <div className="ord-card-top">
                 <div>
-                  <p style={styles.billNo}>Bill #{order.bill_number}</p>
-                  <p style={styles.date}>{new Date(order.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</p>
-                  {order.slot_name && <p style={styles.slotInfo}>🕐 {order.slot_name}</p>}
+                  <p className="ord-bill-no">Bill {order.bill_number}</p>
+                  <p className="ord-date">
+                    {new Date(order.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                  </p>
+                  {order.slot_name && <span className="ord-slot-pill">🕐 {order.slot_name}</span>}
                 </div>
-                <div style={{...styles.statusBadge, background: statusColor(order.status)}}>
-                  <span>{order.status}</span>
-                </div>
+                <span className={`ord-status-badge ${statusClass(order.status)}`}>
+                  ● {order.status}
+                </span>
               </div>
 
-              <div style={styles.cardBottom}>
-                <span style={styles.total}>₹{order.total_amount}</span>
-                <div style={styles.cardActions}>
+              <div className="ord-card-bottom">
+                <span className="ord-total">₹{order.total_amount}</span>
+                <div className="ord-actions">
                   {isOpen(order.status) && (
-                    <button style={styles.qrBtn} onClick={() => setShowQR(order)}>
+                    <button type="button" className="ord-btn ord-btn-qr" onClick={() => setShowQR(order)}>
                       📱 QR
                     </button>
                   )}
-                  <button style={styles.detailsBtn} onClick={() => toggleOrder(order.id)}>
+                  <button type="button" className="ord-btn ord-btn-details" onClick={() => toggleOrder(order.id)}>
                     {expandedOrder === order.id ? '▲ Hide' : '▼ Details'}
                   </button>
                   {orderDetails[order.id] && (
-                    <button style={styles.pdfBtn} onClick={() => downloadInvoice(order.id)}>
+                    <button type="button" className="ord-btn ord-btn-pdf" onClick={() => downloadInvoice(order.id)}>
                       📄 Invoice
                     </button>
                   )}
                   {order.status === 'completed' && (
                     feedbackByOrder[order.id] ? (
-                      <div style={styles.ratedBadge}>
-                        ✅ Rated <StarRating value={feedbackByOrder[order.id].rating} size={13} />
+                      <div className="ord-rated-pill">
+                        <span>✅ Rated</span>
+                        <StarRating value={feedbackByOrder[order.id].rating} size={13} />
                       </div>
                     ) : (
-                      <button style={styles.rateBtn} onClick={() => openRatingModal(order)}>
+                      <button type="button" className="ord-btn ord-btn-rate" onClick={() => openRatingModal(order)}>
                         ⭐ Rate
                       </button>
                     )
@@ -194,74 +278,77 @@ export default function Orders() {
               </div>
 
               {expandedOrder === order.id && orderDetails[order.id] && (
-                <div style={styles.itemsList}>
-                  <div style={styles.itemsHeader}>
-                    <span style={styles.itemsHeaderText}>Item</span>
-                    <span style={styles.itemsHeaderText}>Qty</span>
-                    <span style={styles.itemsHeaderText}>Amount</span>
+                <div className="ord-items-panel">
+                  <div className="ord-items-header">
+                    <span>Item</span>
+                    <span style={{ textAlign: 'center' }}>Qty</span>
+                    <span style={{ textAlign: 'right' }}>Amount</span>
                   </div>
                   {orderDetails[order.id].items.map(item => (
-                    <div key={item.id} style={styles.itemRow}>
-                      <span style={styles.itemName}>{item.name}</span>
-                      <span style={styles.itemQty}>×{item.quantity}</span>
-                      <span style={styles.itemAmount}>₹{(item.quantity * parseFloat(item.price)).toFixed(0)}</span>
+                    <div key={item.id} className="ord-item-row">
+                      <span className="ord-item-name">{item.name}</span>
+                      <span className="ord-item-qty">×{item.quantity}</span>
+                      <span className="ord-item-amt">₹{(item.quantity * parseFloat(item.price)).toFixed(0)}</span>
                     </div>
                   ))}
-                  <div style={styles.itemTotal}>
+                  <div className="ord-item-total">
                     <span>Total</span>
                     <span>₹{parseFloat(order.total_amount).toFixed(0)}</span>
                   </div>
                 </div>
               )}
-            </div>
+            </article>
           ))
         )}
-      </div>
+      </main>
 
       {showQR && (
-        <div style={styles.modal}>
-          <div style={styles.modalContent}>
-            <h2 style={styles.modalTitle}>📱 Order QR Code</h2>
-            <p style={styles.modalSubtitle}>Bill #{showQR.bill_number}</p>
-            <p style={styles.modalSubtitle}>₹{showQR.total_amount}</p>
-            <div style={styles.qrContainer}>
+        <div className="ord-modal" onClick={(e) => { if (e.target === e.currentTarget) setShowQR(null); }}>
+          <div className="ord-modal-card">
+            <h2 className="ord-modal-title">Order QR Code</h2>
+            <p className="ord-modal-sub">Bill {showQR.bill_number}</p>
+            <p className="ord-modal-sub">₹{showQR.total_amount}</p>
+            <div className="ord-qr-frame">
               <QRCodeSVG
                 value={String(showQR.public_token)}
-                size={220}
+                size={210}
                 level="H"
                 includeMargin={true}
-                fgColor="#001B48"
+                fgColor="#0e3b43"
               />
             </div>
-            <p style={styles.qrHint}>Show this QR to the staff at the counter</p>
-            <button style={styles.closeBtn} onClick={() => setShowQR(null)}>Close</button>
+            <p className="ord-qr-hint">Show this QR to the staff at the counter</p>
+            <button type="button" className="ord-btn-primary-modal" style={{ width: '100%' }} onClick={() => setShowQR(null)}>
+              Close
+            </button>
           </div>
         </div>
       )}
 
       {ratingOrder && (
-        <div style={styles.modal}>
-          <div style={styles.modalContent}>
-            <h2 style={styles.modalTitle}>⭐ Rate Your Order</h2>
-            <p style={styles.modalSubtitle}>Bill #{ratingOrder.bill_number}</p>
-            <div style={styles.starPicker}>
+        <div className="ord-modal" onClick={(e) => { if (e.target === e.currentTarget && !submittingRating) setRatingOrder(null); }}>
+          <div className="ord-modal-card">
+            <h2 className="ord-modal-title">Rate Your Order</h2>
+            <p className="ord-modal-sub">Bill {ratingOrder.bill_number}</p>
+            <div className="ord-star-picker">
               <StarRating value={ratingValue} onChange={setRatingValue} size={36} interactive />
             </div>
             <textarea
-              style={styles.commentBox}
+              className="ord-comment-box"
               placeholder="Anything you'd like to share? (optional)"
               maxLength={500}
               value={ratingComment}
               onChange={e => setRatingComment(e.target.value)}
               rows={3}
             />
-            <p style={styles.charCount}>{ratingComment.length}/500</p>
-            <div style={styles.ratingModalActions}>
-              <button style={styles.cancelRatingBtn} onClick={() => setRatingOrder(null)} disabled={submittingRating}>
+            <p className="ord-char-count">{ratingComment.length}/500</p>
+            <div className="ord-modal-actions">
+              <button type="button" className="ord-btn-secondary" onClick={() => setRatingOrder(null)} disabled={submittingRating}>
                 Cancel
               </button>
               <button
-                style={{ ...styles.submitRatingBtn, opacity: submittingRating ? 0.6 : 1 }}
+                type="button"
+                className="ord-btn-primary-modal"
                 onClick={submitRating}
                 disabled={submittingRating}
               >
@@ -274,51 +361,3 @@ export default function Orders() {
     </div>
   );
 }
-
-const styles = {
-  container: { minHeight: '100vh', background: '#D6EBEE' },
-  loading: { display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' },
-  header: { background: '#02457A', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
-  backBtn: { background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: '10px', padding: '8px 14px', color: 'white', fontSize: '14px', cursor: 'pointer' },
-  headerTitle: { fontSize: '20px', color: 'white', fontWeight: 'bold' },
-  body: { padding: '16px', maxWidth: '480px', margin: '0 auto' },
-  empty: { textAlign: 'center', padding: '80px 20px' },
-  emptyIcon: { fontSize: '64px', marginBottom: '16px' },
-  emptyText: { fontSize: '18px', color: '#018ABE', marginBottom: '24px' },
-  orderNowBtn: { padding: '14px 32px', background: '#02457A', color: 'white', border: 'none', borderRadius: '8px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer' },
-  card: { background: 'white', borderRadius: '14px', padding: '16px', marginBottom: '12px', boxShadow: '0 1px 6px rgba(0,0,0,0.07)' },
-  cardTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' },
-  billNo: { fontSize: '16px', fontWeight: 'bold', marginBottom: '4px', color: '#001B48' },
-  date: { fontSize: '12px', color: '#018ABE', marginBottom: '2px' },
-  slotInfo: { fontSize: '12px', color: '#02457A', fontWeight: '500' },
-  statusBadge: { padding: '6px 12px', borderRadius: '20px', color: 'white', fontSize: '12px', fontWeight: 'bold' },
-  cardBottom: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '12px', borderTop: '1px solid #D6EBEE' },
-  total: { fontSize: '18px', fontWeight: 'bold', color: '#02457A' },
-  cardActions: { display: 'flex', gap: '6px' },
-  qrBtn: { padding: '6px 12px', background: '#001B48', color: 'white', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
-  detailsBtn: { padding: '6px 12px', background: '#D6EBEE', color: '#02457A', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
-  pdfBtn: { padding: '6px 12px', background: '#02457A', color: 'white', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
-  rateBtn: { padding: '6px 12px', background: '#FFB800', color: '#001B48', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' },
-  ratedBadge: { display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px', background: '#f0f6f8', borderRadius: '8px', fontSize: '12px', fontWeight: 'bold', color: '#4caf50' },
-  starPicker: { display: 'flex', justifyContent: 'center', margin: '16px 0' },
-  commentBox: { width: '100%', padding: '12px', border: '1.5px solid #D6EBEE', borderRadius: '10px', fontSize: '14px', color: '#001B48', fontFamily: 'inherit', resize: 'none', boxSizing: 'border-box' },
-  charCount: { fontSize: '11px', color: '#97CADB', textAlign: 'right', margin: '4px 0 16px' },
-  ratingModalActions: { display: 'flex', gap: '10px' },
-  cancelRatingBtn: { flex: 1, padding: '12px', background: '#D6EBEE', color: '#02457A', border: 'none', borderRadius: '10px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' },
-  submitRatingBtn: { flex: 1, padding: '12px', background: '#001B48', color: 'white', border: 'none', borderRadius: '10px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' },
-  itemsList: { marginTop: '12px', borderTop: '1px solid #D6EBEE', paddingTop: '12px' },
-  itemsHeader: { display: 'flex', justifyContent: 'space-between', marginBottom: '8px' },
-  itemsHeaderText: { fontSize: '12px', color: '#018ABE', fontWeight: 'bold', flex: 1, textAlign: 'center' },
-  itemRow: { display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #f0f6f8' },
-  itemName: { fontSize: '14px', color: '#001B48', flex: 2 },
-  itemQty: { fontSize: '14px', color: '#018ABE', flex: 1, textAlign: 'center' },
-  itemAmount: { fontSize: '14px', fontWeight: 'bold', color: '#02457A', flex: 1, textAlign: 'right' },
-  itemTotal: { display: 'flex', justifyContent: 'space-between', padding: '10px 0 0', fontWeight: 'bold', fontSize: '15px', color: '#001B48' },
-  modal: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 },
-  modalContent: { background: 'white', borderRadius: '20px', padding: '32px', textAlign: 'center', maxWidth: '340px', width: '90%' },
-  modalTitle: { fontSize: '22px', fontWeight: 'bold', color: '#001B48', marginBottom: '8px' },
-  modalSubtitle: { fontSize: '14px', color: '#018ABE', marginBottom: '4px' },
-  qrContainer: { display: 'flex', justifyContent: 'center', margin: '20px 0', padding: '16px', background: '#f8fbfc', borderRadius: '16px' },
-  qrHint: { fontSize: '13px', color: '#97CADB', marginBottom: '20px' },
-  closeBtn: { padding: '12px 32px', background: '#001B48', color: 'white', border: 'none', borderRadius: '10px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' },
-};
