@@ -7,9 +7,9 @@ import { compressImageFile } from '../utils/compressImage';
 const CATEGORIES = ['Wallet', 'Meal Plan', 'Payment', 'Order', 'Other'];
 
 const STATUS_META = {
-  open: { label: 'Open', bg: '#fff3e0', color: '#e65100', border: '#ffcc80' },
-  in_progress: { label: 'In Progress', bg: '#e3f2fd', color: '#1565c0', border: '#90caf9' },
-  resolved: { label: 'Resolved', bg: '#e8f5e9', color: '#2e7d32', border: '#a5d6a7' },
+  open: { label: 'Open', bg: '#fff3e0', color: '#e65100', border: '#ffcc80', step: 1 },
+  in_progress: { label: 'In Progress', bg: '#e3f2fd', color: '#1565c0', border: '#90caf9', step: 2 },
+  resolved: { label: 'Resolved', bg: '#e8f5e9', color: '#2e7d32', border: '#a5d6a7', step: 3 },
 };
 
 const fmtTime = (d) =>
@@ -22,11 +22,33 @@ const fmtTime = (d) =>
     timeZone: 'Asia/Kolkata',
   });
 
+const ClipIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+  </svg>
+);
+
+const SendIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="22" y1="2" x2="11" y2="13" />
+    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+  </svg>
+);
+
+const CameraIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+    <circle cx="12" cy="13" r="4" />
+  </svg>
+);
+
 export default function SupportTickets() {
   const navigate = useNavigate();
   const [tab, setTab] = useState('list'); // 'list' | 'new' | 'chat'
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [recentOrders, setRecentOrders] = useState([]);
+  const [isDragging, setIsDragging] = useState(false);
 
   // Create form
   const [category, setCategory] = useState('Meal Plan');
@@ -50,27 +72,51 @@ export default function SupportTickets() {
   // Lightbox
   const [lightboxSrc, setLightboxSrc] = useState('');
 
-  const loadTickets = useCallback(async () => {
-    setLoading(true);
+  const loadTickets = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await API.get('/tickets/my');
       setTickets(Array.isArray(res.data) ? res.data : []);
     } catch {
-      toast.error('Could not load your tickets');
+      if (!silent) toast.error('Could not load your tickets');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     loadTickets();
+    // Load recent orders for 1-tap Reference ID auto-fill
+    API.get('/orders/my')
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : [];
+        setRecentOrders(list.slice(0, 5));
+      })
+      .catch(() => {});
   }, [loadTickets]);
+
+  // Live auto-refresh while viewing a chat thread (every 10s)
+  useEffect(() => {
+    if (tab !== 'chat' || !activeTicket?.id) return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const res = await API.get(`/tickets/${activeTicket.id}`);
+        if (res.data?.ticket) setActiveTicket(res.data.ticket);
+        if (Array.isArray(res.data?.messages)) {
+          setMessages((prev) => (res.data.messages.length !== prev.length ? res.data.messages : prev));
+        }
+      } catch {
+        // silent background poll
+      }
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [tab, activeTicket?.id]);
 
   useEffect(() => {
     if (tab === 'chat') {
       chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages, tab]);
+  }, [messages.length, tab]);
 
   const openTicket = async (t) => {
     setTab('chat');
@@ -96,9 +142,30 @@ export default function SupportTickets() {
     try {
       const compressed = await compressImageFile(file);
       setter(compressed);
+      toast.success('Screenshot attached');
     } catch (err) {
       toast.error(err.message || 'Could not attach image');
     }
+  };
+
+  const handlePasteImage = (e, setter) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type.startsWith('image/')) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (file) handlePickImage(file, setter);
+        return;
+      }
+    }
+  };
+
+  const handleDropImage = (e, setter) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handlePickImage(file, setter);
   };
 
   const handleCreate = async (e) => {
@@ -122,7 +189,7 @@ export default function SupportTickets() {
       setDescription('');
       setImageData('');
       if (createFileRef.current) createFileRef.current.value = '';
-      await loadTickets();
+      await loadTickets(true);
       setActiveTicket(res.data.ticket);
       setMessages(res.data.messages || []);
       setTab('chat');
@@ -134,8 +201,8 @@ export default function SupportTickets() {
   };
 
   const handleSendReply = async (e) => {
-    e.preventDefault();
-    if (!activeTicket) return;
+    if (e) e.preventDefault();
+    if (!activeTicket || sending) return;
     if (!replyText.trim() && !replyImage) return;
     setSending(true);
     try {
@@ -148,7 +215,7 @@ export default function SupportTickets() {
       setReplyText('');
       setReplyImage('');
       if (replyFileRef.current) replyFileRef.current.value = '';
-      loadTickets();
+      loadTickets(true);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not send message');
     } finally {
@@ -165,6 +232,34 @@ export default function SupportTickets() {
     );
   };
 
+  const renderProgress = (status) => {
+    const currentStep = STATUS_META[status]?.step || 1;
+    const steps = ['Open', 'In Progress', 'Resolved'];
+    return (
+      <div style={s.progressBar}>
+        {steps.map((label, idx) => {
+          const stepNum = idx + 1;
+          const done = stepNum <= currentStep;
+          return (
+            <React.Fragment key={label}>
+              <div style={s.progressStep}>
+                <span style={{ ...s.progressDot, background: done ? '#154d55' : '#d5e4e7', color: done ? 'white' : '#78909c' }}>
+                  {done ? '✓' : stepNum}
+                </span>
+                <span style={{ fontSize: '11px', fontWeight: done ? '700' : '500', color: done ? '#0b2d33' : '#78909c' }}>
+                  {label}
+                </span>
+              </div>
+              {idx < steps.length - 1 && (
+                <div style={{ ...s.progressLine, background: stepNum < currentStep ? '#154d55' : '#dce8eb' }} />
+              )}
+            </React.Fragment>
+          );
+        })}
+      </div>
+    );
+  };
+
   return (
     <div style={s.page}>
       <header style={s.header}>
@@ -175,9 +270,14 @@ export default function SupportTickets() {
         >
           ← Back
         </button>
-        <h1 style={s.headerTitle}>
-          {tab === 'chat' && activeTicket ? activeTicket.ticket_number : 'Help & Support'}
-        </h1>
+        <div style={{ textAlign: 'center' }}>
+          <h1 style={s.headerTitle}>
+            {tab === 'chat' && activeTicket ? activeTicket.ticket_number : 'Help & Support'}
+          </h1>
+          {tab === 'chat' && (
+            <span style={{ fontSize: '10.5px', color: '#b7e4ea' }}>Live updates every 10s</span>
+          )}
+        </div>
         <div style={{ width: '64px' }} />
       </header>
 
@@ -220,43 +320,55 @@ export default function SupportTickets() {
                 </button>
               </div>
             ) : (
-              tickets.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  style={s.ticketCard}
-                  onClick={() => openTicket(t)}
-                >
-                  <div style={s.ticketTop}>
-                    <span style={s.ticketNo}>{t.ticket_number}</span>
-                    {badge(t.status)}
-                  </div>
-                  <div style={s.ticketSubject}>{t.subject}</div>
-                  <div style={s.ticketMeta}>
-                    <span style={s.catChip}>{t.category}</span>
-                    {t.reference_id && <span style={s.refText}>Ref: {t.reference_id}</span>}
-                    <span style={s.metaRight}>{fmtTime(t.updated_at)}</span>
-                  </div>
-                  {(t.last_message || t.last_has_image) && (
-                    <div style={s.previewRow}>
-                      <strong style={{ color: t.last_sender_role === 'admin' ? '#154d55' : '#537178' }}>
-                        {t.last_sender_role === 'admin' ? 'Admin: ' : 'You: '}
-                      </strong>
-                      {t.last_has_image ? '📷 Photo · ' : ''}
-                      {t.last_message || 'Screenshot attached'}
+              tickets.map((t) => {
+                const hasAdminReply = t.last_sender_role === 'admin' && t.status !== 'resolved';
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    style={hasAdminReply ? s.ticketCardHighlight : s.ticketCard}
+                    onClick={() => openTicket(t)}
+                  >
+                    <div style={s.ticketTop}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={s.ticketNo}>{t.ticket_number}</span>
+                        {hasAdminReply && <span style={s.repliedPill}>Support Replied</span>}
+                      </div>
+                      {badge(t.status)}
                     </div>
-                  )}
-                </button>
-              ))
+                    <div style={s.ticketSubject}>{t.subject}</div>
+                    <div style={s.ticketMeta}>
+                      <span style={s.catChip}>{t.category}</span>
+                      {t.reference_id && <span style={s.refText}>Ref: {t.reference_id}</span>}
+                      <span style={s.metaRight}>{fmtTime(t.updated_at)}</span>
+                    </div>
+                    {(t.last_message || t.last_has_image) && (
+                      <div style={s.previewRow}>
+                        <strong style={{ color: t.last_sender_role === 'admin' ? '#154d55' : '#537178' }}>
+                          {t.last_sender_role === 'admin' ? 'Support: ' : 'You: '}
+                        </strong>
+                        {t.last_has_image ? 'Screenshot · ' : ''}
+                        {t.last_message || 'Photo attached'}
+                      </div>
+                    )}
+                  </button>
+                );
+              })
             )}
           </>
         )}
 
         {/* ── RAISE ISSUE FORM ── */}
         {tab === 'new' && (
-          <form onSubmit={handleCreate} style={s.formCard}>
+          <form
+            onSubmit={handleCreate}
+            onPaste={(e) => handlePasteImage(e, setImageData)}
+            style={s.formCard}
+          >
             <h2 style={s.formTitle}>Raise an Issue</h2>
-            <p style={s.formSub}>Describe your issue and attach a photo or screenshot so we can resolve it faster.</p>
+            <p style={s.formSub}>
+              Attach or paste a screenshot (<strong>Ctrl+V / ⌘V</strong>) so our team can resolve it faster.
+            </p>
 
             <label style={s.label}>Category *</label>
             <div style={s.catGrid}>
@@ -290,6 +402,28 @@ export default function SupportTickets() {
               value={referenceId}
               onChange={(e) => setReferenceId(e.target.value)}
             />
+            {recentOrders.length > 0 && (
+              <div style={{ marginTop: '8px' }}>
+                <span style={{ fontSize: '11px', color: '#6b8b90', fontWeight: '600', display: 'block', marginBottom: '5px' }}>
+                  Quick pick from your recent orders:
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {recentOrders.map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      style={referenceId === o.bill_number ? s.refPickActive : s.refPick}
+                      onClick={() => {
+                        setReferenceId(o.bill_number);
+                        setCategory('Order');
+                      }}
+                    >
+                      {o.bill_number} · ₹{Number(o.total_amount || 0).toFixed(0)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <label style={s.label}>Description *</label>
             <textarea
@@ -310,12 +444,15 @@ export default function SupportTickets() {
             {!imageData ? (
               <button
                 type="button"
-                style={s.uploadBox}
+                style={isDragging ? { ...s.uploadBox, borderColor: '#154d55', background: '#e5f3f5' } : s.uploadBox}
                 onClick={() => createFileRef.current?.click()}
+                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => handleDropImage(e, setImageData)}
               >
-                <span style={{ fontSize: '24px' }}>📷</span>
+                <span style={{ color: '#154d55' }}><CameraIcon /></span>
                 <span style={{ fontSize: '13.5px', fontWeight: '600', color: '#154d55' }}>
-                  Tap to upload photo or screenshot
+                  Click, drag &amp; drop, or press Ctrl+V to paste screenshot
                 </span>
                 <span style={{ fontSize: '11.5px', color: '#6b8b90' }}>JPG, PNG or WebP (auto-compressed)</span>
               </button>
@@ -362,6 +499,7 @@ export default function SupportTickets() {
                   Reference: <strong>{activeTicket.reference_id}</strong>
                 </div>
               )}
+              {renderProgress(activeTicket.status)}
             </div>
 
             <div style={s.chatMessages}>
@@ -420,7 +558,11 @@ export default function SupportTickets() {
               </div>
             )}
 
-            <form onSubmit={handleSendReply} style={s.composer}>
+            <form
+              onSubmit={handleSendReply}
+              onPaste={(e) => handlePasteImage(e, setReplyImage)}
+              style={s.composer}
+            >
               <input
                 ref={replyFileRef}
                 type="file"
@@ -434,20 +576,28 @@ export default function SupportTickets() {
                 title="Attach photo or screenshot"
                 onClick={() => replyFileRef.current?.click()}
               >
-                📎
+                <ClipIcon />
               </button>
-              <input
+              <textarea
+                rows={1}
                 style={s.composerInput}
-                placeholder="Type a message..."
+                placeholder="Type a message or paste screenshot (Enter to send)..."
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendReply();
+                  }
+                }}
               />
               <button
                 type="submit"
                 style={s.sendBtn}
                 disabled={sending || (!replyText.trim() && !replyImage)}
               >
-                {sending ? '...' : 'Send'}
+                <SendIcon />
+                <span>{sending ? '...' : 'Send'}</span>
               </button>
             </form>
           </div>
@@ -457,7 +607,17 @@ export default function SupportTickets() {
       {lightboxSrc && (
         <div style={s.lightbox} onClick={() => setLightboxSrc('')}>
           <img src={lightboxSrc} alt="Full view" style={s.lightboxImg} onClick={(e) => e.stopPropagation()} />
-          <button type="button" style={s.lightboxClose} onClick={() => setLightboxSrc('')}>✕ Close</button>
+          <div style={{ display: 'flex', gap: '10px', marginTop: '14px' }}>
+            <a
+              href={lightboxSrc}
+              download="ticket-screenshot.jpg"
+              style={{ ...s.lightboxClose, textDecoration: 'none', background: '#154d55', color: 'white' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              Download
+            </a>
+            <button type="button" style={s.lightboxClose} onClick={() => setLightboxSrc('')}>✕ Close</button>
+          </div>
         </div>
       )}
     </div>
@@ -469,7 +629,7 @@ const s = {
   header: {
     background: 'linear-gradient(145deg, #0b2d33 0%, #154d55 60%, #237882 100%)',
     color: 'white',
-    padding: '14px 18px',
+    padding: '13px 18px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -485,7 +645,7 @@ const s = {
     fontWeight: '600',
     cursor: 'pointer',
   },
-  headerTitle: { margin: 0, fontSize: '18px', fontWeight: '700' },
+  headerTitle: { margin: 0, fontSize: '17.5px', fontWeight: '700' },
   tabs: {
     display: 'flex',
     gap: '8px',
@@ -514,7 +674,7 @@ const s = {
     fontWeight: '700',
     cursor: 'pointer',
   },
-  body: { width: '100%', maxWidth: '680px', margin: '0 auto', padding: '16px', flex: 1, boxSizing: 'border-box', display: 'flex', flexDirection: 'column' },
+  body: { width: '100%', maxWidth: '700px', margin: '0 auto', padding: '16px', flex: 1, boxSizing: 'border-box', display: 'flex', flexDirection: 'column' },
   empty: { textAlign: 'center', padding: '36px', color: '#537178', fontWeight: '600' },
   emptyCard: {
     background: 'white',
@@ -536,6 +696,19 @@ const s = {
     boxShadow: '0 3px 10px rgba(11,45,51,0.04)',
     boxSizing: 'border-box',
   },
+  ticketCardHighlight: {
+    width: '100%',
+    textAlign: 'left',
+    background: '#f2fbfc',
+    borderRadius: '14px',
+    border: '1.5px solid #2b8690',
+    padding: '14px 16px',
+    marginBottom: '10px',
+    cursor: 'pointer',
+    boxShadow: '0 4px 14px rgba(21,77,85,0.08)',
+    boxSizing: 'border-box',
+  },
+  repliedPill: { background: '#154d55', color: 'white', padding: '2px 8px', borderRadius: '999px', fontSize: '10px', fontWeight: '700' },
   ticketTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' },
   ticketNo: { fontSize: '13px', fontWeight: '800', color: '#154d55' },
   statusBadge: { padding: '3px 10px', borderRadius: '999px', fontSize: '11px', fontWeight: '700', border: '1px solid' },
@@ -558,6 +731,8 @@ const s = {
   catGrid: { display: 'flex', flexWrap: 'wrap', gap: '8px' },
   catBtn: { padding: '7px 14px', borderRadius: '999px', border: '1px solid #cfe1e4', background: '#f5fafb', color: '#154d55', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' },
   catBtnActive: { padding: '7px 14px', borderRadius: '999px', border: 'none', background: '#154d55', color: 'white', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer' },
+  refPick: { padding: '5px 10px', borderRadius: '8px', border: '1px solid #cfe1e4', background: '#f7fbfc', color: '#154d55', fontSize: '11.5px', fontWeight: '600', cursor: 'pointer' },
+  refPickActive: { padding: '5px 10px', borderRadius: '8px', border: '1px solid #154d55', background: '#154d55', color: 'white', fontSize: '11.5px', fontWeight: '700', cursor: 'pointer' },
   input: { width: '100%', padding: '11px 13px', border: '1.5px solid #cfe1e4', borderRadius: '10px', fontSize: '14px', color: '#0b2d33', background: '#f8fbfc', boxSizing: 'border-box', fontFamily: 'inherit' },
   uploadBox: {
     width: '100%',
@@ -568,8 +743,9 @@ const s = {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    gap: '4px',
+    gap: '6px',
     cursor: 'pointer',
+    transition: 'all 0.15s ease',
   },
   previewBox: { position: 'relative', display: 'inline-block', borderRadius: '12px', overflow: 'hidden', border: '1px solid #cfe1e4' },
   previewImg: { maxWidth: '100%', maxHeight: '220px', display: 'block', cursor: 'pointer' },
@@ -577,6 +753,10 @@ const s = {
   primaryBtn: { padding: '12px 22px', border: 'none', borderRadius: '11px', background: 'linear-gradient(135deg, #154d55 0%, #2b8690 100%)', color: 'white', fontSize: '14.5px', fontWeight: '700', cursor: 'pointer' },
   chatWrap: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 'calc(100vh - 105px)' },
   chatHeaderCard: { background: 'white', borderRadius: '14px', border: '1px solid #d8e7ea', padding: '12px 15px', marginBottom: '12px' },
+  progressBar: { display: 'flex', alignItems: 'center', marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #edf4f6' },
+  progressStep: { display: 'flex', alignItems: 'center', gap: '6px' },
+  progressDot: { width: '20px', height: '20px', borderRadius: '999px', fontSize: '10.5px', fontWeight: '800', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
+  progressLine: { flex: 1, height: '2px', margin: '0 8px', borderRadius: '2px' },
   chatMessages: { flex: 1, overflowY: 'auto', padding: '4px 2px 12px' },
   bubbleMine: { maxWidth: '80%', background: 'linear-gradient(135deg, #154d55 0%, #21737c 100%)', color: 'white', borderRadius: '16px 16px 4px 16px', padding: '10px 13px', boxShadow: '0 3px 10px rgba(11,45,51,0.14)' },
   bubbleAdmin: { maxWidth: '80%', background: 'white', color: '#0b2d33', border: '1px solid #d8e7ea', borderRadius: '16px 16px 16px 4px', padding: '10px 13px', boxShadow: '0 2px 8px rgba(11,45,51,0.05)' },
@@ -590,10 +770,10 @@ const s = {
   replyThumb: { width: '40px', height: '40px', objectFit: 'cover', borderRadius: '8px' },
   removeSmallBtn: { background: 'transparent', border: 'none', color: '#c62828', fontSize: '16px', fontWeight: '700', cursor: 'pointer' },
   composer: { display: 'flex', alignItems: 'center', gap: '8px', background: 'white', border: '1px solid #d8e7ea', borderRadius: '14px', padding: '8px', boxShadow: '0 4px 14px rgba(11,45,51,0.06)' },
-  attachBtn: { width: '38px', height: '38px', borderRadius: '10px', border: '1px solid #cfe1e4', background: '#f5fafb', fontSize: '18px', cursor: 'pointer', flexShrink: 0 },
-  composerInput: { flex: 1, border: 'none', outline: 'none', fontSize: '14px', padding: '8px 6px', color: '#0b2d33', background: 'transparent' },
-  sendBtn: { padding: '9px 18px', borderRadius: '10px', border: 'none', background: '#154d55', color: 'white', fontSize: '13.5px', fontWeight: '700', cursor: 'pointer', flexShrink: 0 },
+  attachBtn: { width: '38px', height: '38px', borderRadius: '10px', border: '1px solid #cfe1e4', background: '#f5fafb', color: '#154d55', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 },
+  composerInput: { flex: 1, border: 'none', outline: 'none', fontSize: '14px', padding: '8px 6px', color: '#0b2d33', background: 'transparent', resize: 'none', fontFamily: 'inherit' },
+  sendBtn: { padding: '9px 15px', borderRadius: '10px', border: 'none', background: '#154d55', color: 'white', fontSize: '13.5px', fontWeight: '700', cursor: 'pointer', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '6px' },
   lightbox: { position: 'fixed', inset: 0, background: 'rgba(5,20,24,0.88)', zIndex: 200, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '20px' },
   lightboxImg: { maxWidth: '94vw', maxHeight: '82vh', borderRadius: '12px', boxShadow: '0 20px 60px rgba(0,0,0,0.45)' },
-  lightboxClose: { marginTop: '14px', padding: '9px 20px', borderRadius: '999px', border: 'none', background: 'white', color: '#0b2d33', fontWeight: '700', cursor: 'pointer' },
+  lightboxClose: { padding: '9px 20px', borderRadius: '999px', border: 'none', background: 'white', color: '#0b2d33', fontWeight: '700', fontSize: '13.5px', cursor: 'pointer' },
 };
