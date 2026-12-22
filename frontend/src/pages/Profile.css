@@ -1,0 +1,466 @@
+.prf-page {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(49, 146, 155, 0.08) 0%, transparent 42%),
+    #edf5f6;
+  color: #0e3b43;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Branded Hero Header (matches /login, /preorder, /orders, /meal-plan-subscribe) ── */
+.prf-hero {
+  background:
+    radial-gradient(circle at 86% 18%, rgba(214, 236, 244, 0.2) 0%, transparent 44%),
+    radial-gradient(circle at 14% 88%, rgba(49, 146, 155, 0.3) 0%, transparent 48%),
+    linear-gradient(145deg, #0b2d33 0%, #154d55 52%, #237882 100%);
+  color: #ffffff;
+  padding: 18px 20px 44px;
+  box-shadow: 0 10px 28px rgba(7, 30, 34, 0.2);
+}
+
+.prf-hero-inner {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.prf-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.prf-logo-badge {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 6px 12px;
+  box-shadow:
+    0 8px 20px rgba(6, 28, 32, 0.26),
+    0 0 0 3px rgba(214, 236, 244, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.prf-logo-img {
+  height: 36px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.prf-kicker {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #b7e4ea;
+}
+
+.prf-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.15;
+}
+
+.prf-subtitle {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: #d6ecf4;
+  font-weight: 500;
+}
+
+.prf-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prf-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: 11px;
+  border: 1px solid rgba(214, 236, 244, 0.34);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.prf-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+/* ── Main Content ── */
+.prf-body {
+  width: 100%;
+  max-width: 680px;
+  margin: -28px auto 0;
+  padding: 0 16px 48px;
+  box-sizing: border-box;
+  flex: 1;
+}
+
+/* ── Identity Card ── */
+.prf-identity-card {
+  background: #ffffff;
+  border: 1px solid #d5e8eb;
+  border-radius: 22px;
+  padding: 26px 24px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  box-shadow: 0 10px 28px rgba(14, 59, 67, 0.08);
+}
+
+.prf-avatar {
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #0e3b43 0%, #1d6b74 60%, #31929b 100%);
+  color: #ffffff;
+  font-size: 30px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 8px 20px rgba(14, 59, 67, 0.24),
+    0 0 0 4px #e5f3f5;
+}
+
+.prf-identity-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.prf-name {
+  margin: 0 0 4px;
+  font-size: 21px;
+  font-weight: 800;
+  color: #0e3b43;
+}
+
+.prf-meta {
+  margin: 2px 0;
+  font-size: 13.5px;
+  color: #4f7279;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.prf-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: #e5f3f5;
+  color: #154d55;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: capitalize;
+}
+
+/* ── Grouped Action List ── */
+.prf-menu-card {
+  background: #ffffff;
+  border: 1px solid #d5e8eb;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 8px 22px rgba(14, 59, 67, 0.06);
+  margin-bottom: 18px;
+}
+
+.prf-row {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid #e7f2f4;
+  background: #ffffff;
+  padding: 15px 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.prf-row:last-child {
+  border-bottom: none;
+}
+
+.prf-row:hover {
+  background: #f3f9fa;
+}
+
+.prf-row-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: #e6f3f5;
+  color: #154d55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.prf-row-icon.is-amber {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.prf-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.prf-row-label {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0e3b43;
+}
+
+.prf-row-sub {
+  font-size: 12.5px;
+  color: #5c7d84;
+  font-weight: 500;
+}
+
+.prf-row-chevron {
+  font-size: 22px;
+  line-height: 1;
+  color: #8ab5bc;
+  font-weight: 500;
+}
+
+/* ── Danger Zone ── */
+.prf-danger-card {
+  background: #fffafa;
+  border: 1px solid #fecaca;
+  border-radius: 18px;
+  padding: 18px;
+}
+
+.prf-danger-title {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b91c1c;
+}
+
+.prf-delete-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 16px;
+  background: #ffffff;
+  color: #dc2626;
+  border: 1.5px solid #dc2626;
+  border-radius: 12px;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.prf-delete-btn:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.prf-danger-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #7f4c4c;
+  line-height: 1.45;
+  text-align: center;
+}
+
+/* ── Modals ── */
+.prf-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(7, 30, 34, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 120;
+}
+
+.prf-modal-card {
+  background: #ffffff;
+  border-radius: 22px;
+  padding: 26px;
+  width: 100%;
+  max-width: 440px;
+  max-height: 88vh;
+  overflow-y: auto;
+  box-shadow: 0 24px 60px rgba(7, 30, 34, 0.35);
+}
+
+.prf-modal-card.is-center {
+  max-width: 380px;
+  text-align: center;
+}
+
+.prf-modal-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 800;
+  color: #0e3b43;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prf-modal-card.is-center .prf-modal-title {
+  justify-content: center;
+}
+
+.prf-modal-sub {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #54757c;
+  line-height: 1.45;
+}
+
+.prf-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #154d55;
+  margin-bottom: 6px;
+}
+
+.prf-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid #cde4e8;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #0e3b43;
+  background: #f7fbfc;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.prf-input:focus {
+  border-color: #154d55;
+  background: #ffffff;
+}
+
+.prf-modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.prf-btn-primary {
+  flex: 1;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #0e3b43 0%, #1d6b74 100%);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.prf-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.prf-btn-secondary {
+  flex: 1;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 11px;
+  background: #e5f3f5;
+  color: #154d55;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.prf-btn-danger {
+  width: 100%;
+  padding: 13px 16px;
+  border: none;
+  border-radius: 11px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+
+.prf-btn-danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.prf-history {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid #d5e8eb;
+}
+
+.prf-history-title {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #0e3b43;
+}
+
+.prf-history-card {
+  background: #f5fafb;
+  border: 1px solid #dcecef;
+  border-radius: 11px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 520px) {
+  .prf-identity-card {
+    flex-direction: column;
+    text-align: center;
+    padding: 24px 18px;
+  }
+
+  .prf-title {
+    font-size: 20px;
+  }
+}
