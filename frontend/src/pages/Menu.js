@@ -2,23 +2,24 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api';
 import toast from 'react-hot-toast';
+import AppIcon from '../components/AppIcon';
 
 const getMealBanner = (meal, status) => {
   if (!status) return null;
   if (status.is_live) {
     const endTime = status.live_end ? status.live_end.slice(11, 16) : '';
-    return { text: `🟢 ${meal} is now open — Order before ${endTime}`, style: 'open' };
+    return { text: `${meal} is now open — Order before ${endTime}`, style: 'open' };
   }
   if (status.live_start) {
     const startIST = new Date(status.live_start.replace(' ', 'T') + '+05:30');
     const now = new Date();
     if (startIST < now) {
-      return { text: `🔴 ${meal} is closed for today`, style: 'closed' };
+      return { text: `${meal} is closed for today`, style: 'closed' };
     }
     const timeStr = startIST.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
-    return { text: `🔴 ${meal} opens today at ${timeStr}`, style: 'closed' };
+    return { text: `${meal} opens today at ${timeStr}`, style: 'closed' };
   }
-  return { text: '🕐 Items available: 10:00 AM – 3:00 PM on all weekdays', style: 'default' };
+  return { text: 'Items available: 10:00 AM – 3:00 PM on all weekdays', style: 'default' };
 };
 
 const mealGroupOf = (category) => {
@@ -257,7 +258,7 @@ export default function Menu() {
           <div>
             <h1 style={styles.headerTitle}>Pavin Cafeteria</h1>
             <p style={styles.headerSub}>
-              {isGuest ? '👤 Browsing as Guest' : `Hi, ${user.name?.split(' ')[0] || 'there'} 👋`}
+              {isGuest ? <><AppIcon name="user" size={13} style={{ marginRight: 5 }} />Browsing as Guest</> : `Hi, ${user.name?.split(' ')[0] || 'there'}`}
             </p>
           </div>
         </div>
@@ -266,8 +267,8 @@ export default function Menu() {
             <button style={styles.loginHeaderBtn} onClick={() => navigate('/login')}>Login</button>
           ) : (
             <>
-              <button style={styles.headerIconBtn} title="My Orders" onClick={() => navigate('/orders')}>📋</button>
-              <button style={styles.headerIconBtn} title="Profile" onClick={() => navigate('/profile')}>👤</button>
+              <button style={styles.headerIconBtn} title="My Orders" onClick={() => navigate('/orders')}><AppIcon name="clipboard" size={18} /></button>
+              <button style={styles.headerIconBtn} title="Profile" onClick={() => navigate('/profile')}><AppIcon name="user" size={18} /></button>
               <button style={styles.logoutHeaderBtn} title="Logout" onClick={logout}>Logout</button>
             </>
           )}
@@ -278,11 +279,11 @@ export default function Menu() {
       {!isGuest && (
         <div style={styles.quickNav}>
           <button style={styles.quickNavBtn} onClick={() => navigate('/preorder')}>
-            <span style={styles.quickNavIcon}>📦</span>
+            <span style={styles.quickNavIcon}><AppIcon name="box" size={18} color="#154d55" /></span>
             <span style={styles.quickNavLabel}>Pre-Order</span>
           </button>
           <button style={styles.quickNavBtn} onClick={() => navigate('/meal-plan-subscribe')}>
-            <span style={styles.quickNavIcon}>🍱</span>
+            <span style={styles.quickNavIcon}><AppIcon name="utensils" size={18} color="#154d55" /></span>
             <span style={styles.quickNavLabel}>Meal Plan</span>
           </button>
         </div>
@@ -291,7 +292,7 @@ export default function Menu() {
       {/* ── GUEST BANNER ── */}
       {isGuest && (
         <div style={styles.guestBanner} onClick={() => navigate('/login')}>
-          <span>👋 Browsing as guest — <strong>Login to order</strong></span>
+          <span><AppIcon name="sparkles" size={14} style={{ marginRight: 6 }} />Browsing as guest — <strong>Login to order</strong></span>
         </div>
       )}
 
@@ -300,7 +301,7 @@ export default function Menu() {
         {['Breakfast', 'Lunch', 'Dinner'].map(meal => {
           const isActive = activeMeal === meal;
           const isLive = mealStatus[meal.toLowerCase()]?.is_live;
-          const emoji = meal === 'Breakfast' ? '🌅' : meal === 'Lunch' ? '🍱' : '🌙';
+          const iconName = meal === 'Breakfast' ? 'sunrise' : meal === 'Lunch' ? 'utensils' : 'moon';
           return (
             <button
               key={meal}
@@ -311,7 +312,7 @@ export default function Menu() {
                 fetchSlotsForMeal(meal);
               }}
             >
-              {emoji} {meal}
+              <AppIcon name={iconName} size={15} style={{ marginRight: 6 }} />{meal}
               {isLive && <span style={styles.liveDot} />}
             </button>
           );
@@ -334,13 +335,13 @@ export default function Menu() {
       <div style={styles.body}>
         {!isGuest && !mealLive ? (
           <div style={styles.closedState}>
-            <div style={styles.closedEmoji}>🔴</div>
+            <div style={styles.closedEmoji}><AppIcon name="power" size={38} color="#dc2626" /></div>
             <p style={styles.closedTitle}>{activeMeal} is closed</p>
             <p style={styles.closedSub}>Come back during meal hours to order</p>
           </div>
         ) : filteredByMeal.length === 0 ? (
           <div style={styles.emptyState}>
-            <div style={styles.emptyEmoji}>🍽️</div>
+            <div style={styles.emptyEmoji}><AppIcon name="utensils" size={38} color="#154d55" /></div>
             <p style={styles.emptyTitle}>No {activeMeal.toLowerCase()} items right now</p>
           </div>
         ) : (

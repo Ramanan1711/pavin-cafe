@@ -6,6 +6,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { QRCodeSVG } from 'qrcode.react';
 import StarRating from '../components/StarRating';
+import AppIcon from '../components/AppIcon';
 import './Orders.css';
 
 export default function Orders() {
@@ -167,8 +168,8 @@ export default function Orders() {
             </div>
           </div>
           <nav className="ord-nav-actions" aria-label="Customer navigation">
-            <button type="button" className="ord-nav-btn" onClick={() => navigate('/menu')}>🍽️ Menu</button>
-            <button type="button" className="ord-nav-btn" onClick={() => navigate('/preorder')}>📦 Pre-order</button>
+            <button type="button" className="ord-nav-btn" onClick={() => navigate('/menu')}><AppIcon name="utensils" size={14} />Menu</button>
+            <button type="button" className="ord-nav-btn" onClick={() => navigate('/preorder')}><AppIcon name="box" size={14} />Pre-order</button>
           </nav>
         </div>
       </header>
@@ -217,7 +218,7 @@ export default function Orders() {
 
         {filteredOrders.length === 0 ? (
           <div className="ord-empty">
-            <div className="ord-empty-icon">🛍️</div>
+            <div className="ord-empty-icon"><AppIcon name="bag" size={34} color="#154d55" /></div>
             <h2 className="ord-empty-title">
               {orders.length === 0 ? 'No orders yet' : 'No orders in this filter'}
             </h2>
@@ -239,7 +240,7 @@ export default function Orders() {
                   <p className="ord-date">
                     {new Date(order.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
                   </p>
-                  {order.slot_name && <span className="ord-slot-pill">🕐 {order.slot_name}</span>}
+                  {order.slot_name && <span className="ord-slot-pill"><AppIcon name="clock" size={12} />{order.slot_name}</span>}
                 </div>
                 <span className={`ord-status-badge ${statusClass(order.status)}`}>
                   ● {order.status}
@@ -251,26 +252,28 @@ export default function Orders() {
                 <div className="ord-actions">
                   {isOpen(order.status) && (
                     <button type="button" className="ord-btn ord-btn-qr" onClick={() => setShowQR(order)}>
-                      📱 QR
+                      <AppIcon name="qr" size={13} />QR
                     </button>
                   )}
                   <button type="button" className="ord-btn ord-btn-details" onClick={() => toggleOrder(order.id)}>
-                    {expandedOrder === order.id ? '▲ Hide' : '▼ Details'}
+                    <AppIcon name={expandedOrder === order.id ? 'chevron-up' : 'chevron-down'} size={13} />
+                    {expandedOrder === order.id ? 'Hide' : 'Details'}
                   </button>
                   {orderDetails[order.id] && (
                     <button type="button" className="ord-btn ord-btn-pdf" onClick={() => downloadInvoice(order.id)}>
-                      📄 Invoice
+                      <AppIcon name="file-text" size={13} />Invoice
                     </button>
                   )}
                   {order.status === 'completed' && (
                     feedbackByOrder[order.id] ? (
                       <div className="ord-rated-pill">
-                        <span>✅ Rated</span>
+                        <AppIcon name="check-circle" size={13} />
+                        <span>Rated</span>
                         <StarRating value={feedbackByOrder[order.id].rating} size={13} />
                       </div>
                     ) : (
                       <button type="button" className="ord-btn ord-btn-rate" onClick={() => openRatingModal(order)}>
-                        ⭐ Rate
+                        <AppIcon name="star" size={13} />Rate
                       </button>
                     )
                   )}

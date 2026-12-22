@@ -3,6 +3,7 @@ import API from '../api';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import AppIcon from './AppIcon';
 
 // new Date().toISOString().slice(0,10) converts to UTC first, which silently
 // returns yesterday's date between midnight and 5:30am IST. Shifting the
@@ -95,10 +96,10 @@ function ExportButtons({ onPDF, onExcel, disabled }) {
   return (
     <div style={s.exportRow}>
       <button style={{ ...s.exportBtn, opacity: disabled ? 0.5 : 1 }} onClick={onPDF} disabled={disabled}>
-        📄 Download PDF
+        <AppIcon name="file-text" size={14} style={{ marginRight: 6 }} />Download PDF
       </button>
       <button style={{ ...s.exportBtn, ...s.exportBtnExcel, opacity: disabled ? 0.5 : 1 }} onClick={onExcel} disabled={disabled}>
-        📊 Download Excel
+        <AppIcon name="bar-chart" size={14} style={{ marginRight: 6 }} />Download Excel
       </button>
     </div>
   );

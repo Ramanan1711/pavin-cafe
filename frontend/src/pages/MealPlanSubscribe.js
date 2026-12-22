@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import API from '../api';
 import toast from 'react-hot-toast';
+import AppIcon from '../components/AppIcon';
 import './MealPlanSubscribe.css';
 
 const fmtDate = (dateStr) =>
@@ -221,8 +222,8 @@ export default function MealPlanSubscribe() {
             </div>
           </div>
           <nav className="mps-nav-actions" aria-label="Customer navigation">
-            <button type="button" className="mps-nav-btn" onClick={() => navigate('/menu')}>🍽️ Menu</button>
-            <button type="button" className="mps-nav-btn" onClick={() => navigate('/orders')}>📋 Orders</button>
+            <button type="button" className="mps-nav-btn" onClick={() => navigate('/menu')}><AppIcon name="utensils" size={14} />Menu</button>
+            <button type="button" className="mps-nav-btn" onClick={() => navigate('/orders')}><AppIcon name="clipboard" size={14} />Orders</button>
           </nav>
         </div>
       </header>
@@ -249,7 +250,7 @@ export default function MealPlanSubscribe() {
                       <h3 className="mps-plan-name">{p.name}</h3>
                       <p className="mps-plan-dates">{fmtDate(p.start_date)} → {fmtDate(p.end_date)}</p>
                     </div>
-                    {subscribed && <span className="mps-subscribed-pill">Subscribed ✅</span>}
+                    {subscribed && <span className="mps-subscribed-pill"><AppIcon name="check-circle" size={13} style={{ marginRight: 4 }} />Subscribed</span>}
                   </div>
                   <div className="mps-stats-grid">
                     <div className="mps-stat-tile"><span className="mps-stat-label">Total Days</span><span className="mps-stat-val">{p.total_days}</span></div>
@@ -257,7 +258,7 @@ export default function MealPlanSubscribe() {
                     <div className="mps-stat-tile"><span className="mps-stat-label">Subsidy/Day</span><span className="mps-stat-val">₹{Number(p.employee_subsidy_per_day).toFixed(0)}</span></div>
                     <div className="mps-stat-tile"><span className="mps-stat-label">Total Cost</span><span className="mps-stat-val-big">₹{cost.toFixed(0)}</span></div>
                   </div>
-                  {deadline && <p className="mps-deadline">⏳ Subscribe by: {deadline}</p>}
+                  {deadline && <p className="mps-deadline"><AppIcon name="hourglass" size={13} />Subscribe by: {deadline}</p>}
                   <button
                     type="button"
                     className="mps-btn-primary"
@@ -282,11 +283,14 @@ export default function MealPlanSubscribe() {
                   const list = todayMeal.today_meals || (todayMeal.today ? [todayMeal.today] : []);
                   if (list.length === 0) return <p className="mps-no-meal">No meal scheduled today</p>;
                   return list.map((m) => {
-                    const typeLabel = m.meal_type === 'dinner' ? '🌙 Dinner' : '🌞 Lunch';
+                    const typeIcon = m.meal_type === 'dinner'
+                      ? <AppIcon name="moon" size={15} style={{ marginRight: 6 }} />
+                      : <AppIcon name="sun" size={15} style={{ marginRight: 6 }} />;
+                    const typeText = m.meal_type === 'dinner' ? 'Dinner' : 'Lunch';
                     if (m.status === 'pending' && m.can_opt_out) {
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-pending">
-                          <p className="mps-meal-heading">{typeLabel} — Opt out by 8:00 AM</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} — Opt out by 8:00 AM</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                           <p className="mps-meal-date">{fmtDate(m.date)}</p>
                           <button
@@ -295,7 +299,8 @@ export default function MealPlanSubscribe() {
                             disabled={optingOut}
                             onClick={() => doOptOut(m.id)}
                           >
-                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Today's ${m.meal_type === 'dinner' ? 'Dinner' : 'Meal'} (No Deduction)`}
+                            <AppIcon name="skip-forward" size={14} style={{ marginRight: 6 }} />
+                            {optingOut ? 'Opting out...' : `Opt Out Today's ${m.meal_type === 'dinner' ? 'Dinner' : 'Meal'} (No Deduction)`}
                           </button>
                         </div>
                       );
@@ -304,20 +309,20 @@ export default function MealPlanSubscribe() {
                       if (m.insufficient_balance) {
                         return (
                           <div key={m.id} className="mps-meal-card mps-meal-danger">
-                            <p className="mps-meal-heading" style={{ color: '#b91c1c' }}>{typeLabel} — ⚠️ Insufficient Wallet Balance</p>
+                            <p className="mps-meal-heading" style={{ color: '#b91c1c' }}>{typeIcon}{typeText} — Insufficient Wallet Balance</p>
                             <p className="mps-meal-plan">{m.plan_name}</p>
                             <p className="mps-meal-date">
                               Wallet: ₹{Number(m.wallet_balance ?? 0).toFixed(2)} · Meal price: ₹{Number(m.meal_price ?? 0).toFixed(0)}
                             </p>
                             <button type="button" className="mps-opt-out-btn" onClick={() => setTab('available')}>
-                              📋 View Available Plans
+                              <AppIcon name="clipboard" size={14} style={{ marginRight: 6 }} />View Available Plans
                             </button>
                           </div>
                         );
                       }
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-confirmed">
-                          <p className="mps-meal-heading">{typeLabel} — ✅ Today's meal confirmed</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} — Today's meal confirmed</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                           <p className="mps-meal-date">{fmtDate(m.date)}</p>
                         </div>
@@ -327,20 +332,20 @@ export default function MealPlanSubscribe() {
                       if (m.insufficient_balance || !m.qr_token) {
                         return (
                           <div key={m.id} className="mps-meal-card mps-meal-danger">
-                            <p className="mps-meal-heading" style={{ color: '#b91c1c' }}>{typeLabel} — ⚠️ Insufficient Wallet Balance</p>
+                            <p className="mps-meal-heading" style={{ color: '#b91c1c' }}>{typeIcon}{typeText} — Insufficient Wallet Balance</p>
                             <p className="mps-meal-plan">{m.plan_name}</p>
                             <p className="mps-meal-date">
                               Wallet: ₹{Number(m.wallet_balance ?? 0).toFixed(2)} · Meal price: ₹{Number(m.meal_price ?? 0).toFixed(0)}
                             </p>
                             <button type="button" className="mps-opt-out-btn" onClick={() => setTab('available')}>
-                              📋 View Available Plans
+                              <AppIcon name="clipboard" size={14} style={{ marginRight: 6 }} />View Available Plans
                             </button>
                           </div>
                         );
                       }
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-confirmed">
-                          <p className="mps-meal-heading">{typeLabel} — ✅ Confirmed · Show QR to collect</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} — Confirmed · Show QR to collect</p>
                           <div className="mps-qr-frame">
                             <QRCodeSVG value={JSON.stringify({ token: m.qr_token, date: m.date })} size={196} fgColor="#0e3b43" />
                           </div>
@@ -352,7 +357,7 @@ export default function MealPlanSubscribe() {
                     if (m.status === 'collected') {
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-collected">
-                          <p className="mps-meal-heading">{typeLabel} — ✅ Collected</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} — <AppIcon name="check-circle" size={14} color="#15803d" style={{ margin: '0 4px' }} />Collected</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                         </div>
                       );
@@ -360,7 +365,7 @@ export default function MealPlanSubscribe() {
                     if (m.status === 'no_show') {
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-noshow">
-                          <p className="mps-meal-heading">{typeLabel} — ❌ Missed</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} — <AppIcon name="x-circle" size={14} color="#dc2626" style={{ margin: '0 4px' }} />Missed</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                         </div>
                       );
@@ -368,7 +373,7 @@ export default function MealPlanSubscribe() {
                     if (m.status === 'opted_out') {
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-optedout">
-                          <p className="mps-meal-heading">{typeLabel} — ⏭️ Opted out</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} — <AppIcon name="skip-forward" size={14} color="#c2410c" style={{ margin: '0 4px' }} />Opted out</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                         </div>
                       );
@@ -381,11 +386,14 @@ export default function MealPlanSubscribe() {
                   const list = todayMeal.tomorrow_meals || (todayMeal.tomorrow ? [todayMeal.tomorrow] : []);
                   if (list.length === 0) return <p className="mps-no-meal">No meal scheduled tomorrow</p>;
                   return list.map((m) => {
-                    const typeLabel = m.meal_type === 'dinner' ? '🌙 Dinner' : '🌞 Lunch';
+                    const typeIcon = m.meal_type === 'dinner'
+                      ? <AppIcon name="moon" size={15} style={{ marginRight: 6 }} />
+                      : <AppIcon name="sun" size={15} style={{ marginRight: 6 }} />;
+                    const typeText = m.meal_type === 'dinner' ? 'Dinner' : 'Lunch';
                     if (m.status === 'pending' && m.can_opt_out) {
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-pending">
-                          <p className="mps-meal-heading">{typeLabel} Tomorrow — Opt out by 8:00 AM</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} Tomorrow — Opt out by 8:00 AM</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                           <p className="mps-meal-date">{fmtDate(m.date)}</p>
                           <button
@@ -394,7 +402,8 @@ export default function MealPlanSubscribe() {
                             disabled={optingOut}
                             onClick={() => doOptOut(m.id)}
                           >
-                            {optingOut ? 'Opting out...' : `⏭️ Opt Out Tomorrow's ${m.meal_type === 'dinner' ? 'Dinner' : 'Meal'} (No Deduction)`}
+                            <AppIcon name="skip-forward" size={14} style={{ marginRight: 6 }} />
+                            {optingOut ? 'Opting out...' : `Opt Out Tomorrow's ${m.meal_type === 'dinner' ? 'Dinner' : 'Meal'} (No Deduction)`}
                           </button>
                         </div>
                       );
@@ -402,7 +411,7 @@ export default function MealPlanSubscribe() {
                     if ((m.status === 'pending' && !m.can_opt_out) || m.status === 'confirmed') {
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-confirmed">
-                          <p className="mps-meal-heading">{typeLabel} Tomorrow — ✅ Confirmed</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} Tomorrow — <AppIcon name="check-circle" size={14} color="#15803d" style={{ margin: '0 4px' }} />Confirmed</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                           <p className="mps-meal-date">{fmtDate(m.date)}</p>
                         </div>
@@ -411,7 +420,7 @@ export default function MealPlanSubscribe() {
                     if (m.status === 'opted_out') {
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-optedout">
-                          <p className="mps-meal-heading">{typeLabel} Tomorrow — ⏭️ Opted out</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} Tomorrow — <AppIcon name="skip-forward" size={14} color="#c2410c" style={{ margin: '0 4px' }} />Opted out</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                         </div>
                       );
@@ -473,7 +482,8 @@ export default function MealPlanSubscribe() {
             </div>
 
             <div className="mps-notice-card">
-              ℹ️ Wallet recharge is disabled. To enroll in a monthly meal plan and generate your daily QR code, please subscribe under <strong>Available Plans</strong>.
+              <AppIcon name="info" size={14} style={{ marginRight: 6 }} />
+              Wallet recharge is disabled. To enroll in a monthly meal plan and generate your daily QR code, please subscribe under <strong>Available Plans</strong>.
             </div>
 
             <h2 className="mps-section-title">Transaction History</h2>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import API from '../api';
 import AdminShell from '../components/AdminShell';
+import AppIcon from '../components/AppIcon';
 import toast from 'react-hot-toast';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -364,7 +365,7 @@ export default function PreorderGroups() {
             </select>
 
             <div style={s.sectionBox}>
-              <p style={s.sectionBoxTitle}>📦 Pre-order Settings</p>
+              <p style={s.sectionBoxTitle}><AppIcon name="box" size={14} style={{ marginRight: 6 }} />Pre-order Settings</p>
               <label style={s.label}>Pre-order Window Start</label>
               <input style={s.input} type="datetime-local" value={form.preorder_start}
                 onChange={e => setForm({...form, preorder_start: e.target.value})} />
@@ -384,7 +385,7 @@ export default function PreorderGroups() {
             </div>
 
             <div style={s.sectionBox}>
-              <p style={s.sectionBoxTitle}>🟢 Live Counter Menu Timing</p>
+              <p style={s.sectionBoxTitle}><AppIcon name="check-circle" size={14} color="#1b7a46" style={{ marginRight: 6 }} />Live Counter Menu Timing</p>
               <label style={s.label}>Live Menu Start</label>
               <input style={s.input} type="datetime-local" value={form.live_start}
                 onChange={e => setForm({...form, live_start: e.target.value})} />
@@ -406,7 +407,7 @@ export default function PreorderGroups() {
       {showItems && (
         <div style={s.modal}>
           <div style={s.modalContent}>
-            <h2 style={s.modalTitle}>📝 {showItems.name} — Items</h2>
+            <h2 style={s.modalTitle}><AppIcon name="list" size={18} style={{ marginRight: 8 }} />{showItems.name} — Items</h2>
 
             <h3 style={s.subTitle}>Current Items ({groupItems.length})</h3>
             {groupItems.length === 0 ? (
@@ -496,7 +497,7 @@ export default function PreorderGroups() {
                 openItems(g);
               }}
             >
-              <span>📝</span>
+              <AppIcon name="list" size={15} />
               <span>Manage Items ({g.item_count})</span>
             </button>
 
@@ -509,7 +510,7 @@ export default function PreorderGroups() {
                 openEdit(g);
               }}
             >
-              <span>✏️</span>
+              <AppIcon name="edit" size={15} />
               <span>Edit Group</span>
             </button>
 
@@ -522,7 +523,7 @@ export default function PreorderGroups() {
                 toggleGroup(g.id);
               }}
             >
-              <span>{g.is_active ? '⏸️' : '▶️'}</span>
+              <AppIcon name={g.is_active ? 'pause' : 'play'} size={15} />
               <span>{g.is_active ? 'Deactivate Group' : 'Activate Group'}</span>
             </button>
 
@@ -535,7 +536,7 @@ export default function PreorderGroups() {
                 deleteGroup(g.id);
               }}
             >
-              <span>🗑️</span>
+              <AppIcon name="trash" size={15} />
               <span>Delete Group</span>
             </button>
           </div>

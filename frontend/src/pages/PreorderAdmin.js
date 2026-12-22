@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api';
 import toast from 'react-hot-toast';
+import AppIcon from '../components/AppIcon';
 
 // preorder_start/preorder_end are `timestamp without time zone` columns
 // holding naive IST wall-clock values (same convention as
@@ -96,7 +97,7 @@ export default function PreorderAdmin() {
   return (
     <div style={s.container}>
       <div style={s.header}>
-        <h1 style={s.headerTitle}>📦 Pre-order Management</h1>
+        <h1 style={s.headerTitle}><AppIcon name="box" size={20} style={{ marginRight: 8 }} />Pre-order Management</h1>
         <div style={s.headerRight}>
           <button style={s.backBtn} onClick={() => navigate('/admin')}>← Admin Panel</button>
         </div>

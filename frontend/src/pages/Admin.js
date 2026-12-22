@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import AdminReports from '../components/AdminReports';
 import AdminFeedback from '../components/AdminFeedback';
 import AdminShell from '../components/AdminShell';
+import AppIcon from '../components/AppIcon';
 import './Admin.css';
 
 export default function Admin() {
@@ -172,14 +173,21 @@ export default function Admin() {
 
           <div className="admin-bulk-controls">
             <span className="admin-bulk-label">Entire Menu:</span>
-            <button type="button" className="admin-btn-on" onClick={turnOnAll}>✅ Turn On All</button>
-            <button type="button" className="admin-btn-off" onClick={turnOffAll}>🔴 Turn Off All</button>
+            <button type="button" className="admin-btn-on" onClick={turnOnAll}>
+              <AppIcon name="check-circle" size={14} style={{ marginRight: 6 }} />
+              Turn On All
+            </button>
+            <button type="button" className="admin-btn-off" onClick={turnOffAll}>
+              <AppIcon name="power" size={14} style={{ marginRight: 6 }} />
+              Turn Off All
+            </button>
           </div>
         </div>
 
         {tab === 'menu' && (
           <div className="admin-hint-banner">
-            ℹ️ Live timings for the Breakfast / Lunch / Dinner tabs are set in Pre-order Groups
+            <AppIcon name="info" size={14} style={{ marginRight: 6 }} />
+            Live timings for the Breakfast / Lunch / Dinner tabs are set in Pre-order Groups
           </div>
         )}
 
@@ -313,7 +321,7 @@ export default function Admin() {
               toggleItem(target.id);
             }}
           >
-            <span>{openMenu.item.is_available ? '🔴' : '🟢'}</span>
+            <AppIcon name={openMenu.item.is_available ? 'power' : 'check-circle'} size={15} />
             <span>{openMenu.item.is_available ? 'Turn Off Item' : 'Turn On Item'}</span>
           </button>
           <button
@@ -332,7 +340,7 @@ export default function Admin() {
               });
             }}
           >
-            <span>✏️</span>
+            <AppIcon name="edit" size={15} />
             <span>Edit Item Details</span>
           </button>
           <button
@@ -345,7 +353,7 @@ export default function Admin() {
               deleteItem(target.id);
             }}
           >
-            <span>🗑️</span>
+            <AppIcon name="trash" size={15} />
             <span>Delete Item</span>
           </button>
         </div>

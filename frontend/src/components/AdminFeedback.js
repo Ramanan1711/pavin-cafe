@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import API from '../api';
 import StarRating from './StarRating';
+import AppIcon from './AppIcon';
 
 export default function AdminFeedback() {
   const [fbType, setFbType] = useState('order'); // 'order' | 'subsidy'
@@ -55,14 +56,14 @@ export default function AdminFeedback() {
             style={fbType === 'order' ? s.typeTabActive : s.typeTab}
             onClick={() => setFbType('order')}
           >
-            🧾 Order Feedback
+            <AppIcon name="receipt" size={15} style={{ marginRight: 6 }} />Order Feedback
           </button>
           <button
             type="button"
             style={fbType === 'subsidy' ? s.typeTabActive : s.typeTab}
             onClick={() => setFbType('subsidy')}
           >
-            ⭐ Subsidy Feedback
+            <AppIcon name="star" size={15} style={{ marginRight: 6 }} />Subsidy Feedback
           </button>
           <span style={s.countBadge}>{feedback.length} {feedback.length === 1 ? 'review' : 'reviews'}</span>
           {hasFilters && (

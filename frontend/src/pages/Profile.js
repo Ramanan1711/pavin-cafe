@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import API from '../api';
 import StarRating from '../components/StarRating';
+import AppIcon from '../components/AppIcon';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -96,31 +97,31 @@ export default function Profile() {
         </div>
 
         <button style={styles.row} onClick={() => navigate('/orders')}>
-          <span style={styles.rowIcon}>📋</span>
+          <span style={styles.rowIcon}><AppIcon name="clipboard" size={18} color="#154d55" /></span>
           <span style={styles.rowLabel}>My Orders</span>
           <span style={styles.rowChevron}>›</span>
         </button>
 
         <button style={styles.row} onClick={openSubsidyFeedback}>
-          <span style={styles.rowIcon}>⭐</span>
+          <span style={styles.rowIcon}><AppIcon name="star" size={18} color="#154d55" /></span>
           <span style={styles.rowLabel}>Subsidy Feedback</span>
           <span style={styles.rowChevron}>›</span>
         </button>
 
         <button style={styles.row} onClick={() => navigate('/support')}>
-          <span style={styles.rowIcon}>🎫</span>
+          <span style={styles.rowIcon}><AppIcon name="ticket" size={18} color="#154d55" /></span>
           <span style={styles.rowLabel}>Raise Issue / Support</span>
           <span style={styles.rowChevron}>›</span>
         </button>
 
         <button style={styles.row} onClick={() => navigate('/forgot-password')}>
-          <span style={styles.rowIcon}>🔑</span>
+          <span style={styles.rowIcon}><AppIcon name="key" size={18} color="#154d55" /></span>
           <span style={styles.rowLabel}>Change Password</span>
           <span style={styles.rowChevron}>›</span>
         </button>
 
         <button style={styles.row} onClick={logout}>
-          <span style={styles.rowIcon}>🚪</span>
+          <span style={styles.rowIcon}><AppIcon name="logout" size={18} color="#154d55" /></span>
           <span style={styles.rowLabel}>Log Out</span>
           <span style={styles.rowChevron}>›</span>
         </button>
@@ -128,7 +129,7 @@ export default function Profile() {
         <div style={styles.dangerZone}>
           <p style={styles.dangerTitle}>DANGER ZONE</p>
           <button style={styles.deleteBtn} onClick={() => setShowDelete(true)}>
-            🗑️  Delete My Account
+            <AppIcon name="trash" size={15} style={{ marginRight: 7 }} />Delete My Account
           </button>
           <p style={styles.dangerNote}>
             Permanently deletes your account and personal data (name, email, phone). Any pending
@@ -140,7 +141,7 @@ export default function Profile() {
       {showFeedback && (
         <div style={styles.modal}>
           <div style={{ ...styles.modalContent, maxWidth: '440px', maxHeight: '85vh', overflowY: 'auto', textAlign: 'left' }}>
-            <h2 style={styles.modalTitle}>⭐ Subsidy Meal Feedback</h2>
+            <h2 style={styles.modalTitle}><AppIcon name="star" size={18} color="#d97706" style={{ marginRight: 8 }} />Subsidy Meal Feedback</h2>
             <p style={{ fontSize: '13px', color: '#5B6B70', marginBottom: '14px' }}>
               Share your feedback on our subsidized meal service.
             </p>

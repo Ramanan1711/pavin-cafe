@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api';
 import toast from 'react-hot-toast';
+import AppIcon from '../components/AppIcon';
 import './Preorder.css';
 
 export default function Preorder() {
@@ -176,7 +177,7 @@ export default function Preorder() {
     }
   };
 
-  const categoryEmoji = { Breakfast: '🌅', Lunch: '🍱', Snacks: '🍔', Beverages: '🥤', Desserts: '🍰' };
+  const categoryIcon = { Breakfast: 'sunrise', Lunch: 'utensils', Snacks: 'flame', Beverages: 'sparkles', Desserts: 'star' };
 
   if (loading) {
     return (
@@ -202,8 +203,8 @@ export default function Preorder() {
             </div>
           </div>
           <nav className="po-nav-actions" aria-label="Customer navigation">
-            <button type="button" className="po-nav-btn" onClick={() => navigate('/menu')}>🍽️ Menu</button>
-            <button type="button" className="po-nav-btn" onClick={() => navigate('/orders')}>📋 Orders</button>
+            <button type="button" className="po-nav-btn" onClick={() => navigate('/menu')}><AppIcon name="utensils" size={14} />Menu</button>
+            <button type="button" className="po-nav-btn" onClick={() => navigate('/orders')}><AppIcon name="clipboard" size={14} />Orders</button>
           </nav>
         </div>
       </header>
@@ -222,7 +223,7 @@ export default function Preorder() {
 
         {groups.length === 0 ? (
           <div className="po-empty">
-            <div className="po-empty-icon">📦</div>
+            <div className="po-empty-icon"><AppIcon name="box" size={34} color="#154d55" /></div>
             <h2 className="po-empty-title">No pre-orders available right now</h2>
             <p className="po-empty-sub">Check back later for upcoming meal schedules or order directly from today's live menu.</p>
             <button type="button" className="po-primary-btn" onClick={() => navigate('/menu')}>Go to Menu →</button>
@@ -236,14 +237,16 @@ export default function Preorder() {
                   <p className="po-group-meta">{group.day_of_week} · {group.meal_slot}</p>
                 </div>
                 <div className="po-pickup-pill">
-                  <span>📅</span>
+                  <AppIcon name="calendar" size={13} />
                   <span>Pickup: {group.pickup_date}</span>
                 </div>
               </div>
               <div className="po-items-grid">
                 {group.items && group.items.map(item => (
                   <div key={item.id} className="po-item-card">
-                    <div className="po-item-emoji">{categoryEmoji[item.category] || '🍽️'}</div>
+                    <div className="po-item-emoji">
+                      <AppIcon name={categoryIcon[item.category] || 'utensils'} size={22} color="#154d55" />
+                    </div>
                     <div className="po-item-info">
                       <h3 className="po-item-name">{item.name}</h3>
                       {item.description && <p className="po-item-desc">{item.description}</p>}
@@ -286,8 +289,8 @@ export default function Preorder() {
 
             {selectedGroup && (
               <div className="po-pickup-box">
-                <p className="po-pickup-box-title">📦 {selectedGroup.name}</p>
-                <p className="po-pickup-box-sub">📅 Pickup: {selectedGroup.pickup_date} · {selectedGroup.meal_slot}</p>
+                <p className="po-pickup-box-title"><AppIcon name="box" size={14} style={{ marginRight: 6 }} />{selectedGroup.name}</p>
+                <p className="po-pickup-box-sub"><AppIcon name="calendar" size={13} style={{ marginRight: 6 }} />Pickup: {selectedGroup.pickup_date} · {selectedGroup.meal_slot}</p>
               </div>
             )}
 
@@ -311,7 +314,7 @@ export default function Preorder() {
             </div>
 
             <div className="po-slot-section">
-              <p className="po-slot-title">🕐 Select Pickup Slot</p>
+              <p className="po-slot-title"><AppIcon name="clock" size={14} style={{ marginRight: 6 }} />Select Pickup Slot</p>
               {slots.length === 0 ? (
                 <p className="po-no-slots">No slots available for this meal</p>
               ) : (

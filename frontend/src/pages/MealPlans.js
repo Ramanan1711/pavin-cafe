@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import API from '../api';
 import AdminShell from '../components/AdminShell';
+import AppIcon from '../components/AppIcon';
 import toast from 'react-hot-toast';
 
 // ---------------------------------------------------------------------------
@@ -924,8 +925,8 @@ export default function MealPlans() {
             <label style={s.fieldLabel}>Meal Type</label>
             <select style={s.input} value={form.meal_type}
               onChange={(e) => setForm({ ...form, meal_type: e.target.value })}>
-              <option value="lunch">🌞 Lunch Plan</option>
-              <option value="dinner">🌙 Dinner Plan</option>
+              <option value="lunch">Lunch Plan</option>
+              <option value="dinner">Dinner Plan</option>
             </select>
 
             <div style={s.row2}>
@@ -1570,7 +1571,7 @@ export default function MealPlans() {
               <select style={s.input} value={editForm.meal_type || 'lunch'}
                 onChange={(e) => setEditForm({ ...editForm, meal_type: e.target.value })}>
                 <option value="lunch">🌞 Lunch Plan</option>
-                <option value="dinner">🌙 Dinner Plan</option>
+                <option value="dinner">Dinner Plan</option>
               </select>
 
               <div style={s.row2}>
@@ -1699,7 +1700,7 @@ export default function MealPlans() {
                 viewSubscribers(p);
               }}
             >
-              <span>👥</span>
+              <AppIcon name="users" size={15} />
               <span>View Subscribers ({p.subscriber_count})</span>
             </button>
 
@@ -1714,7 +1715,7 @@ export default function MealPlans() {
                 openEdit(p);
               }}
             >
-              <span>✏️</span>
+              <AppIcon name="edit" size={15} />
               <span>Edit Plan{hasSubs ? ' (locked)' : ''}</span>
             </button>
 
@@ -1727,7 +1728,7 @@ export default function MealPlans() {
                 toggleActive(p);
               }}
             >
-              <span>{p.is_active ? '⏸️' : '▶️'}</span>
+              <AppIcon name={p.is_active ? 'pause' : 'play'} size={15} />
               <span>{p.is_active ? 'Deactivate Plan' : 'Activate Plan'}</span>
             </button>
 
@@ -1746,7 +1747,7 @@ export default function MealPlans() {
                 deletePlan(p);
               }}
             >
-              <span>🗑️</span>
+              <AppIcon name="trash" size={15} />
               <span>Delete Plan{hasSubs ? ' (locked)' : ''}</span>
             </button>
           </div>
@@ -1795,7 +1796,7 @@ export default function MealPlans() {
                 openEditFloor(f);
               }}
             >
-              <span>✏️</span>
+              <AppIcon name="edit" size={15} />
               <span>Edit Floor</span>
             </button>
 
@@ -1808,7 +1809,7 @@ export default function MealPlans() {
                 toggleFloorActive(f);
               }}
             >
-              <span>{f.is_active ? '⏸️' : '▶️'}</span>
+              <AppIcon name={f.is_active ? 'pause' : 'play'} size={15} />
               <span>{f.is_active ? 'Deactivate Floor' : 'Activate Floor'}</span>
             </button>
 
@@ -1827,7 +1828,7 @@ export default function MealPlans() {
                 deleteFloor(f);
               }}
             >
-              <span>🗑️</span>
+              <AppIcon name="trash" size={15} />
               <span>Delete Floor{f.in_use ? ' (locked)' : ''}</span>
             </button>
           </div>

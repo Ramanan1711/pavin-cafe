@@ -6,6 +6,7 @@ import { Html5QrcodeScanner } from 'html5-qrcode';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import AppIcon from '../components/AppIcon';
 
 const fmtIST = (date, opts) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', ...opts }).format(date);
 const formatPickupDate = (value) =>
@@ -534,16 +535,16 @@ export default function Kitchen() {
         <div style={styles.headerRight}>
           {tab === 'live' && (
             <button style={styles.scanBtn} onClick={() => setShowScanner(true)}>
-              📷 Scan QR
+              <AppIcon name="camera" size={14} style={{ marginRight: 6 }} />Scan QR
             </button>
           )}
           {tab === 'live' && (
             <button style={styles.clearKotBtn} onClick={clearKOTs}>
-              🗑️ Clear KOTs
+              <AppIcon name="trash" size={14} style={{ marginRight: 6 }} />Clear KOTs
             </button>
           )}
           <button style={styles.mealPlanBtn} onClick={() => navigate('/meal-plan-kitchen')}>
-            🍽️ Meal Plans
+            <AppIcon name="utensils" size={14} style={{ marginRight: 6 }} />Meal Plans
           </button>
           {role === 'admin' ? (
             <button style={styles.backBtn} onClick={() => navigate('/admin')}>Admin</button>
@@ -580,8 +581,8 @@ export default function Kitchen() {
           </div>
           {orders.length > 0 && (
             <div style={styles.downloadBar}>
-              <button style={styles.pdfBtn} onClick={downloadLiveOrdersPDF}>📄 Download Summary (PDF)</button>
-              <button style={styles.excelBtn} onClick={downloadLiveOrdersExcel}>📊 Download Excel</button>
+              <button style={styles.pdfBtn} onClick={downloadLiveOrdersPDF}><AppIcon name="file-text" size={14} style={{ marginRight: 6 }} />Download Summary (PDF)</button>
+              <button style={styles.excelBtn} onClick={downloadLiveOrdersExcel}><AppIcon name="bar-chart" size={14} style={{ marginRight: 6 }} />Download Excel</button>
             </div>
           )}
           {orders.length > 0 && (
@@ -621,7 +622,7 @@ export default function Kitchen() {
                     style={slotFilter === slot ? styles.filterBtnActive : styles.filterBtn}
                     onClick={() => setSlotFilter(slot)}
                   >
-                    {slot === 'All' ? '🔄 All Orders' : `🕐 ${slot}`}
+                    {slot === 'All' ? <><AppIcon name="refresh" size={13} style={{ marginRight: 5 }} />All Orders</> : <><AppIcon name="clock" size={13} style={{ marginRight: 5 }} />{slot}</>}
                   </button>
                 ))}
               </div>
@@ -634,7 +635,7 @@ export default function Kitchen() {
           )}
           {filteredOrders.length === 0 ? (
             <div style={styles.empty}>
-              <div style={styles.emptyIcon}>✅</div>
+              <div style={styles.emptyIcon}><AppIcon name="check-circle" size={44} color="#4ade80" /></div>
               <p style={styles.emptyText}>
                 {slotFilter === 'All' ? 'No active orders' : `No orders for ${slotFilter}`}
               </p>
@@ -667,7 +668,7 @@ export default function Kitchen() {
                   </div>
                   <div style={styles.kotTime}>
                     {new Date(order.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}
-                    {order.slot_name && <span style={styles.slotBadge}>🕐 {order.slot_name}</span>}
+                    {order.slot_name && <span style={styles.slotBadge}><AppIcon name="clock" size={12} style={{ marginRight: 4 }} />{order.slot_name}</span>}
                   </div>
                   <div style={styles.kotItems}>
                     {order.items && order.items.map((item, i) => (
@@ -685,7 +686,7 @@ export default function Kitchen() {
                     )}
                     {order.status === 'preparing' && (
                       <button style={styles.readyBtn} onClick={() => updateStatus(order, 'ready')}>
-                        ✅ Ready
+                        <AppIcon name="check-circle" size={14} style={{ marginRight: 5 }} />Ready
                       </button>
                     )}
                     {order.status === 'ready' && (
@@ -738,9 +739,9 @@ export default function Kitchen() {
           {!summaryLoading && summary && (
             <>
               <div style={styles.downloadBar}>
-                <button style={styles.pdfBtn} onClick={downloadSummaryPDF}>📄 Download Summary (PDF)</button>
-                <button style={styles.pdfBtn} onClick={downloadFullListPDF}>📄 Download Full List (PDF)</button>
-                <button style={styles.excelBtn} onClick={downloadExcel}>📊 Download Excel</button>
+                <button style={styles.pdfBtn} onClick={downloadSummaryPDF}><AppIcon name="file-text" size={14} style={{ marginRight: 6 }} />Download Summary (PDF)</button>
+                <button style={styles.pdfBtn} onClick={downloadFullListPDF}><AppIcon name="file-text" size={14} style={{ marginRight: 6 }} />Download Full List (PDF)</button>
+                <button style={styles.excelBtn} onClick={downloadExcel}><AppIcon name="bar-chart" size={14} style={{ marginRight: 6 }} />Download Excel</button>
               </div>
 
               <h2 style={styles.sectionTitle}>Item Summary</h2>
@@ -785,7 +786,7 @@ export default function Kitchen() {
 
           {!summaryLoading && !summary && groups.length === 0 && (
             <div style={styles.empty}>
-              <div style={styles.emptyIcon}>📦</div>
+              <div style={styles.emptyIcon}><AppIcon name="box" size={44} color="#7dd3da" /></div>
               <p style={styles.emptyText}>No pre-order groups scheduled for tomorrow</p>
             </div>
           )}
@@ -797,7 +798,7 @@ export default function Kitchen() {
         <div style={styles.modal}>
           <div style={styles.modalContent}>
             <div style={styles.modalHeader}>
-              <h2 style={styles.modalTitle}>📷 Scan Customer QR</h2>
+              <h2 style={styles.modalTitle}><AppIcon name="camera" size={18} style={{ marginRight: 8 }} />Scan Customer QR</h2>
               <button style={styles.closeBtn} onClick={() => setShowScanner(false)}>✕</button>
             </div>
             <div id="qr-reader" style={{width: '100%'}} />
@@ -819,24 +820,24 @@ export default function Kitchen() {
         <div style={styles.modal}>
           <div style={styles.modalContent}>
             <div style={styles.modalHeader}>
-              <h2 style={styles.modalTitle}>📋 Admin Order</h2>
+              <h2 style={styles.modalTitle}><AppIcon name="clipboard" size={18} style={{ marginRight: 8 }} />Admin Order</h2>
               <button style={styles.closeBtn} onClick={() => setScannedAdminOrder(null)}>✕</button>
             </div>
             <div style={styles.scannedInfo}>
               <p style={styles.scannedBill}>Bill #{scannedAdminOrder.order.bill_number}</p>
               <p style={styles.scannedCustomer}>
                 [{scannedAdminOrder.order.order_category || 'Client'}] {scannedAdminOrder.order.client_name}
-                {scannedAdminOrder.order.member_name ? ` — 👤 ${scannedAdminOrder.order.member_name}` : ''}
+                {scannedAdminOrder.order.member_name ? <> — <AppIcon name="user" size={13} style={{ margin: '0 3px' }} />{scannedAdminOrder.order.member_name}</> : ''}
               </p>
               {(scannedAdminOrder.order.admin_name || scannedAdminOrder.order.admin_pis) && (
                 <p style={styles.scannedSlot}>
-                  🛡️ Admin: {[scannedAdminOrder.order.admin_name, scannedAdminOrder.order.admin_pis, scannedAdminOrder.order.admin_phone].filter(Boolean).join(' · ')}
+                  <AppIcon name="shield" size={13} style={{ marginRight: 5 }} />Admin: {[scannedAdminOrder.order.admin_name, scannedAdminOrder.order.admin_pis, scannedAdminOrder.order.admin_phone].filter(Boolean).join(' · ')}
                 </p>
               )}
               <p style={styles.scannedSlot}>
-                🍽️ {scannedAdminOrder.order.food_type || 'Order'} · Count: {scannedAdminOrder.order.quantity_count || 1}
+                <AppIcon name="utensils" size={13} style={{ marginRight: 5 }} />{scannedAdminOrder.order.food_type || 'Order'} · Count: {scannedAdminOrder.order.quantity_count || 1}
               </p>
-              <p style={styles.scannedSlot}>📅 {scannedAdminOrder.order.order_date} · 🕐 {scannedAdminOrder.order.order_time}</p>
+              <p style={styles.scannedSlot}><AppIcon name="calendar" size={13} style={{ marginRight: 5 }} />{scannedAdminOrder.order.order_date} · <AppIcon name="clock" size={13} style={{ margin: '0 4px' }} />{scannedAdminOrder.order.order_time}</p>
               <span style={{ ...styles.statusBadge, background: scannedAdminOrder.already_collected ? '#4caf50' : '#ff9800' }}>
                 {scannedAdminOrder.order.status}
               </span>
@@ -856,10 +857,10 @@ export default function Kitchen() {
             </div>
             {!scannedAdminOrder.already_collected ? (
               <button style={styles.deliverBtn} onClick={() => collectAdminOrder(scannedAdminOrder.order)}>
-                ✅ Mark as Collected
+                <AppIcon name="check-circle" size={15} style={{ marginRight: 6 }} />Mark as Collected
               </button>
             ) : (
-              <div style={styles.deliveredBox}>✅ Already Collected</div>
+              <div style={styles.deliveredBox}><AppIcon name="check-circle" size={15} style={{ marginRight: 6 }} />Already Collected</div>
             )}
           </div>
         </div>
@@ -869,14 +870,14 @@ export default function Kitchen() {
         <div style={styles.modal}>
           <div style={styles.modalContent}>
             <div style={styles.modalHeader}>
-              <h2 style={styles.modalTitle}>📋 Order Details</h2>
+              <h2 style={styles.modalTitle}><AppIcon name="clipboard" size={18} style={{ marginRight: 8 }} />Order Details</h2>
               <button style={styles.closeBtn} onClick={() => setScannedOrder(null)}>✕</button>
             </div>
             <div style={styles.scannedInfo}>
               <p style={styles.scannedBill}>Bill #{scannedOrder.order.bill_number}</p>
-              <p style={styles.scannedCustomer}>👤 {scannedOrder.order.customer_name}</p>
+              <p style={styles.scannedCustomer}><AppIcon name="user" size={14} style={{ marginRight: 5 }} />{scannedOrder.order.customer_name}</p>
               {scannedOrder.order.slot_name && (
-                <p style={styles.scannedSlot}>🕐 {scannedOrder.order.slot_name}</p>
+                <p style={styles.scannedSlot}><AppIcon name="clock" size={13} style={{ marginRight: 5 }} />{scannedOrder.order.slot_name}</p>
               )}
               {scannedOrder.order.order_type === 'preorder' && (
                 <span style={styles.preorderBadge}>PRE-ORDER</span>
@@ -903,7 +904,7 @@ export default function Kitchen() {
                 🚀 Mark as Delivered
               </button>
             ) : (
-              <div style={styles.completedMsg}>✅ This order has been delivered</div>
+              <div style={styles.completedMsg}><AppIcon name="check-circle" size={15} style={{ marginRight: 6 }} />This order has been delivered</div>
             )}
           </div>
         </div>

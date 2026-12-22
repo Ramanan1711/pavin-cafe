@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import API from '../api';
 import { compressImageFile } from '../utils/compressImage';
+import AppIcon from '../components/AppIcon';
 
 const CATEGORIES = ['Wallet', 'Meal Plan', 'Payment', 'Order', 'Other'];
 
@@ -308,7 +309,7 @@ export default function SupportTickets() {
               <div style={s.empty}>Loading your tickets...</div>
             ) : tickets.length === 0 ? (
               <div style={s.emptyCard}>
-                <div style={{ fontSize: '40px', marginBottom: '8px' }}>🎫</div>
+                <div style={{ marginBottom: '8px' }}><AppIcon name="ticket" size={38} color="#154d55" /></div>
                 <p style={{ margin: '0 0 6px', fontSize: '16px', fontWeight: '700', color: '#0b2d33' }}>
                   No support tickets yet
                 </p>

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import API from '../api';
 import AdminShell from '../components/AdminShell';
+import AppIcon from '../components/AppIcon';
 
 const ROLE_COLORS = {
   admin: '#154d55',
@@ -172,7 +173,7 @@ export default function RoleManagement() {
           </form>
 
           <div style={s.card}>
-            <h2 style={s.cardTitle}>🛡️ Active Admin Accounts ({users.length})</h2>
+            <h2 style={s.cardTitle}><AppIcon name="shield" size={18} style={{ marginRight: 8 }} />Active Admin Accounts ({users.length})</h2>
             {loading ? (
               <p style={s.muted}>Loading accounts...</p>
             ) : users.length === 0 ? (
@@ -189,7 +190,7 @@ export default function RoleManagement() {
                           <span style={{ ...s.badge, background: ROLE_COLORS[u.role] || '#154d55' }}>
                             {u.role}
                           </span>
-                          {u.is_super_admin && <span style={s.superTag}>⭐ Super Admin</span>}
+                          {u.is_super_admin && <span style={s.superTag}><AppIcon name="star" size={12} style={{ marginRight: 4 }} />Super Admin</span>}
                           {isSelf && <span style={s.youTag}>You</span>}
                         </div>
                         <div style={s.userMeta}>{u.email}{u.phone ? ` · ${u.phone}` : ''}</div>

@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import toast from 'react-hot-toast';
 import API from '../api';
 import AdminShell from '../components/AdminShell';
+import AppIcon from '../components/AppIcon';
 
 const todayStr = () => {
   const pad = (n) => String(n).padStart(2, '0');
@@ -1020,7 +1021,7 @@ export default function AdminOrders() {
           ➕ Create Admin Order
         </button>
         <button style={tab === 'list' ? s.tabActive : s.tab} onClick={() => setTab('list')}>
-          📋 Orders, QR &amp; Invoices
+          <AppIcon name="clipboard" size={18} style={{ marginRight: 8 }} />Orders, QR &amp; Invoices
         </button>
       </div>
 
