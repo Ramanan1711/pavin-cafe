@@ -1,8 +1,102 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api';
 import AdminShell from '../components/AdminShell';
 import toast from 'react-hot-toast';
+import './Billing.css';
+
+const CategoryIcon = ({ category }) => {
+  const props = {
+    width: 18,
+    height: 18,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: '1.9',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    'aria-hidden': true,
+  };
+  switch (category) {
+    case 'Breakfast':
+      return (
+        <svg {...props}>
+          <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+          <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+          <line x1="6" y1="2" x2="6" y2="4" />
+          <line x1="10" y1="2" x2="10" y2="4" />
+          <line x1="14" y1="2" x2="14" y2="4" />
+        </svg>
+      );
+    case 'Beverages':
+      return (
+        <svg {...props}>
+          <path d="M17 3H7l2 18h6l2-18Z" />
+          <path d="M5 3h14" />
+        </svg>
+      );
+    case 'Snacks':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M8 10h.01M15 9h.01M12 15h.01M10 14h.01" />
+        </svg>
+      );
+    case 'Desserts':
+      return (
+        <svg {...props}>
+          <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
+          <path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" />
+          <path d="M2 21h20" />
+          <path d="M12 3v4" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...props}>
+          <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+          <path d="M7 2v20" />
+          <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
+        </svg>
+      );
+  }
+};
+
+const PayIcon = ({ id }) => {
+  const props = {
+    width: 15,
+    height: 15,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: '2',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    'aria-hidden': true,
+  };
+  if (id === 'cash') {
+    return (
+      <svg {...props}>
+        <rect x="2" y="6" width="20" height="12" rx="2" />
+        <circle cx="12" cy="12" r="2.5" />
+      </svg>
+    );
+  }
+  if (id === 'upi') {
+    return (
+      <svg {...props}>
+        <rect x="6" y="2" width="12" height="20" rx="2" />
+        <line x1="12" y1="18" x2="12.01" y2="18" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...props}>
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <line x1="2" y1="10" x2="22" y2="10" />
+    </svg>
+  );
+};
 
 export default function Billing() {
   const [menuItems, setMenuItems] = useState([]);
@@ -11,6 +105,8 @@ export default function Billing() {
   const [billGenerated, setBillGenerated] = useState(null);
   const [categories, setCategories] = useState([]);
   const [activeCategory, setActiveCategory] = useState('All');
+  const [search, setSearch] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -20,294 +116,321 @@ export default function Billing() {
   }, [navigate]);
 
   const fetchMenu = async () => {
-    const res = await API.get('/menu');
-    const available = res.data.filter(i => i.is_available);
-    setMenuItems(available);
-    const cats = ['All', ...new Set(available.map(i => i.category))];
-    setCategories(cats);
+    try {
+      const res = await API.get('/menu');
+      const available = res.data.filter((i) => i.is_available);
+      setMenuItems(available);
+      const cats = ['All', ...new Set(available.map((i) => i.category))];
+      setCategories(cats);
+    } catch {
+      toast.error('Could not load menu items');
+    }
   };
 
   const addToCart = (item) => {
-    const existing = cart.find(c => c.id === item.id);
-    if (existing) setCart(cart.map(c => c.id === item.id ? {...c, quantity: c.quantity + 1} : c));
-    else setCart([...cart, {...item, quantity: 1}]);
+    setCart((prev) => {
+      const existing = prev.find((c) => c.id === item.id);
+      if (existing) return prev.map((c) => (c.id === item.id ? { ...c, quantity: c.quantity + 1 } : c));
+      return [...prev, { ...item, quantity: 1 }];
+    });
   };
 
   const removeFromCart = (itemId) => {
-    const existing = cart.find(c => c.id === itemId);
-    if (existing.quantity === 1) setCart(cart.filter(c => c.id !== itemId));
-    else setCart(cart.map(c => c.id === itemId ? {...c, quantity: c.quantity - 1} : c));
+    setCart((prev) => {
+      const existing = prev.find((c) => c.id === itemId);
+      if (!existing) return prev;
+      if (existing.quantity === 1) return prev.filter((c) => c.id !== itemId);
+      return prev.map((c) => (c.id === itemId ? { ...c, quantity: c.quantity - 1 } : c));
+    });
   };
 
   const clearCart = () => setCart([]);
 
   const getQty = (id) => {
-    const item = cart.find(c => c.id === id);
+    const item = cart.find((c) => c.id === id);
     return item ? item.quantity : 0;
   };
 
   const total = cart.reduce((sum, i) => sum + parseFloat(i.price) * i.quantity, 0);
+  const totalUnits = cart.reduce((sum, i) => sum + i.quantity, 0);
 
   const placeBillingOrder = async () => {
     if (cart.length === 0) return toast.error('Cart is empty');
+    if (submitting) return;
+    setSubmitting(true);
     try {
-      const items = cart.map(i => ({ menu_item_id: i.id, quantity: i.quantity }));
+      const items = cart.map((i) => ({ menu_item_id: i.id, quantity: i.quantity }));
       const res = await API.post('/orders', { items, payment_mode: paymentMode });
       setBillGenerated({ ...res.data, paymentMode, cartSnapshot: [...cart] });
       setCart([]);
-      toast.success(`Bill #${res.data.order.bill_number} generated!`);
-    } catch (err) {
+      toast.success(`Bill ${res.data.order.bill_number} generated!`);
+    } catch {
       toast.error('Failed to generate bill');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const printBill = () => window.print();
   const newBill = () => setBillGenerated(null);
 
-  const filteredItems = activeCategory === 'All'
-    ? menuItems
-    : menuItems.filter(i => i.category === activeCategory);
+  const countByCategory = useMemo(() => {
+    const counts = { All: menuItems.length };
+    menuItems.forEach((i) => {
+      counts[i.category] = (counts[i.category] || 0) + 1;
+    });
+    return counts;
+  }, [menuItems]);
 
-  const categoryEmoji = { Breakfast: '🌅', Lunch: '🍱', Snacks: '🍔', Beverages: '🥤', Desserts: '🍰' };
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return menuItems.filter((i) => {
+      if (activeCategory !== 'All' && i.category !== activeCategory) return false;
+      if (q && !`${i.name} ${i.category}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [menuItems, activeCategory, search]);
 
   return (
-    <AdminShell
-      title="Counter Billing"
-      subtitle={new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Kolkata' })}
-      flush
-    >
-      {/* MAIN BODY */}
-      <div style={s.body}>
-
+    <AdminShell title="Counter Billing" flush>
+      <div className="pos-wrap">
         {/* LEFT — MENU */}
-        <div style={s.left}>
-          {/* Category Tabs */}
-          <div style={s.catBar}>
-            {categories.map(cat => (
-              <button key={cat} style={activeCategory === cat ? s.activeCat : s.cat}
-                onClick={() => setActiveCategory(cat)}>
-                {cat}
+        <div className="pos-left">
+          <div className="pos-toolbar">
+            <div className="pos-search-wrap">
+              <span className="pos-search-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+              </span>
+              <input
+                type="text"
+                className="pos-search"
+                placeholder="Search items or category..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="pos-search-clear"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="pos-cat-bar">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`pos-cat ${activeCategory === cat ? 'is-active' : ''}`}
+                onClick={() => setActiveCategory(cat)}
+              >
+                <span>{cat}</span>
+                <span className="pos-cat-count">{countByCategory[cat] || 0}</span>
               </button>
             ))}
           </div>
 
-          {/* Menu Grid */}
-          <div style={s.menuGrid}>
-            {filteredItems.map(item => (
-              <div key={item.id} style={s.menuCard} onClick={() => addToCart(item)}>
-                {getQty(item.id) > 0 && <div style={s.badge}>{getQty(item.id)}</div>}
-                <div style={s.menuEmoji}>{categoryEmoji[item.category] || '🍽️'}</div>
-                <div style={s.menuName}>{item.name}</div>
-                <div style={s.menuPrice}>₹{item.price}</div>
+          <div className="pos-menu-grid">
+            {filteredItems.length === 0 ? (
+              <div className="pos-empty-menu">
+                <strong>No matching items found</strong>
+                <p style={{ margin: '6px 0 0', fontSize: '13px' }}>Try another search term or category.</p>
               </div>
-            ))}
+            ) : (
+              filteredItems.map((item) => {
+                const qty = getQty(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`pos-item-card ${qty > 0 ? 'in-cart' : ''}`}
+                    onClick={() => addToCart(item)}
+                  >
+                    <div className="pos-item-top">
+                      <span className="pos-item-icon">
+                        <CategoryIcon category={item.category} />
+                      </span>
+                      {qty > 0 && <span className="pos-qty-badge">{qty}</span>}
+                    </div>
+                    <div className="pos-item-name">{item.name}</div>
+                    <div className="pos-item-bottom">
+                      <span className="pos-item-cat">{item.category}</span>
+                      <span className="pos-item-price">₹{Number(item.price).toFixed(0)}</span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
 
-        {/* RIGHT — BILL */}
-        <div style={s.right}>
+        {/* RIGHT — BILL / RECEIPT */}
+        <div className="pos-right">
           {!billGenerated ? (
             <>
-              <div style={s.billHeader}>
-                <h2 style={s.billTitle}>Current Bill</h2>
-                <span style={s.itemCount}>{cart.length} items</span>
+              <div className="pos-bill-head">
+                <div>
+                  <h2 className="pos-bill-title">Current Bill</h2>
+                  <p className="pos-bill-sub">Walk-in Counter Order</p>
+                </div>
+                <span className="pos-unit-pill">
+                  {totalUnits} {totalUnits === 1 ? 'item' : 'items'}
+                </span>
               </div>
 
-              {/* Cart Items */}
-              <div style={s.cartList}>
+              <div className="pos-cart-list">
                 {cart.length === 0 ? (
-                  <div style={s.emptyCart}>
-                    <div style={s.emptyIcon}>🛒</div>
-                    <p style={s.emptyText}>Click on menu items to add</p>
+                  <div className="pos-empty-cart">
+                    <div className="pos-empty-circle" aria-hidden="true">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="9" cy="21" r="1" />
+                        <circle cx="20" cy="21" r="1" />
+                        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+                      </svg>
+                    </div>
+                    <p className="pos-empty-title">No items added yet</p>
+                    <p className="pos-empty-desc">Tap any menu card to build the bill.</p>
                   </div>
                 ) : (
-                  cart.map(item => (
-                    <div key={item.id} style={s.cartRow}>
-                      <div style={s.cartInfo}>
-                        <div style={s.cartName}>{item.name}</div>
-                        <div style={s.cartPrice}>₹{(parseFloat(item.price) * item.quantity).toFixed(0)}</div>
+                  cart.map((item) => (
+                    <div key={item.id} className="pos-cart-row">
+                      <div className="pos-cart-info">
+                        <div className="pos-cart-name">{item.name}</div>
+                        <div className="pos-cart-rate">₹{Number(item.price).toFixed(0)} each</div>
                       </div>
-                      <div style={s.cartControls}>
-                        <button style={s.qtyBtn} onClick={() => removeFromCart(item.id)}>−</button>
-                        <span style={s.qtyNum}>{item.quantity}</span>
-                        <button style={s.qtyBtn} onClick={() => addToCart(item)}>+</button>
+                      <div className="pos-qty-wrap">
+                        <button type="button" className="pos-qty-btn" onClick={() => removeFromCart(item.id)}>−</button>
+                        <span className="pos-qty-num">{item.quantity}</span>
+                        <button type="button" className="pos-qty-btn" onClick={() => addToCart(item)}>+</button>
+                      </div>
+                      <div className="pos-cart-line-total">
+                        ₹{(parseFloat(item.price) * item.quantity).toFixed(0)}
                       </div>
                     </div>
                   ))
                 )}
               </div>
 
-              {/* Total */}
               {cart.length > 0 && (
-                <div style={s.bottomSection}>
-                  <div style={s.totalRow}>
-                    <span style={s.totalLabel}>Total Amount</span>
-                    <span style={s.totalAmount}>₹{total.toFixed(0)}</span>
-                  </div>
-
-                  {/* Payment Mode */}
-                  <div style={s.paySection}>
-                    <p style={s.payLabel}>Payment Mode</p>
-                    <div style={s.payBtns}>
-                      {[
-                        { id: 'cash', label: '💵 Cash' },
-                        { id: 'upi', label: '📱 UPI' },
-                        { id: 'card', label: '💳 Card' },
-                      ].map(p => (
-                        <button key={p.id}
-                          style={paymentMode === p.id ? s.activePayBtn : s.payBtn}
-                          onClick={() => setPaymentMode(p.id)}>
-                          {p.label}
-                        </button>
-                      ))}
+                <div className="pos-checkout">
+                  <div className="pos-total-card">
+                    <div>
+                      <div className="pos-total-label">Total Payable</div>
+                      <div className="pos-total-items">
+                        {cart.length} line{cart.length === 1 ? '' : 's'} · {totalUnits} qty
+                      </div>
                     </div>
+                    <div className="pos-total-amount">₹{total.toFixed(0)}</div>
                   </div>
 
-                  <button style={s.generateBtn} onClick={placeBillingOrder}>
-                    ✅ Generate Bill & Send KOT
+                  <p className="pos-pay-label">Payment Mode</p>
+                  <div className="pos-pay-grid">
+                    {[
+                      { id: 'cash', label: 'Cash' },
+                      { id: 'upi', label: 'UPI' },
+                      { id: 'card', label: 'Card' },
+                    ].map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`pos-pay-btn ${paymentMode === p.id ? 'is-active' : ''}`}
+                        onClick={() => setPaymentMode(p.id)}
+                      >
+                        <PayIcon id={p.id} />
+                        <span>{p.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="pos-generate-btn"
+                    onClick={placeBillingOrder}
+                    disabled={submitting}
+                  >
+                    {submitting ? 'Generating Bill...' : 'Generate Bill & Send KOT'}
                   </button>
-                  <button style={s.clearBtn} onClick={clearCart}>
-                    🗑️ Clear Bill
+                  <button type="button" className="pos-clear-btn" onClick={clearCart}>
+                    Clear Bill
                   </button>
                 </div>
               )}
             </>
           ) : (
-            /* BILL RECEIPT */
-            <div style={s.receipt}>
-              <div style={s.receiptInner} id="printBill">
-                <div style={s.receiptHeader}>
-                  <div style={s.receiptLogo}>🍽️</div>
-                  <h2 style={s.receiptTitle}>Pavin Cafeteria</h2>
-                  <p style={s.receiptSub}>Kitchen Order Token</p>
-                </div>
-                <div style={s.receiptDivider} />
-                <div style={s.receiptMeta}>
-                  <div style={s.metaRow}>
-                    <span style={s.metaLabel}>Bill No</span>
-                    <span style={s.metaValue}>#{billGenerated.order.bill_number}</span>
+            <div className="pos-receipt-wrap">
+              <div className="pos-receipt-scroll">
+                <div className="pos-receipt-card" id="printBill">
+                  <div className="pos-receipt-head">
+                    <div className="pos-receipt-logo-badge">
+                      <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" className="pos-receipt-logo-img" />
+                    </div>
+                    <h2 className="pos-receipt-title">Pavin Cafeteria</h2>
+                    <p className="pos-receipt-sub">Kitchen Order Token</p>
                   </div>
-                  <div style={s.metaRow}>
-                    <span style={s.metaLabel}>Date</span>
-                    <span style={s.metaValue}>{new Date(billGenerated.order.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</span>
+                  <hr className="pos-receipt-divider" />
+                  <div className="pos-meta-row">
+                    <span className="pos-meta-label">Bill No</span>
+                    <span className="pos-meta-value">{billGenerated.order.bill_number}</span>
                   </div>
-                  <div style={s.metaRow}>
-                    <span style={s.metaLabel}>Payment</span>
-                    <span style={s.metaValue}>{billGenerated.paymentMode.toUpperCase()}</span>
+                  <div className="pos-meta-row">
+                    <span className="pos-meta-label">Date</span>
+                    <span className="pos-meta-value">
+                      {new Date(billGenerated.order.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                    </span>
                   </div>
-                </div>
-                <div style={s.receiptDivider} />
-                <table style={s.receiptTable}>
-                  <thead>
-                    <tr>
-                      <th style={s.rth}>Item</th>
-                      <th style={s.rth}>Qty</th>
-                      <th style={s.rth}>Rate</th>
-                      <th style={s.rth}>Amt</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {billGenerated.cartSnapshot.map((item, i) => (
-                      <tr key={i}>
-                        <td style={s.rtd}>{item.name}</td>
-                        <td style={s.rtd}>{item.quantity}</td>
-                        <td style={s.rtd}>₹{item.price}</td>
-                        <td style={s.rtd}>₹{(parseFloat(item.price) * item.quantity).toFixed(0)}</td>
+                  <div className="pos-meta-row">
+                    <span className="pos-meta-label">Payment</span>
+                    <span className="pos-pay-tag">{billGenerated.paymentMode.toUpperCase()}</span>
+                  </div>
+                  <hr className="pos-receipt-divider" />
+                  <table className="pos-receipt-table">
+                    <thead>
+                      <tr>
+                        <th>Item</th>
+                        <th>Qty</th>
+                        <th>Rate</th>
+                        <th style={{ textAlign: 'right' }}>Amt</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div style={s.receiptDivider} />
-                <div style={s.receiptTotal}>
-                  <span>TOTAL</span>
-                  <span>₹{billGenerated.order.total_amount}</span>
+                    </thead>
+                    <tbody>
+                      {billGenerated.cartSnapshot.map((item, i) => (
+                        <tr key={i}>
+                          <td>{item.name}</td>
+                          <td>{item.quantity}</td>
+                          <td>₹{Number(item.price).toFixed(0)}</td>
+                          <td style={{ textAlign: 'right', fontWeight: 700 }}>
+                            ₹{(parseFloat(item.price) * item.quantity).toFixed(0)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <hr className="pos-receipt-divider" />
+                  <div className="pos-receipt-total">
+                    <span>TOTAL</span>
+                    <span>₹{Number(billGenerated.order.total_amount).toFixed(0)}</span>
+                  </div>
+                  <p className="pos-receipt-foot">
+                    Thank you for dining with us! Please collect your order when your token is called.
+                  </p>
                 </div>
-                <p style={s.receiptFooter}>Thank you! Please collect your order when called. 😊</p>
               </div>
-              <div style={s.receiptBtns}>
-                <button style={s.printBtn} onClick={printBill}>🖨️ Print Bill</button>
-                <button style={s.newBillBtn} onClick={newBill}>+ New Bill</button>
+              <div className="pos-receipt-actions">
+                <button type="button" className="pos-print-btn" onClick={printBill}>Print Bill</button>
+                <button type="button" className="pos-new-btn" onClick={newBill}>+ New Bill</button>
               </div>
             </div>
           )}
         </div>
       </div>
-
-      <style>{`
-        @media print {
-          body * { visibility: hidden; }
-          #printBill, #printBill * { visibility: visible; }
-          #printBill { position: absolute; left: 0; top: 0; width: 100%; }
-        }
-      `}</style>
     </AdminShell>
   );
 }
-
-const s = {
-  root: { height: '100vh', display: 'flex', flexDirection: 'column', background: '#f0f6f8', fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif', overflow: 'hidden' },
-  topBar: { background: '#001B48', padding: '12px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 },
-  topBarLeft: { display: 'flex', alignItems: 'center', gap: '12px' },
-  logo: { fontSize: '28px' },
-  appName: { color: 'white', fontSize: '18px', fontWeight: 'bold', lineHeight: '1.2' },
-  appSub: { color: '#97CADB', fontSize: '12px' },
-  topBarRight: { display: 'flex', alignItems: 'center', gap: '16px' },
-  clock: { color: '#97CADB', fontSize: '13px' },
-  logoutBtn: { padding: '6px 14px', background: 'rgba(255,255,255,0.1)', color: 'white', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '6px', cursor: 'pointer', fontSize: '13px' },
-  body: { display: 'flex', flex: 1, overflow: 'hidden' },
-  left: { flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: '16px', gap: '12px' },
-  catBar: { display: 'flex', gap: '8px', flexWrap: 'wrap', flexShrink: 0 },
-  cat: { padding: '8px 18px', background: 'white', border: '1.5px solid #97CADB', borderRadius: '20px', cursor: 'pointer', fontSize: '13px', color: '#02457A', fontWeight: '500' },
-  activeCat: { padding: '8px 18px', background: '#02457A', border: 'none', borderRadius: '20px', cursor: 'pointer', fontSize: '13px', color: 'white', fontWeight: 'bold' },
-  menuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '12px', overflowY: 'auto', paddingBottom: '8px' },
-  menuCard: { background: 'white', borderRadius: '12px', padding: '16px', textAlign: 'center', cursor: 'pointer', position: 'relative', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', border: '2px solid transparent', transition: 'all 0.15s' },
-  badge: { position: 'absolute', top: '8px', right: '8px', background: '#02457A', color: 'white', borderRadius: '50%', width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 'bold' },
-  menuEmoji: { fontSize: '40px', marginBottom: '8px' },
-  menuName: { fontSize: '13px', fontWeight: '600', color: '#001B48', marginBottom: '4px' },
-  menuPrice: { fontSize: '15px', fontWeight: 'bold', color: '#02457A' },
-  right: { width: '360px', background: 'white', borderLeft: '1px solid #D6EBEE', display: 'flex', flexDirection: 'column', overflow: 'hidden' },
-  billHeader: { padding: '16px 20px', borderBottom: '1px solid #D6EBEE', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 },
-  billTitle: { fontSize: '18px', fontWeight: 'bold', color: '#001B48', margin: 0 },
-  itemCount: { background: '#D6EBEE', color: '#02457A', padding: '4px 10px', borderRadius: '12px', fontSize: '12px', fontWeight: 'bold' },
-  cartList: { flex: 1, overflowY: 'auto', padding: '12px 20px' },
-  emptyCart: { textAlign: 'center', paddingTop: '60px' },
-  emptyIcon: { fontSize: '48px', marginBottom: '12px' },
-  emptyText: { color: '#97CADB', fontSize: '14px' },
-  cartRow: { marginBottom: '12px', paddingBottom: '12px', borderBottom: '1px solid #f0f6f8' },
-  cartInfo: { display: 'flex', justifyContent: 'space-between', marginBottom: '6px' },
-  cartName: { fontSize: '14px', fontWeight: '500', color: '#001B48' },
-  cartPrice: { fontSize: '14px', fontWeight: 'bold', color: '#02457A' },
-  cartControls: { display: 'flex', alignItems: 'center', gap: '8px' },
-  qtyBtn: { width: '28px', height: '28px', border: '1.5px solid #02457A', background: 'white', color: '#02457A', borderRadius: '50%', cursor: 'pointer', fontSize: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  qtyNum: { fontSize: '15px', fontWeight: 'bold', minWidth: '24px', textAlign: 'center', color: '#001B48' },
-  bottomSection: { padding: '16px 20px', borderTop: '1px solid #D6EBEE', flexShrink: 0 },
-  totalRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' },
-  totalLabel: { fontSize: '16px', fontWeight: 'bold', color: '#001B48' },
-  totalAmount: { fontSize: '24px', fontWeight: 'bold', color: '#02457A' },
-  paySection: { marginBottom: '16px' },
-  payLabel: { fontSize: '12px', color: '#018ABE', fontWeight: '600', marginBottom: '8px' },
-  payBtns: { display: 'flex', gap: '8px' },
-  payBtn: { flex: 1, padding: '10px', background: '#f0f6f8', border: '1.5px solid #D6EBEE', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', color: '#02457A', fontWeight: '500' },
-  activePayBtn: { flex: 1, padding: '10px', background: '#02457A', border: 'none', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', color: 'white', fontWeight: 'bold' },
-  generateBtn: { width: '100%', padding: '14px', background: '#02457A', color: 'white', border: 'none', borderRadius: '10px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer', marginBottom: '8px' },
-  clearBtn: { width: '100%', padding: '10px', background: 'white', color: '#e53935', border: '1.5px solid #e53935', borderRadius: '10px', fontSize: '13px', cursor: 'pointer' },
-  receipt: { flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' },
-  receiptInner: { flex: 1, overflowY: 'auto', padding: '24px' },
-  receiptHeader: { textAlign: 'center', marginBottom: '16px' },
-  receiptLogo: { fontSize: '40px', marginBottom: '8px' },
-  receiptTitle: { fontSize: '20px', color: '#001B48', margin: '0 0 4px' },
-  receiptSub: { color: '#018ABE', fontSize: '13px', margin: 0 },
-  receiptDivider: { border: 'none', borderTop: '1px dashed #97CADB', margin: '12px 0' },
-  receiptMeta: { fontSize: '13px' },
-  metaRow: { display: 'flex', justifyContent: 'space-between', marginBottom: '6px' },
-  metaLabel: { color: '#018ABE' },
-  metaValue: { fontWeight: '600', color: '#001B48' },
-  receiptTable: { width: '100%', borderCollapse: 'collapse', fontSize: '13px' },
-  rth: { textAlign: 'left', padding: '6px 4px', color: '#018ABE', borderBottom: '1px solid #D6EBEE' },
-  rtd: { padding: '6px 4px', color: '#333' },
-  receiptTotal: { display: 'flex', justifyContent: 'space-between', fontSize: '18px', fontWeight: 'bold', color: '#02457A', padding: '8px 0' },
-  receiptFooter: { textAlign: 'center', color: '#018ABE', fontSize: '13px', marginTop: '12px' },
-  receiptBtns: { padding: '16px 20px', borderTop: '1px solid #D6EBEE', display: 'flex', gap: '10px', flexShrink: 0 },
-  printBtn: { flex: 1, padding: '12px', background: '#02457A', color: 'white', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' },
-  newBillBtn: { flex: 1, padding: '12px', background: 'white', color: '#02457A', border: '1.5px solid #02457A', borderRadius: '10px', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' },
-};
