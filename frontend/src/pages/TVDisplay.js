@@ -404,8 +404,8 @@ export default function TVDisplay() {
                 return (
                   <div
                     key={key}
-                    className={`tv-card ${isNew ? 'is-new' : ''}`}
-                    style={{ animationDelay: `${Math.min(idx * 55, 380)}ms` }}
+                    className={`tv-card tv-note-${idx % 8} ${isNew ? 'is-new' : ''}`}
+                    style={{ animationDelay: `${Math.min(idx * 75, 525)}ms, ${idx * 0.45}s` }}
                   >
                     <div className="tv-card-top">
                       <div>
