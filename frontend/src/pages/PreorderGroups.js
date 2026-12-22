@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import API from '../api';
 import AdminShell from '../components/AdminShell';
 import toast from 'react-hot-toast';
@@ -38,9 +38,49 @@ export default function PreorderGroups() {
   const [showItems, setShowItems] = useState(null);
   const [groupItems, setGroupItems] = useState([]);
   const [editGroup, setEditGroup] = useState(null);
+  const [openMenu, setOpenMenu] = useState(null); // { group, top, left, openUp }
+  const actionMenuRef = useRef(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [itemSearch, setItemSearch] = useState('');
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const handleOutside = (e) => {
+      if (actionMenuRef.current && actionMenuRef.current.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('.pg-kebab-btn')) return;
+      setOpenMenu(null);
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    const handleScroll = () => setOpenMenu(null);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+    };
+  }, [openMenu]);
+
+  const toggleActionMenu = (e, group) => {
+    e.stopPropagation();
+    if (openMenu?.group?.id === group.id) {
+      setOpenMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 285;
+    const approxHeight = 330;
+    const openUp = window.innerHeight - rect.bottom < approxHeight && rect.top > approxHeight;
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+    const top = openUp ? rect.top - 8 : rect.bottom + 8;
+    setOpenMenu({ group, top, left, openUp });
+  };
   const [form, setForm] = useState({
     name: '', day_of_week: 'Monday', meal_slot: SLOTS[0],
     preorder_start: '', preorder_end: '', pickup_date: '', pickup_slot: SLOTS[1],
@@ -239,7 +279,7 @@ export default function PreorderGroups() {
                   <th style={s.th}>Live Timing</th>
                   <th style={s.th}>Items</th>
                   <th style={s.th}>Status</th>
-                  <th style={s.th}>Actions</th>
+                  <th style={{ ...s.th, textAlign: 'center', width: '80px' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -280,15 +320,21 @@ export default function PreorderGroups() {
                         {group.is_active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td style={s.td}>
-                      <div style={s.actionsWrap}>
-                        <button style={s.actionBtn} onClick={() => openItems(group)}>📝 Items</button>
-                        <button style={s.actionBtn} onClick={() => openEdit(group)}>✏️ Edit</button>
-                        <button style={{...s.actionBtn, background: group.is_active ? '#c62828' : '#1b7a46'}} onClick={() => toggleGroup(group.id)}>
-                          {group.is_active ? 'Deactivate' : 'Activate'}
-                        </button>
-                        <button style={{...s.actionBtn, background: '#c62828'}} onClick={() => deleteGroup(group.id)} title="Delete group">🗑️</button>
-                      </div>
+                    <td style={{ ...s.td, textAlign: 'center' }}>
+                      <button
+                        type="button"
+                        className="pg-kebab-btn"
+                        aria-label={`Actions for ${group.name}`}
+                        aria-haspopup="menu"
+                        aria-expanded={openMenu?.group?.id === group.id}
+                        style={{
+                          ...s.kebabBtn,
+                          ...(openMenu?.group?.id === group.id ? s.kebabBtnActive : {}),
+                        }}
+                        onClick={(e) => toggleActionMenu(e, group)}
+                      >
+                        ⋮
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -397,6 +443,104 @@ export default function PreorderGroups() {
           </div>
         </div>
       )}
+      {openMenu && (() => {
+        const g = openMenu.group;
+        return (
+          <div
+            ref={actionMenuRef}
+            role="menu"
+            style={{
+              ...s.kebabMenu,
+              top: openMenu.top,
+              left: openMenu.left,
+              transform: openMenu.openUp ? 'translateY(-100%)' : 'none',
+            }}
+          >
+            <div style={s.kebabHeader}>
+              <div style={s.kebabTitleRow}>
+                <span style={s.kebabTitle}>{g.name}</span>
+                <span style={{
+                  ...s.kebabStatusPill,
+                  background: g.is_active ? '#e8f5e9' : '#ffebee',
+                  color: g.is_active ? '#1b7a46' : '#c62828',
+                }}>
+                  {g.is_active ? '● Active' : '● Inactive'}
+                </span>
+              </div>
+              <div style={s.kebabInfoGrid}>
+                <span style={s.kebabMetaLine}>{g.day_of_week} · {g.meal_slot}</span>
+                <span style={s.kebabMetaLine}>
+                  Items: <strong>{g.item_count}</strong>
+                  {g.live_active && (
+                    <span style={{ ...s.badge, background: '#1b7a46', marginLeft: '6px', padding: '2px 7px', fontSize: '10px' }}>LIVE</span>
+                  )}
+                </span>
+                <span style={s.kebabMetaLine}>
+                  Pre-order: {g.preorder_start ? `${fmtWallClock(g.preorder_start)} → ${fmtWallClock(g.preorder_end)}` : 'Not set'}
+                </span>
+                <span style={s.kebabMetaLine}>
+                  Pickup: {g.pickup_date ? `${formatPickupDate(g.pickup_date)} · ${g.pickup_slot}` : 'Not set'}
+                </span>
+                <span style={s.kebabMetaLine}>
+                  Live: {g.live_start ? `${fmtWallClock(g.live_start)} → ${fmtWallClock(g.live_end)}` : 'Not set'}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="menuitem"
+              style={{ ...s.kebabItem, color: '#154d55' }}
+              onClick={() => {
+                setOpenMenu(null);
+                openItems(g);
+              }}
+            >
+              <span>📝</span>
+              <span>Manage Items ({g.item_count})</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              style={s.kebabItem}
+              onClick={() => {
+                setOpenMenu(null);
+                openEdit(g);
+              }}
+            >
+              <span>✏️</span>
+              <span>Edit Group</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              style={{ ...s.kebabItem, color: g.is_active ? '#b45309' : '#1b7a46' }}
+              onClick={() => {
+                setOpenMenu(null);
+                toggleGroup(g.id);
+              }}
+            >
+              <span>{g.is_active ? '⏸️' : '▶️'}</span>
+              <span>{g.is_active ? 'Deactivate Group' : 'Activate Group'}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              style={{ ...s.kebabItem, color: '#c62828' }}
+              onClick={() => {
+                setOpenMenu(null);
+                deleteGroup(g.id);
+              }}
+            >
+              <span>🗑️</span>
+              <span>Delete Group</span>
+            </button>
+          </div>
+        );
+      })()}
     </AdminShell>
   );
 }
@@ -540,6 +684,86 @@ const s = {
   badge: { padding: '4px 10px', borderRadius: '999px', color: 'white', fontSize: '11px', fontWeight: '700', letterSpacing: '0.02em', whiteSpace: 'nowrap' },
   actionsWrap: { display: 'flex', flexWrap: 'wrap', gap: '6px' },
   actionBtn: { padding: '6px 10px', background: '#1b656e', color: 'white', border: 'none', borderRadius: '8px', fontSize: '12px', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap' },
+  kebabBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '34px',
+    height: '34px',
+    borderRadius: '10px',
+    border: '1px solid #cfe4e8',
+    background: '#f4fafb',
+    color: '#0e3b43',
+    fontSize: '20px',
+    lineHeight: 1,
+    fontWeight: '700',
+    cursor: 'pointer',
+  },
+  kebabBtnActive: {
+    background: '#154d55',
+    borderColor: '#154d55',
+    color: '#ffffff',
+  },
+  kebabMenu: {
+    position: 'fixed',
+    zIndex: 300,
+    width: '285px',
+    background: '#ffffff',
+    border: '1px solid #cfe4e8',
+    borderRadius: '14px',
+    boxShadow: '0 18px 42px rgba(7, 30, 34, 0.22), 0 2px 8px rgba(7, 30, 34, 0.08)',
+    padding: '8px',
+  },
+  kebabHeader: {
+    padding: '8px 10px 10px',
+    borderBottom: '1px solid #e6f2f4',
+    marginBottom: '6px',
+  },
+  kebabTitleRow: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: '8px',
+    marginBottom: '6px',
+  },
+  kebabTitle: {
+    fontSize: '14px',
+    fontWeight: '700',
+    color: '#0e3b43',
+    lineHeight: 1.25,
+  },
+  kebabStatusPill: {
+    flexShrink: 0,
+    fontSize: '11px',
+    fontWeight: '700',
+    padding: '2px 8px',
+    borderRadius: '999px',
+  },
+  kebabInfoGrid: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '3px',
+  },
+  kebabMetaLine: {
+    fontSize: '12px',
+    color: '#537178',
+    lineHeight: 1.35,
+  },
+  kebabItem: {
+    width: '100%',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '9px 10px',
+    border: 'none',
+    borderRadius: '9px',
+    background: 'transparent',
+    color: '#0e3b43',
+    fontSize: '13.5px',
+    fontWeight: '600',
+    textAlign: 'left',
+    cursor: 'pointer',
+  },
   modal: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(9, 36, 41, 0.58)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '16px' },
   modalContent: { background: 'white', borderRadius: '18px', padding: '28px', width: '100%', maxWidth: '580px', maxHeight: '90vh', overflowY: 'auto', border: '1px solid #d5e8eb', boxShadow: '0 20px 50px rgba(9, 36, 41, 0.25)' },
   modalTitle: { fontSize: '20px', fontWeight: '700', color: '#0e3b43', margin: '0 0 18px' },
