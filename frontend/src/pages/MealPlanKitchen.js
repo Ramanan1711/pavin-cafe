@@ -2,9 +2,15 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api';
 import { Html5QrcodeScanner } from 'html5-qrcode';
+import './MealPlanKitchen.css';
 
 const fmtTodayIST = () =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date());
 
 // Same TVS BS i201s WL HID-keyboard-mode pattern as Kitchen.js: the scanner
 // "types" the QR payload then presses Enter. The payload is the meal day's
@@ -12,6 +18,22 @@ const fmtTodayIST = () =>
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const isTypingTarget = (el) =>
   el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+
+const QrIcon = () => (
+  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="3" width="6" height="6" rx="1.2" />
+    <rect x="15" y="3" width="6" height="6" rx="1.2" />
+    <rect x="3" y="15" width="6" height="6" rx="1.2" />
+    <path d="M15 15h2v2h-2zM19 15h2v2h-2zM15 19h2v2h-2zM19 19h2v2h-2z" />
+  </svg>
+);
+
+const CameraIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+    <circle cx="12" cy="13" r="4" />
+  </svg>
+);
 
 export default function MealPlanKitchen() {
   const navigate = useNavigate();
@@ -117,10 +139,12 @@ export default function MealPlanKitchen() {
     navigate('/login');
   };
 
-  return (
-    <div style={s.container}>
-      <style>{'@keyframes mpkPulse{0%{box-shadow:0 0 0 0 rgba(76,175,80,.6)}70%{box-shadow:0 0 0 8px rgba(76,175,80,0)}100%{box-shadow:0 0 0 0 rgba(76,175,80,0)}}'}</style>
+  const collected = Number(stats.collected_today || 0);
+  const total = Number(stats.total_today || 0);
+  const pct = total > 0 ? Math.min(100, Math.round((collected / total) * 100)) : 0;
 
+  return (
+    <div className="mpk-page">
       {/* Hardware (HID keyboard) QR scanner sink */}
       <input
         ref={hidInputRef}
@@ -131,149 +155,158 @@ export default function MealPlanKitchen() {
         onBlur={() => setHidFocused(false)}
         autoComplete="off"
         aria-label="Hardware QR scanner input"
-        style={s.hidInput}
+        className="mpk-hid-input"
       />
 
-      <div style={s.header}>
-        <div style={s.headerLeft}>
-          <h1 style={s.headerTitle}>🍽️ Meal Plan Collection</h1>
-          <span style={s.dateBadge}>{fmtTodayIST()}</span>
+      <header className="mpk-header">
+        <div className="mpk-brand">
+          <div className="mpk-logo-badge">
+            <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" className="mpk-logo-img" />
+          </div>
+          <div>
+            <p className="mpk-kicker">Pavin Cafeteria</p>
+            <h1 className="mpk-title">Meal Plan Collection</h1>
+          </div>
         </div>
-        <div style={s.headerRight}>
-          <button style={s.backBtn} onClick={() => navigate('/kitchen')}>← Kitchen</button>
-          {role !== 'admin' && <button style={s.backBtn} onClick={logout}>Logout</button>}
-        </div>
-      </div>
 
-      <div style={s.statsBar}>
-        <div style={s.statCard}>
-          <p style={s.statValue}>{stats.collected_today}</p>
-          <p style={s.statLabel}>Collected</p>
+        <div className="mpk-header-right">
+          <span className="mpk-date-pill">{fmtTodayIST()}</span>
+          <button type="button" className="mpk-nav-btn" onClick={() => navigate('/kitchen')}>
+            ← Kitchen
+          </button>
+          {role === 'admin' ? (
+            <button type="button" className="mpk-nav-btn" onClick={() => navigate('/admin')}>
+              Dashboard
+            </button>
+          ) : (
+            <button type="button" className="mpk-nav-btn" onClick={logout}>
+              Sign out
+            </button>
+          )}
         </div>
-        <div style={s.statCard}>
-          <p style={s.statValue}>{stats.confirmed_today}</p>
-          <p style={s.statLabel}>Confirmed</p>
-        </div>
-        <div style={s.statCard}>
-          <p style={s.statValue}>{stats.total_today}</p>
-          <p style={s.statLabel}>Total Today</p>
-        </div>
-      </div>
+      </header>
 
-      <div style={s.body}>
-        {!result && (
-          <>
-            <div
-              style={{ ...s.scannerStatus, ...(hidArmed && hidFocused ? s.scannerStatusOk : s.scannerStatusWarn) }}
-              onClick={refocusHidInput}
-              title="Click to re-arm the counter QR scanner"
-            >
-              <span
-                style={{
-                  ...s.scannerDot,
-                  background: hidArmed && hidFocused ? '#4caf50' : '#ff9800',
-                  animation: hidArmed && hidFocused ? 'mpkPulse 1.6s infinite' : 'none',
-                }}
-              />
-              {hidArmed && hidFocused ? '🔍 Scanner Ready' : '⚠️ Click to activate'}
+      <main className="mpk-main">
+        {/* Live Stats */}
+        <section className="mpk-stats-grid" aria-label="Today meal plan stats">
+          <div className="mpk-stat-card is-collected">
+            <p className="mpk-stat-val">{stats.collected_today}</p>
+            <p className="mpk-stat-label">Collected</p>
+          </div>
+          <div className="mpk-stat-card is-confirmed">
+            <p className="mpk-stat-val">{stats.confirmed_today}</p>
+            <p className="mpk-stat-label">Confirmed</p>
+          </div>
+          <div className="mpk-stat-card is-total">
+            <p className="mpk-stat-val">{stats.total_today}</p>
+            <p className="mpk-stat-label">Total Today</p>
+          </div>
+        </section>
+
+        {/* Live Progress */}
+        <div className="mpk-progress-wrap">
+          <div className="mpk-progress-top">
+            <span>Today&apos;s Collection Progress</span>
+            <span>{pct}% ({collected} / {total})</span>
+          </div>
+          <div className="mpk-progress-track">
+            <div className="mpk-progress-fill" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+
+        <div className="mpk-scanner-wrap">
+          {!result && !scanLoading && (
+            <>
+              <div
+                className={`mpk-status-pill ${hidArmed && hidFocused ? 'is-ok' : 'is-warn'}`}
+                onClick={refocusHidInput}
+                title="Click to re-arm the counter QR scanner"
+              >
+                <span
+                  className="mpk-dot"
+                  style={{
+                    background: hidArmed && hidFocused ? '#34d399' : '#fbbf24',
+                    animation: hidArmed && hidFocused ? 'mpkPulse 1.6s infinite' : 'none',
+                  }}
+                />
+                {hidArmed && hidFocused ? 'Counter Scanner Ready' : 'Click here to activate scanner'}
+              </div>
+
+              <div className="mpk-scan-card">
+                <div className="mpk-qr-frame">
+                  <QrIcon />
+                </div>
+                <h2 className="mpk-scan-title">Scan Meal QR Code</h2>
+                <p className="mpk-scan-sub">
+                  Use your handheld counter scanner or open the camera below to verify and mark collection.
+                </p>
+                <button type="button" className="mpk-camera-btn" onClick={() => setShowCamera(true)}>
+                  <CameraIcon />
+                  <span>Scan with Camera</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {scanLoading && (
+            <div className="mpk-result-card">
+              <div className="mpk-qr-frame">
+                <QrIcon />
+              </div>
+              <p className="mpk-scan-title">Looking up meal…</p>
+              <p className="mpk-scan-sub" style={{ marginBottom: 0 }}>Please hold for a moment.</p>
             </div>
+          )}
 
-            <div style={s.scanArea}>
-              <div style={s.scanIcon}>📷</div>
-              <p style={s.scanInstruction}>Scan employee's meal QR code</p>
-              <button style={s.cameraBtn} onClick={() => setShowCamera(true)}>📷 Scan with Camera</button>
+          {result && result.type === 'success' && (
+            <div className="mpk-result-card is-success">
+              <div className="mpk-result-icon is-success">✓</div>
+              <p className="mpk-result-customer">{result.customer_name}</p>
+              <p className="mpk-result-plan">{result.plan_name}</p>
+              <p className="mpk-result-date">{result.date}</p>
+              <span className="mpk-result-badge is-success">✓ Collected</span>
             </div>
-          </>
-        )}
+          )}
 
-        {scanLoading && (
-          <div style={s.resultCard}>
-            <p style={s.resultHeading}>🔍 Looking up meal…</p>
-          </div>
-        )}
+          {result && result.type === 'warning' && (
+            <div className="mpk-result-card is-warning">
+              <div className="mpk-result-icon is-warning">!</div>
+              <span className="mpk-result-badge is-warning">Already Collected</span>
+              <p className="mpk-result-msg">{result.message}</p>
+            </div>
+          )}
 
-        {result && result.type === 'success' && (
-          <div style={{ ...s.resultCard, ...s.resultSuccess }}>
-            <p style={s.resultCustomer}>{result.customer_name}</p>
-            <p style={s.resultPlan}>{result.plan_name}</p>
-            <p style={s.resultDate}>{result.date}</p>
-            <span style={{ ...s.resultBadge, background: '#4caf50' }}>✅ Collected</span>
-          </div>
-        )}
-
-        {result && result.type === 'warning' && (
-          <div style={{ ...s.resultCard, ...s.resultWarning }}>
-            <span style={{ ...s.resultBadge, background: '#ff9800' }}>⚠️ Already Collected</span>
-            <p style={s.resultMessage}>{result.message}</p>
-          </div>
-        )}
-
-        {result && result.type === 'error' && (
-          <div style={{ ...s.resultCard, ...s.resultError }}>
-            <span style={{ ...s.resultBadge, background: '#e53935' }}>❌ Error</span>
-            <p style={s.resultMessage}>{result.message}</p>
-          </div>
-        )}
-      </div>
+          {result && result.type === 'error' && (
+            <div className="mpk-result-card is-error">
+              <div className="mpk-result-icon is-error">✕</div>
+              <span className="mpk-result-badge is-error">Verification Failed</span>
+              <p className="mpk-result-msg">{result.message}</p>
+            </div>
+          )}
+        </div>
+      </main>
 
       {showCamera && (
-        <div style={s.modal}>
-          <div style={s.modalContent}>
-            <div style={s.modalHeader}>
-              <h2 style={s.modalTitle}>📷 Scan Meal QR</h2>
-              <button style={s.closeBtn} onClick={() => setShowCamera(false)}>✕</button>
+        <div className="mpk-modal-backdrop" onClick={() => setShowCamera(false)}>
+          <div className="mpk-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="mpk-modal-head">
+              <h2 className="mpk-modal-title">Scan Meal QR</h2>
+              <button
+                type="button"
+                className="mpk-modal-close"
+                onClick={() => setShowCamera(false)}
+                aria-label="Close scanner"
+              >
+                ✕
+              </button>
             </div>
-            <div id="mp-qr-reader" style={{ width: '100%' }} />
-            <p style={s.scanHint}>Point camera at the employee's meal QR code</p>
+            <div className="mpk-modal-body">
+              <div id="mp-qr-reader" style={{ width: '100%' }} />
+              <p className="mpk-scan-hint">Point camera at the employee&apos;s meal QR code</p>
+            </div>
           </div>
         </div>
       )}
     </div>
   );
 }
-
-const s = {
-  container: { minHeight: '100vh', background: '#0a0a0a', color: 'white' },
-  header: { background: '#001B48', padding: '16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #02457A' },
-  headerLeft: { display: 'flex', alignItems: 'center', gap: '16px' },
-  headerTitle: { fontSize: '22px', color: 'white', fontWeight: 'bold' },
-  dateBadge: { background: '#02457A', color: '#97CADB', padding: '4px 12px', borderRadius: '20px', fontSize: '13px' },
-  headerRight: { display: 'flex', gap: '10px' },
-  backBtn: { padding: '8px 16px', background: 'rgba(255,255,255,0.1)', color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', cursor: 'pointer' },
-  hidInput: { position: 'absolute', top: 0, left: 0, opacity: 0, width: '1px', height: '1px', border: 'none', outline: 'none', pointerEvents: 'none' },
-
-  statsBar: { display: 'flex', gap: '16px', padding: '20px 24px 0' },
-  statCard: { flex: 1, background: '#1a1a2e', border: '1px solid #02457A', borderRadius: '12px', padding: '18px', textAlign: 'center' },
-  statValue: { fontSize: '32px', fontWeight: 'bold', color: '#018ABE', marginBottom: '4px' },
-  statLabel: { fontSize: '13px', color: '#97CADB', textTransform: 'uppercase', fontWeight: 'bold' },
-
-  body: { padding: '24px', maxWidth: '560px', margin: '0 auto' },
-
-  scannerStatus: { display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', borderRadius: '20px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer', border: '1px solid transparent', userSelect: 'none', marginBottom: '20px' },
-  scannerStatusOk: { background: 'rgba(76,175,80,0.15)', color: '#4caf50', borderColor: 'rgba(76,175,80,0.4)' },
-  scannerStatusWarn: { background: 'rgba(255,152,0,0.15)', color: '#ff9800', borderColor: 'rgba(255,152,0,0.4)' },
-  scannerDot: { width: '9px', height: '9px', borderRadius: '50%', display: 'inline-block', flexShrink: 0 },
-
-  scanArea: { background: '#1a1a2e', border: '2px dashed #02457A', borderRadius: '16px', padding: '50px 24px', textAlign: 'center' },
-  scanIcon: { fontSize: '56px', marginBottom: '12px' },
-  scanInstruction: { fontSize: '16px', color: '#97CADB', marginBottom: '20px' },
-  cameraBtn: { padding: '12px 24px', background: '#018ABE', color: 'white', border: 'none', borderRadius: '10px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' },
-
-  resultCard: { background: 'white', borderRadius: '16px', padding: '32px', textAlign: 'center' },
-  resultSuccess: { border: '3px solid #4caf50' },
-  resultWarning: { border: '3px solid #ff9800' },
-  resultError: { border: '3px solid #e53935' },
-  resultCustomer: { fontSize: '26px', fontWeight: 'bold', color: '#001B48', marginBottom: '6px' },
-  resultPlan: { fontSize: '15px', color: '#02457A', marginBottom: '4px' },
-  resultDate: { fontSize: '13px', color: '#018ABE', marginBottom: '16px' },
-  resultBadge: { display: 'inline-block', padding: '6px 16px', borderRadius: '20px', color: 'white', fontSize: '14px', fontWeight: 'bold' },
-  resultMessage: { fontSize: '15px', color: '#001B48', marginTop: '14px' },
-  resultHeading: { fontSize: '16px', color: '#001B48', fontWeight: 'bold' },
-
-  modal: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 },
-  modalContent: { background: 'white', borderRadius: '16px', padding: '24px', width: '90%', maxWidth: '480px', maxHeight: '90vh', overflowY: 'auto' },
-  modalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' },
-  modalTitle: { fontSize: '20px', fontWeight: 'bold', color: '#001B48' },
-  closeBtn: { background: '#f0f0f0', border: 'none', borderRadius: '50%', width: '32px', height: '32px', fontSize: '16px', cursor: 'pointer' },
-  scanHint: { textAlign: 'center', color: '#018ABE', fontSize: '14px', marginTop: '12px' },
-};
