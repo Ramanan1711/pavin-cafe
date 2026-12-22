@@ -138,6 +138,12 @@ const Icon = ({ name, size = 18 }) => {
           <line x1="3" y1="10" x2="21" y2="10" />
         </svg>
       );
+    case 'message':
+      return (
+        <svg {...props}>
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+      );
     default:
       return null;
   }
@@ -223,6 +229,7 @@ export default function AdminShell({
             { path: '/quantity-control', label: 'Quantity Control', icon: 'layers' },
             { path: '/customers', label: 'Customers', icon: 'users' },
             { path: '/roles', label: 'Role Management', icon: 'shield' },
+            { path: '/admin-tickets', label: 'Support Tickets', icon: 'message' },
           ],
         },
       ]

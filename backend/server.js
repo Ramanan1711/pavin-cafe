@@ -26,6 +26,7 @@ const kitchenRoutes = require('./routes/kitchen');
 const tvRoutes = require('./routes/tv');
 const feedbackRoutes = require('./routes/feedback');
 const mealPlanRoutes = require('./routes/mealPlans');
+const ticketRoutes = require('./routes/tickets');
 const { midnightReset } = require('./controllers/quantityController');
 const { checkLiveMenuTiming } = require('./controllers/preorderGroupController');
 const { cancelAbandonedOrders } = require('./controllers/orderController');
@@ -71,6 +72,9 @@ app.use(
 
 // Razorpay webhook needs the raw body for signature verification - mount BEFORE express.json().
 app.post('/api/payment/webhook', express.raw({ type: 'application/json' }), webhook);
+
+// Support tickets accept compressed photo/screenshot data URLs (keep global JSON limit tight at 100kb).
+app.use('/api/tickets', express.json({ limit: '5mb' }), apiLimiter, ticketRoutes);
 
 app.use(express.json({ limit: '100kb' }));
 app.use('/api', apiLimiter);

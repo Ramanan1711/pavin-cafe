@@ -107,6 +107,12 @@ export default function Profile() {
           <span style={styles.rowChevron}>›</span>
         </button>
 
+        <button style={styles.row} onClick={() => navigate('/support')}>
+          <span style={styles.rowIcon}>🎫</span>
+          <span style={styles.rowLabel}>Raise Issue / Support</span>
+          <span style={styles.rowChevron}>›</span>
+        </button>
+
         <button style={styles.row} onClick={() => navigate('/forgot-password')}>
           <span style={styles.rowIcon}>🔑</span>
           <span style={styles.rowLabel}>Change Password</span>

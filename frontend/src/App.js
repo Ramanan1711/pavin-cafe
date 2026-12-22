@@ -23,6 +23,8 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import Profile from './pages/Profile';
 import TVDisplay from './pages/TVDisplay';
 import RoleManagement from './pages/RoleManagement';
+import SupportTickets from './pages/SupportTickets';
+import AdminTickets from './pages/AdminTickets';
 import './index.css';
 
 function isTokenExpired(token) {
@@ -148,6 +150,8 @@ function App() {
         <Route path="/tv" element={<TvRoute><TVDisplay /></TvRoute>} />
         <Route path="/tv-display" element={<TvRoute><TVDisplay /></TvRoute>} />
         <Route path="/roles" element={<SuperAdminRoute><RoleManagement /></SuperAdminRoute>} />
+        <Route path="/support" element={<PrivateRoute><SupportTickets /></PrivateRoute>} />
+        <Route path="/admin-tickets" element={<AdminRoute><AdminTickets /></AdminRoute>} />
       </Routes>
     </BrowserRouter>
   );
