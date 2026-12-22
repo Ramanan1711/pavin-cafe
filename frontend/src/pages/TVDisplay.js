@@ -6,6 +6,19 @@ import './TVDisplay.css';
 const REFRESH_MS = 5000;
 const PAGE_ROTATE_MS = 8000;
 const CARDS_PER_PAGE = 8;
+const STORY_VIDEO_SRC = '/tv-cafeteria-story.mp4';
+
+const STORY_STEPS = [
+  { key: 'pickup', label: '1. Pick Up', text: 'Order ready? Collect your tray at the counter' },
+  { key: 'join', label: '2. Join In', text: 'Head over to your table with your team' },
+  { key: 'enjoy', label: '3. Enjoy', text: 'Savor fresh daily meals at Pavin Cafeteria' },
+];
+
+const getStoryStepIndex = (seconds) => {
+  if (seconds < 7) return 0;
+  if (seconds < 10.5) return 1;
+  return 2;
+};
 
 const clockFmt = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Kolkata',
@@ -72,16 +85,6 @@ function playReadyChime(sharedCtx) {
   }
 }
 
-const TrayIcon = () => (
-  <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M3 17h18" />
-    <path d="M5 17a7 7 0 0 1 14 0" />
-    <path d="M12 7v3" />
-    <circle cx="12" cy="6" r="1" />
-    <path d="M2 20h20" />
-  </svg>
-);
-
 const SoundIcon = ({ on }) => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
@@ -102,13 +105,9 @@ const SoundIcon = ({ on }) => (
 const FullscreenIcon = ({ active }) => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {active ? (
-      <>
-        <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
-      </>
+      <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
     ) : (
-      <>
-        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
-      </>
+      <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
     )}
   </svg>
 );
@@ -129,6 +128,7 @@ export default function TVDisplay() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [idleCursor, setIdleCursor] = useState(false);
   const [pageIdx, setPageIdx] = useState(0);
+  const [storyStep, setStoryStep] = useState(0);
   const [newReadyKeys, setNewReadyKeys] = useState({});
   const [spotlight, setSpotlight] = useState(null);
 
@@ -138,7 +138,6 @@ export default function TVDisplay() {
   const spotlightTimerRef = useRef(null);
   const audioCtxRef = useRef(null);
 
-  // Best-effort AudioContext unlock so pickup chime works automatically on TVs
   const ensureAudioUnlocked = useCallback(() => {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -148,7 +147,7 @@ export default function TVDisplay() {
         audioCtxRef.current.resume().catch(() => {});
       }
     } catch {
-      // ignore unsupported environments
+      // ignore unsupported browsers
     }
   }, []);
 
@@ -239,7 +238,6 @@ export default function TVDisplay() {
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
 
-  // Auto-hide cursor on TV after 4s of inactivity
   useEffect(() => {
     let t;
     const onMove = () => {
@@ -263,7 +261,6 @@ export default function TVDisplay() {
     if (pageIdx >= totalPages) setPageIdx(0);
   }, [pageIdx, totalPages]);
 
-  // Zero-scroll automatic page rotation when more than 8 orders are ready
   useEffect(() => {
     if (totalPages <= 1) return undefined;
     const rotator = setInterval(() => {
@@ -276,11 +273,8 @@ export default function TVDisplay() {
 
   const toggleFullscreen = async () => {
     try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
-      }
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      else await document.exitFullscreen();
     } catch {
       // ignore unsupported browsers
     }
@@ -303,12 +297,9 @@ export default function TVDisplay() {
 
   return (
     <div className={`tv-screen ${idleCursor ? 'is-idle-cursor' : ''}`}>
-      {/* Drifting ambient aurora orbs */}
       <div className="tv-orb tv-orb-1" aria-hidden="true" />
       <div className="tv-orb tv-orb-2" aria-hidden="true" />
-      <div className="tv-orb tv-orb-3" aria-hidden="true" />
 
-      {/* Animated "Now Ready" Spotlight Banner */}
       {spotlight && (
         <div className="tv-spotlight" role="status" aria-live="polite">
           <span className="tv-spotlight-tag">Now Ready</span>
@@ -317,164 +308,192 @@ export default function TVDisplay() {
         </div>
       )}
 
-      {/* Executive Glass Header */}
-      <header className="tv-header">
-        <div className="tv-brand-block">
-          <div className="tv-logo-badge">
-            <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" className="tv-logo-img" />
-          </div>
-          <div>
-            <div className="tv-live-row">
-              <span
-                className={!connIssue ? 'tv-live-dot' : undefined}
-                style={{
-                  width: '9px',
-                  height: '9px',
-                  borderRadius: '999px',
-                  display: 'inline-block',
-                  background: connIssue ? '#fbbf24' : '#34d399',
-                }}
-              />
-              <span className="tv-eyebrow">
-                {connIssue ? 'Reconnecting…' : 'Live Order Status'}
-              </span>
+      {/* ── PORTION 1: ABOVE (Header) ── */}
+      <div className="tv-header-wrap">
+        <header className="tv-header">
+          <div className="tv-brand-block">
+            <div className="tv-logo-badge">
+              <img src="/sorgavasal-logo.jpg" alt="Sorgavasal" className="tv-logo-img" />
             </div>
-            <div className="tv-brand">PAVIN CAFETERIA</div>
+            <div>
+              <div className="tv-live-row">
+                <span
+                  className={!connIssue ? 'tv-live-dot' : undefined}
+                  style={{
+                    width: '8px',
+                    height: '8px',
+                    borderRadius: '999px',
+                    display: 'inline-block',
+                    background: connIssue ? '#fbbf24' : '#34d399',
+                  }}
+                />
+                <span className="tv-eyebrow">
+                  {connIssue ? 'Reconnecting…' : 'Live Order Status'}
+                </span>
+              </div>
+              <div className="tv-brand">PAVIN CAFETERIA</div>
+            </div>
           </div>
-        </div>
 
-        <div className="tv-right-block">
-          <div className="tv-counters">
-            <div className="tv-counter-pill is-ready">
-              <span className="tv-counter-num">{readyOrders.length}</span>
-              <span className="tv-counter-lbl">Ready</span>
+          <div className="tv-right-block">
+            <div className="tv-counters">
+              <div className="tv-counter-pill is-ready">
+                <span className="tv-counter-num">{readyOrders.length}</span>
+                <span className="tv-counter-lbl">Ready</span>
+              </div>
+              {preparingCount > 0 && (
+                <div className="tv-counter-pill is-prep">
+                  <span className="tv-counter-num">{preparingCount}</span>
+                  <span className="tv-counter-lbl">Kitchen</span>
+                </div>
+              )}
             </div>
-            {preparingCount > 0 && (
-              <div className="tv-counter-pill is-prep">
-                <span className="tv-counter-num">{preparingCount}</span>
-                <span className="tv-counter-lbl">Kitchen</span>
+
+            <div className="tv-clock-block">
+              <div className="tv-clock">{clockFmt.format(now)}</div>
+              <div className="tv-date">{dateFmt.format(now)}</div>
+            </div>
+
+            <div className="tv-controls">
+              <button
+                type="button"
+                className={`tv-ctrl-btn ${soundOn ? 'is-on' : ''}`}
+                onClick={toggleSound}
+                title={soundOn ? 'Mute pickup chime' : 'Enable pickup chime'}
+              >
+                <SoundIcon on={soundOn} />
+                <span>{soundOn ? 'Chime On' : 'Muted'}</span>
+              </button>
+              <button
+                type="button"
+                className="tv-ctrl-btn"
+                onClick={toggleFullscreen}
+                title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              >
+                <FullscreenIcon active={isFullscreen} />
+              </button>
+              <button type="button" className="tv-ctrl-btn" onClick={clearKOTs}>
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div className="tv-sync-track" aria-hidden="true">
+            <div className="tv-sync-bar" />
+          </div>
+        </header>
+      </div>
+
+      {/* ── PORTION 2: MIDDLE (8 Ready Cards — 4 × 2, ALL info clearly visible) ── */}
+      <main className="tv-middle">
+        {readyOrders.length === 0 ? (
+          <div className="tv-empty-middle">
+            <h2 className="tv-empty-title">
+              {loadedOnce.current ? 'No orders ready for pickup' : 'Loading live orders…'}
+            </h2>
+            <p className="tv-empty-sub">
+              Ready token numbers will appear here automatically with chime alert.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="tv-grid" key={`page-${pageIdx}`}>
+              {visibleOrders.map((o, idx) => {
+                const key = `${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`;
+                const isNew = Boolean(newReadyKeys[key]);
+                return (
+                  <div
+                    key={key}
+                    className={`tv-card ${isNew ? 'is-new' : ''}`}
+                    style={{ animationDelay: `${Math.min(idx * 55, 380)}ms` }}
+                  >
+                    <div className="tv-card-top">
+                      <div>
+                        <div className="tv-bill-label">TOKEN / BILL</div>
+                        <div className="tv-bill-no">{o.bill_number}</div>
+                      </div>
+                      <span className={`tv-wait-pill ${waitTone(o.created_at)}`}>
+                        {elapsedLabel(o.created_at)}
+                      </span>
+                    </div>
+
+                    <div className="tv-customer">{o.customer_name || 'Guest'}</div>
+
+                    {o.items && o.items.length > 0 && (
+                      <div className="tv-items">
+                        {o.items.map((item, i) => (
+                          <span key={i} className="tv-item-chip">
+                            {item.name} <strong>×{item.quantity}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {o.slot_name && <div className="tv-slot">Slot: {o.slot_name}</div>}
+
+                    <div className="tv-card-footer">
+                      <span className="tv-badge-ready">✓ Ready for Pickup</span>
+                      {isNew && <span className="tv-new-tag">Just Ready</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="tv-pager" aria-label={`Page ${pageIdx + 1} of ${totalPages}`}>
+                {Array.from({ length: totalPages }).map((_, i) => (
+                  <span key={i} className={`tv-pager-dot ${i === pageIdx ? 'is-active' : ''}`} />
+                ))}
+                <span className="tv-pager-label">
+                  PAGE {pageIdx + 1} / {totalPages}
+                </span>
               </div>
             )}
+          </>
+        )}
+      </main>
+
+      {/* ── PORTION 3: BOTTOM (Edge-to-Edge Panoramic Video + Live Board Ticker) ── */}
+      <div className="tv-bottom-dock">
+        <aside
+          className={`tv-story-strip ${readyOrders.length === 0 ? 'is-hero' : ''}`}
+          aria-label="Pavin Cafeteria dining experience"
+        >
+          <video
+            className="tv-story-video"
+            src={STORY_VIDEO_SRC}
+            autoPlay
+            loop
+            muted
+            playsInline
+            onTimeUpdate={(e) => {
+              const next = getStoryStepIndex(e.currentTarget.currentTime);
+              setStoryStep((prev) => (prev === next ? prev : next));
+            }}
+          />
+          <div className="tv-story-gradient" />
+          <div className="tv-story-top-pill">
+            <span className="tv-live-dot" style={{ width: '7px', height: '7px', borderRadius: '999px', background: '#5fd4de', display: 'inline-block' }} />
+            Dining Lounge
           </div>
-
-          <div className="tv-clock-block">
-            <div className="tv-clock">{clockFmt.format(now)}</div>
-            <div className="tv-date">{dateFmt.format(now)}</div>
+          <div className="tv-story-caption-box">
+            <div className="tv-story-step">{STORY_STEPS[storyStep].label}</div>
+            <div className="tv-story-caption">{STORY_STEPS[storyStep].text}</div>
           </div>
+        </aside>
 
-          <div className="tv-controls">
-            <button
-              type="button"
-              className={`tv-ctrl-btn ${soundOn ? 'is-on' : ''}`}
-              onClick={toggleSound}
-              title={soundOn ? 'Mute pickup chime' : 'Enable pickup chime'}
-            >
-              <SoundIcon on={soundOn} />
-              <span>{soundOn ? 'Chime On' : 'Muted'}</span>
-            </button>
-            <button
-              type="button"
-              className="tv-ctrl-btn"
-              onClick={toggleFullscreen}
-              title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-            >
-              <FullscreenIcon active={isFullscreen} />
-            </button>
-            <button type="button" className="tv-ctrl-btn" onClick={clearKOTs}>
-              Clear
-            </button>
+        <footer className="tv-ticker" aria-hidden="true">
+          <span className="tv-ticker-badge">Live Board</span>
+          <div className="tv-ticker-track">
+            {[...TICKER_MESSAGES, ...TICKER_MESSAGES].map((msg, i) => (
+              <span key={i} className="tv-ticker-item">
+                {msg} •
+              </span>
+            ))}
           </div>
-        </div>
-
-        <div className="tv-sync-track" aria-hidden="true">
-          <div className="tv-sync-bar" />
-        </div>
-      </header>
-
-      {/* Main Content */}
-      {readyOrders.length === 0 ? (
-        <div className="tv-empty-wrap">
-          <div className="tv-sonar" aria-hidden="true">
-            <span className="tv-sonar-ring" />
-            <span className="tv-sonar-ring" />
-            <span className="tv-sonar-ring" />
-            <div className="tv-empty-icon-frame">
-              <TrayIcon />
-            </div>
-          </div>
-          <div className="tv-empty-text">
-            {loadedOnce.current ? 'No orders ready for pickup' : 'Loading live orders…'}
-          </div>
-          <div className="tv-empty-sub">
-            Ready tokens will animate onto this screen automatically.
-          </div>
-        </div>
-      ) : (
-        <div className="tv-stage">
-          <div className="tv-grid" key={`page-${pageIdx}`}>
-            {visibleOrders.map((o, idx) => {
-              const key = `${o.is_admin_order ? 'ao' : 'ord'}-${o.id}`;
-              const isNew = Boolean(newReadyKeys[key]);
-              return (
-                <div
-                  key={key}
-                  className={`tv-card ${isNew ? 'is-new' : ''}`}
-                  style={{ animationDelay: `${Math.min(idx * 65, 450)}ms` }}
-                >
-                  <div className="tv-card-top">
-                    <div>
-                      <div className="tv-bill-label">TOKEN / BILL</div>
-                      <div className="tv-bill-no">{o.bill_number}</div>
-                    </div>
-                    <span className={`tv-wait-pill ${waitTone(o.created_at)}`}>
-                      {elapsedLabel(o.created_at)}
-                    </span>
-                  </div>
-
-                  <div className="tv-customer">{o.customer_name || 'Guest'}</div>
-
-                  {o.items && o.items.length > 0 && (
-                    <div className="tv-items">
-                      {o.items.map((item, i) => (
-                        <span key={i} className="tv-item-chip">
-                          {item.name} <strong>×{item.quantity}</strong>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {o.slot_name && <div className="tv-slot">Slot: {o.slot_name}</div>}
-
-                  <div className="tv-card-footer">
-                    <span className="tv-badge-ready">✓ Ready for Pickup</span>
-                    {isNew && <span className="tv-new-tag">Just Ready</span>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {totalPages > 1 && (
-            <div className="tv-pager" aria-label={`Page ${pageIdx + 1} of ${totalPages}`}>
-              {Array.from({ length: totalPages }).map((_, i) => (
-                <span key={i} className={`tv-pager-dot ${i === pageIdx ? 'is-active' : ''}`} />
-              ))}
-              <span className="tv-pager-label">PAGE {pageIdx + 1} / {totalPages}</span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Smooth Infinite Bottom Ticker */}
-      <footer className="tv-ticker" aria-hidden="true">
-        <span className="tv-ticker-badge">Live Board</span>
-        <div className="tv-ticker-track">
-          {[...TICKER_MESSAGES, ...TICKER_MESSAGES].map((msg, i) => (
-            <span key={i} className="tv-ticker-item">
-              {msg} •
-            </span>
-          ))}
-        </div>
-      </footer>
+        </footer>
+      </div>
     </div>
   );
 }
