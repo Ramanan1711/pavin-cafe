@@ -635,7 +635,7 @@
   margin: 0;
 }
 
-/* ── PORTION 3: Live Board Ticker (full height above now shared by 8 cards) ── */
+/* ── PORTION 3: Edge-to-Edge Video Strip + Live Board Ticker ── */
 .tv-bottom-dock {
   position: relative;
   z-index: 3;
@@ -643,6 +643,84 @@
   width: 100vw;
   display: flex;
   flex-direction: column;
+}
+
+.tv-story-strip {
+  position: relative;
+  width: 100%;
+  height: clamp(135px, 21vh, 210px);
+  overflow: hidden;
+  border-top: 1.5px solid rgba(95, 212, 222, 0.38);
+  background: #061d22;
+  box-shadow: 0 -10px 30px rgba(3, 16, 19, 0.34);
+  transition: height 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tv-story-strip.is-hero {
+  height: clamp(340px, 62vh, 620px);
+}
+
+.tv-story-video-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(26px) brightness(0.45) saturate(1.15);
+  transform: scale(1.08);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tv-story-video {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center center;
+  display: block;
+  z-index: 1;
+}
+
+.tv-story-gradient {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(6, 26, 30, 0.46) 0%,
+    transparent 20%,
+    transparent 80%,
+    rgba(6, 26, 30, 0.46) 100%
+  );
+  pointer-events: none;
+}
+
+.tv-story-top-pill {
+  position: absolute;
+  top: 10px;
+  left: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(6, 26, 30, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(95, 212, 222, 0.38);
+  color: #8ee5ec;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  z-index: 2;
+}
+
+.tv-story-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #5fd4de;
+  display: inline-block;
 }
 
 .tv-ticker {

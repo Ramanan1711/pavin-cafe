@@ -6,6 +6,7 @@ import './TVDisplay.css';
 const REFRESH_MS = 5000;
 const PAGE_ROTATE_MS = 8000;
 const CARDS_PER_PAGE = 8;
+const STORY_VIDEO_SRC = '/sorgavasal-tv.mp4';
 
 const clockFmt = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Kolkata',
@@ -440,8 +441,36 @@ export default function TVDisplay() {
         )}
       </main>
 
-      {/* ── PORTION 3: BOTTOM (Live Board Ticker) ── */}
+      {/* ── PORTION 3: BOTTOM (Edge-to-Edge Video + Live Board Ticker) ── */}
       <div className="tv-bottom-dock">
+        <aside
+          className={`tv-story-strip ${readyOrders.length === 0 ? 'is-hero' : ''}`}
+          aria-label="Sorgavasal Pavin Cafeteria dining experience"
+        >
+          <video
+            className="tv-story-video-bg"
+            src={STORY_VIDEO_SRC}
+            autoPlay
+            loop
+            muted
+            playsInline
+            aria-hidden="true"
+          />
+          <video
+            className="tv-story-video"
+            src={STORY_VIDEO_SRC}
+            autoPlay
+            loop
+            muted
+            playsInline
+          />
+          <div className="tv-story-gradient" />
+          <div className="tv-story-top-pill">
+            <span className="tv-story-dot" />
+            Sorgavasal &middot; Pavin Cafeteria
+          </div>
+        </aside>
+
         <footer className="tv-ticker" aria-hidden="true">
           <span className="tv-ticker-badge">Live Board</span>
           <div className="tv-ticker-track">
