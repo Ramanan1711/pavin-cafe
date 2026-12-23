@@ -83,6 +83,8 @@ export default function AdminShell({
           title: 'Catalog & Users',
           items: [
             { path: '/quantity-control', label: 'Quantity Control', icon: 'layers' },
+            { path: '/inventory', label: 'Inventory', icon: 'clipboard' },
+            { path: '/payroll', label: 'Payroll', icon: 'clipboard' },
             { path: '/customers', label: 'Customers', icon: 'users' },
             { path: '/roles', label: 'Role Management', icon: 'shield' },
             { path: '/admin-tickets', label: 'Support Tickets', icon: 'message' },
