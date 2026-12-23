@@ -32,10 +32,16 @@ const todayIST = () => {
 
 const fmtDate = (val) => {
   if (!val) return '-';
-  const s = String(val).slice(0, 10);
-  const d = new Date(`${s}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return s;
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  const raw = String(val);
+  // Plain YYYY-MM-DD strings stay verbatim; ISO timestamps from pg DATE columns convert in IST.
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T00:00:00+05:30`) : new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
 };
 
 const fmtQty = (val) => {

@@ -218,7 +218,10 @@ exports.getPurchases = async (req, res) => {
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   try {
     const result = await pool.query(
-      `SELECT p.*, i.name AS item_name, i.unit AS item_unit, i.current_qty,
+      `SELECT p.*,
+              TO_CHAR(p.purchase_date, 'YYYY-MM-DD') AS purchase_date,
+              TO_CHAR(p.week_start, 'YYYY-MM-DD') AS week_start,
+              i.name AS item_name, i.unit AS item_unit, i.current_qty,
               u.name AS created_by_name
        FROM inventory_purchases p
        JOIN inventory_items i ON i.id = p.item_id
@@ -374,7 +377,9 @@ exports.getUsage = async (req, res) => {
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   try {
     const result = await pool.query(
-      `SELECT u.*, i.name AS item_name, i.category AS item_category, i.unit AS item_unit,
+      `SELECT u.*,
+              TO_CHAR(u.usage_date, 'YYYY-MM-DD') AS usage_date,
+              i.name AS item_name, i.category AS item_category, i.unit AS item_unit,
               i.current_qty, usr.name AS created_by_name
        FROM inventory_usage u
        JOIN inventory_items i ON i.id = u.item_id
@@ -516,7 +521,7 @@ exports.getSummary = async (req, res) => {
       `, [startDate, endDate]),
       pool.query(`
         SELECT
-          week_start,
+          TO_CHAR(week_start, 'YYYY-MM-DD') AS week_start,
           COALESCE(SUM(total_expense), 0)::numeric(14,2) AS total_expense,
           COALESCE(SUM(total_expense) FILTER (WHERE category = 'Meat'), 0)::numeric(14,2) AS meat_expense,
           COALESCE(SUM(total_expense) FILTER (WHERE category = 'Grocery'), 0)::numeric(14,2) AS grocery_expense,
