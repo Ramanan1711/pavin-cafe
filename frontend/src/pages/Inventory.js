@@ -68,6 +68,9 @@ export default function Inventory() {
   const [purchases, setPurchases] = useState([]);
   const [usageLogs, setUsageLogs] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [recipes, setRecipes] = useState([]);
+  const [menuLinks, setMenuLinks] = useState([]);
+  const [menuSearch, setMenuSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
   // Filters
@@ -88,6 +91,15 @@ export default function Inventory() {
   const [purchaseForm, setPurchaseForm] = useState({ item_id: '', purchase_date: todayIST(), quantity: '', unit_cost: '', total_expense: '', supplier: '', bill_ref: '', notes: '' });
   const [usageModal, setUsageModal] = useState(false);
   const [usageForm, setUsageForm] = useState({ item_id: '', usage_date: todayIST(), meal_type: 'Lunch', usage_type: 'prep', dish_name: '', quantity_used: '', notes: '' });
+  const [bulkModal, setBulkModal] = useState(false);
+  const [bulkHeader, setBulkHeader] = useState({ purchase_date: todayIST(), supplier: '', bill_ref: '', notes: '' });
+  const [bulkRows, setBulkRows] = useState([{ item_id: '', quantity: '', unit_cost: '', total_expense: '' }]);
+  const [recipeModal, setRecipeModal] = useState(null); // null | { mode: 'create' | 'edit', recipe? }
+  const [recipeForm, setRecipeForm] = useState({ name: '', meal_type: 'Lunch', default_servings: '100', notes: '', items: [{ item_id: '', quantity: '' }] });
+  const [applyModal, setApplyModal] = useState(null); // recipe
+  const [applyForm, setApplyForm] = useState({ usage_date: todayIST(), meal_type: 'Lunch', multiplier: '1', notes: '' });
+  const [linkModal, setLinkModal] = useState(null); // menuItem
+  const [linkRows, setLinkRows] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
   const loadAll = useCallback(async () => {
@@ -106,16 +118,20 @@ export default function Inventory() {
       if (fromDate) uParams.from = fromDate;
       if (toDate) uParams.to = toDate;
 
-      const [iRes, pRes, uRes, sRes] = await Promise.all([
+      const [iRes, pRes, uRes, sRes, rRes, mlRes] = await Promise.all([
         API.get('/inventory/items'),
         API.get('/inventory/purchases', { params: pParams }),
         API.get('/inventory/usage', { params: uParams }),
         API.get('/inventory/summary', { params: sumParams }),
+        API.get('/inventory/recipes'),
+        API.get('/inventory/menu-links'),
       ]);
       setItems(iRes.data || []);
       setPurchases(pRes.data || []);
       setUsageLogs(uRes.data || []);
       setSummary(sRes.data || null);
+      setRecipes(rRes.data || []);
+      setMenuLinks(mlRes.data || []);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not load inventory data');
     } finally {
@@ -327,6 +343,170 @@ export default function Inventory() {
     }
   };
 
+  // ── Bulk Purchase handlers ──
+  const openBulkPurchase = () => {
+    setBulkHeader({ purchase_date: todayIST(), supplier: '', bill_ref: '', notes: '' });
+    setBulkRows([{ item_id: items[0]?.id ? String(items[0].id) : '', quantity: '', unit_cost: '', total_expense: '' }]);
+    setBulkModal(true);
+  };
+
+  const updateBulkRow = (idx, field, val) => {
+    setBulkRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: val } : r)));
+  };
+
+  const addBulkRow = () => {
+    setBulkRows((prev) => [...prev, { item_id: '', quantity: '', unit_cost: '', total_expense: '' }]);
+  };
+
+  const removeBulkRow = (idx) => {
+    setBulkRows((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== idx)));
+  };
+
+  const bulkRowTotal = (r) => {
+    if (r.total_expense !== '') return Number(r.total_expense || 0);
+    return Number(r.quantity || 0) * Number(r.unit_cost || 0);
+  };
+
+  const bulkGrandTotal = bulkRows.reduce((sum, r) => sum + bulkRowTotal(r), 0);
+
+  const saveBulkPurchase = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const payload = {
+        ...bulkHeader,
+        items: bulkRows.map((r) => ({
+          item_id: Number(r.item_id),
+          quantity: Number(r.quantity),
+          unit_cost: r.unit_cost !== '' ? Number(r.unit_cost) : undefined,
+          total_expense: r.total_expense !== '' ? Number(r.total_expense) : undefined,
+        })),
+      };
+      const res = await API.post('/inventory/purchases/bulk', payload);
+      toast.success(`Saved ${res.data.count} purchases (${fmtCurrency(res.data.total_expense)})`);
+      setBulkModal(false);
+      loadAll();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not save bulk purchase');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // ── Recipe Template handlers ──
+  const openCreateRecipe = () => {
+    setRecipeForm({
+      name: '',
+      meal_type: 'Lunch',
+      default_servings: '100',
+      notes: '',
+      items: [{ item_id: items[0]?.id ? String(items[0].id) : '', quantity: '' }],
+    });
+    setRecipeModal({ mode: 'create' });
+  };
+
+  const openEditRecipe = (recipe) => {
+    setRecipeForm({
+      name: recipe.name,
+      meal_type: recipe.meal_type,
+      default_servings: String(recipe.default_servings || 100),
+      notes: recipe.notes || '',
+      items: recipe.items.length
+        ? recipe.items.map((ing) => ({ item_id: String(ing.item_id), quantity: String(ing.quantity) }))
+        : [{ item_id: '', quantity: '' }],
+    });
+    setRecipeModal({ mode: 'edit', recipe });
+  };
+
+  const saveRecipe = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const payload = {
+        name: recipeForm.name,
+        meal_type: recipeForm.meal_type,
+        default_servings: Number(recipeForm.default_servings || 100),
+        notes: recipeForm.notes,
+        items: recipeForm.items.map((r) => ({ item_id: Number(r.item_id), quantity: Number(r.quantity) })),
+      };
+      if (recipeModal.mode === 'edit') {
+        await API.put(`/inventory/recipes/${recipeModal.recipe.id}`, payload);
+        toast.success('Recipe template updated');
+      } else {
+        await API.post('/inventory/recipes', payload);
+        toast.success('Recipe template saved');
+      }
+      setRecipeModal(null);
+      loadAll();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not save recipe template');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const deleteRecipe = async (recipe) => {
+    if (!window.confirm(`Delete recipe template "${recipe.name}"?`)) return;
+    try {
+      await API.delete(`/inventory/recipes/${recipe.id}`);
+      toast.success('Recipe template deleted');
+      loadAll();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not delete recipe');
+    }
+  };
+
+  const openApplyRecipe = (recipe) => {
+    setApplyForm({ usage_date: todayIST(), meal_type: recipe.meal_type, multiplier: '1', notes: '' });
+    setApplyModal(recipe);
+  };
+
+  const doApplyRecipe = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const res = await API.post(`/inventory/recipes/${applyModal.id}/apply`, {
+        ...applyForm,
+        multiplier: Number(applyForm.multiplier || 1),
+      });
+      toast.success(`Deducted ${res.data.deducted_count} ingredient(s) for ${res.data.recipe_name}`);
+      setApplyModal(null);
+      loadAll();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not apply recipe');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // ── Menu Item Link handlers ──
+  const openLinkModal = (menuItem) => {
+    setLinkRows(
+      menuItem.ingredients.length
+        ? menuItem.ingredients.map((l) => ({ item_id: String(l.item_id), qty_per_unit: String(l.qty_per_unit) }))
+        : [{ item_id: items[0]?.id ? String(items[0].id) : '', qty_per_unit: '' }]
+    );
+    setLinkModal(menuItem);
+  };
+
+  const saveLinks = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const cleaned = linkRows.filter((r) => r.item_id && r.qty_per_unit !== '');
+      await API.put(`/inventory/menu-links/${linkModal.id}`, {
+        ingredients: cleaned.map((r) => ({ item_id: Number(r.item_id), qty_per_unit: Number(r.qty_per_unit) })),
+      });
+      toast.success(`Saved auto-deduction links for ${linkModal.name}`);
+      setLinkModal(null);
+      loadAll();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not save menu links');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   // ── Exports ──
   const exportStockExcel = () => {
     const rows = filteredItems.map((i) => ({
@@ -456,6 +636,14 @@ export default function Inventory() {
               <AppIcon name="utensils" size={15} />
               Food Preparing
             </button>
+            <button type="button" className={`inv-tab ${tab === 'recipes' ? 'is-active' : ''}`} onClick={() => setTab('recipes')}>
+              <AppIcon name="clipboard" size={15} />
+              Recipes
+            </button>
+            <button type="button" className={`inv-tab ${tab === 'links' ? 'is-active' : ''}`} onClick={() => setTab('links')}>
+              <AppIcon name="refresh" size={15} />
+              Menu Links
+            </button>
             <button type="button" className={`inv-tab ${tab === 'summary' ? 'is-active' : ''}`} onClick={() => setTab('summary')}>
               <AppIcon name="bar-chart" size={15} />
               Expense Summary
@@ -467,9 +655,9 @@ export default function Inventory() {
               <AppIcon name="plus" size={14} />
               Add Item
             </button>
-            <button type="button" className="inv-btn inv-btn-primary" disabled={items.length === 0} onClick={() => openPurchaseFor(null)}>
+            <button type="button" className="inv-btn inv-btn-primary" disabled={items.length === 0} onClick={openBulkPurchase}>
               <AppIcon name="plus" size={14} />
-              Record Purchase
+              Bulk Purchase
             </button>
             <button type="button" className="inv-btn inv-btn-success" disabled={items.length === 0} onClick={() => openUsageFor(null)}>
               <AppIcon name="utensils" size={14} />
@@ -479,6 +667,7 @@ export default function Inventory() {
         </div>
 
         {/* ── Filters ── */}
+        {tab !== 'recipes' && tab !== 'links' && (
         <div className="inv-filters">
           {tab === 'stock' && (
             <>
@@ -518,12 +707,19 @@ export default function Inventory() {
             </button>
           )}
           {tab === 'purchases' && (
-            <button type="button" className="inv-btn inv-btn-secondary" onClick={exportExpensePDF}>
-              <AppIcon name="file-text" size={14} />
-              Export PDF
-            </button>
+            <>
+              <button type="button" className="inv-btn inv-btn-secondary" disabled={items.length === 0} onClick={() => openPurchaseFor(null)}>
+                <AppIcon name="plus" size={14} />
+                Single Entry
+              </button>
+              <button type="button" className="inv-btn inv-btn-secondary" onClick={exportExpensePDF}>
+                <AppIcon name="file-text" size={14} />
+                Export PDF
+              </button>
+            </>
           )}
         </div>
+        )}
 
         {/* ── TAB 1: Stock Remaining ── */}
         {tab === 'stock' && (
@@ -678,7 +874,123 @@ export default function Inventory() {
           )
         )}
 
-        {/* ── TAB 4: Expense Summary (Meat / Grocery / Weekly) ── */}
+        {/* ── TAB 4: Daily Recipe Templates ── */}
+        {tab === 'recipes' && (
+          <div>
+            <div className="inv-info-banner" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <span>
+                <AppIcon name="info" size={15} style={{ marginRight: 6 }} />
+                Save reusable daily recipes once (e.g. Chicken Biryani for 100 plates). One click deducts all ingredients together.
+              </span>
+              <button type="button" className="inv-btn inv-btn-primary" disabled={items.length === 0} onClick={openCreateRecipe}>
+                <AppIcon name="plus" size={14} />
+                New Recipe Template
+              </button>
+            </div>
+            {recipes.length === 0 ? (
+              <div className="inv-empty">No recipe templates yet. Create your first template to enable one-click kitchen deduction.</div>
+            ) : (
+              <div className="inv-recipe-grid">
+                {recipes.map((r) => (
+                  <div key={r.id} className="inv-recipe-card">
+                    <div className="inv-recipe-head">
+                      <div>
+                        <h3 className="inv-recipe-title">{r.name}</h3>
+                        <p className="inv-recipe-sub">{r.meal_type} · {r.default_servings} servings · {r.items.length} ingredients</p>
+                      </div>
+                      <button type="button" className="inv-delete-icon-btn" title="Delete recipe" onClick={() => deleteRecipe(r)}>
+                        <AppIcon name="trash" size={14} />
+                      </button>
+                    </div>
+                    <div className="inv-chip-list">
+                      {r.items.map((ing) => {
+                        const short = Number(ing.quantity) > Number(ing.current_qty);
+                        return (
+                          <span key={ing.id} className={`inv-ing-chip ${short ? 'is-short' : ''}`}>
+                            {ing.item_name}: <strong>{fmtQty(ing.quantity)} {ing.item_unit}</strong>
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <div className="inv-recipe-actions">
+                      <button type="button" className="inv-btn inv-btn-success" onClick={() => openApplyRecipe(r)}>
+                        <AppIcon name="play" size={14} />
+                        Apply Recipe
+                      </button>
+                      <button type="button" className="inv-btn inv-btn-secondary" onClick={() => openEditRecipe(r)}>
+                        <AppIcon name="edit" size={14} />
+                        Edit
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── TAB 5: Menu Item Links (Auto-Deduction) ── */}
+        {tab === 'links' && (
+          <div>
+            <div className="inv-info-banner">
+              <AppIcon name="refresh" size={15} />
+              Map ingredients to your menu items. Whenever an order is completed/delivered, stock deducts automatically and logs under Food Preparing.
+            </div>
+            <div className="inv-filters">
+              <input
+                className="inv-input inv-search"
+                placeholder="Search menu item..."
+                value={menuSearch}
+                onChange={(e) => setMenuSearch(e.target.value)}
+              />
+            </div>
+            <div className="inv-table-wrap">
+              <table className="inv-table">
+                <thead>
+                  <tr>
+                    <th>Menu Item</th>
+                    <th>Category</th>
+                    <th>Price</th>
+                    <th>Linked Ingredients (per 1 unit sold)</th>
+                    <th style={{ textAlign: 'right', width: 170 }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {menuLinks
+                    .filter((m) => !menuSearch.trim() || m.name.toLowerCase().includes(menuSearch.trim().toLowerCase()) || (m.category || '').toLowerCase().includes(menuSearch.trim().toLowerCase()))
+                    .map((m) => (
+                      <tr key={m.id}>
+                        <td><strong>{m.name}</strong></td>
+                        <td>{m.category}</td>
+                        <td>₹{Number(m.price).toFixed(0)}</td>
+                        <td>
+                          {m.ingredients.length === 0 ? (
+                            <span style={{ color: '#6b8f96', fontSize: 12.5 }}>Not linked</span>
+                          ) : (
+                            <div className="inv-chip-list">
+                              {m.ingredients.map((l) => (
+                                <span key={l.id} className="inv-ing-chip">
+                                  {l.item_name}: <strong>{fmtQty(l.qty_per_unit)} {l.item_unit}</strong>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button type="button" className="inv-btn inv-btn-secondary" onClick={() => openLinkModal(m)}>
+                            <AppIcon name="edit" size={13} />
+                            {m.ingredients.length ? 'Edit Links' : 'Link Stock'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ── TAB 6: Expense Summary (Meat / Grocery / Weekly) ── */}
         {tab === 'summary' && (
           <>
             <div className="inv-summary-grid">
@@ -857,6 +1169,296 @@ export default function Inventory() {
               <button type="button" className="inv-btn inv-btn-secondary" onClick={() => setItemModal(null)}>Cancel</button>
               <button type="submit" className="inv-btn inv-btn-primary" disabled={submitting}>
                 {submitting ? 'Saving…' : (itemModal.mode === 'edit' ? 'Save Changes' : 'Add Item')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ── Bulk Multi-Item Purchase Modal ── */}
+      {bulkModal && (
+        <div className="inv-modal" onClick={(e) => { if (e.target === e.currentTarget && !submitting) setBulkModal(false); }}>
+          <form className="inv-modal-card is-wide" onSubmit={saveBulkPurchase}>
+            <div className="inv-modal-header">
+              <h2 className="inv-modal-title">Bulk Weekly Purchase (Multi-Item)</h2>
+              <button type="button" className="inv-close-btn" onClick={() => setBulkModal(false)}>
+                <AppIcon name="close" size={15} />
+              </button>
+            </div>
+
+            <div className="inv-field-row">
+              <div>
+                <label className="inv-field-label">Purchase Date *</label>
+                <input className="inv-input" type="date" required value={bulkHeader.purchase_date} onChange={(e) => setBulkHeader({ ...bulkHeader, purchase_date: e.target.value })} />
+              </div>
+              <div>
+                <label className="inv-field-label">Supplier / Vendor</label>
+                <input className="inv-input" placeholder="e.g. Fresh Foods Traders" value={bulkHeader.supplier} onChange={(e) => setBulkHeader({ ...bulkHeader, supplier: e.target.value })} />
+              </div>
+            </div>
+            <div className="inv-field-row">
+              <div>
+                <label className="inv-field-label">Bill / Invoice No</label>
+                <input className="inv-input" placeholder="e.g. INV-442" value={bulkHeader.bill_ref} onChange={(e) => setBulkHeader({ ...bulkHeader, bill_ref: e.target.value })} />
+              </div>
+              <div>
+                <label className="inv-field-label">Notes</label>
+                <input className="inv-input" placeholder="Optional" value={bulkHeader.notes} onChange={(e) => setBulkHeader({ ...bulkHeader, notes: e.target.value })} />
+              </div>
+            </div>
+
+            <label className="inv-field-label" style={{ marginTop: 16 }}>Items in This Bill *</label>
+            <div className="inv-row-list">
+              {bulkRows.map((row, idx) => (
+                <div key={idx} className="inv-dyn-row">
+                  <select className="inv-select" required value={row.item_id} onChange={(e) => updateBulkRow(idx, 'item_id', e.target.value)}>
+                    <option value="">Select stock item</option>
+                    {items.map((i) => (
+                      <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>
+                    ))}
+                  </select>
+                  <input className="inv-input" type="number" min="0.001" step="0.001" required placeholder="Qty" value={row.quantity} onChange={(e) => updateBulkRow(idx, 'quantity', e.target.value)} />
+                  <input className="inv-input" type="number" min="0" step="0.01" placeholder="₹ / Unit" value={row.unit_cost} onChange={(e) => updateBulkRow(idx, 'unit_cost', e.target.value)} />
+                  <input className="inv-input" type="number" min="0" step="0.01" placeholder="Total ₹" value={row.total_expense} onChange={(e) => updateBulkRow(idx, 'total_expense', e.target.value)} />
+                  <button type="button" className="inv-delete-icon-btn" title="Remove row" onClick={() => removeBulkRow(idx)}>
+                    <AppIcon name="trash" size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button type="button" className="inv-btn inv-btn-secondary" style={{ marginTop: 10 }} onClick={addBulkRow}>
+              <AppIcon name="plus" size={14} />
+              Add Another Item Row
+            </button>
+
+            <div className="inv-calc-hint" style={{ marginTop: 14 }}>
+              <span>Grand Total Expense ({bulkRows.length} items)</span>
+              <span>{fmtCurrency(bulkGrandTotal)}</span>
+            </div>
+
+            <div className="inv-modal-actions">
+              <button type="button" className="inv-btn inv-btn-secondary" onClick={() => setBulkModal(false)}>Cancel</button>
+              <button type="submit" className="inv-btn inv-btn-primary" disabled={submitting}>
+                {submitting ? 'Saving All…' : `Save All (${bulkRows.length} Items)`}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ── Create / Edit Recipe Template Modal ── */}
+      {recipeModal && (
+        <div className="inv-modal" onClick={(e) => { if (e.target === e.currentTarget && !submitting) setRecipeModal(null); }}>
+          <form className="inv-modal-card is-wide" onSubmit={saveRecipe}>
+            <div className="inv-modal-header">
+              <h2 className="inv-modal-title">{recipeModal.mode === 'edit' ? 'Edit Recipe Template' : 'New Recipe Template'}</h2>
+              <button type="button" className="inv-close-btn" onClick={() => setRecipeModal(null)}>
+                <AppIcon name="close" size={15} />
+              </button>
+            </div>
+
+            <label className="inv-field-label">Template Name *</label>
+            <input className="inv-input" required placeholder="e.g. Chicken Biryani (100 plates)" value={recipeForm.name} onChange={(e) => setRecipeForm({ ...recipeForm, name: e.target.value })} />
+
+            <div className="inv-field-row">
+              <div>
+                <label className="inv-field-label">Default Meal Type</label>
+                <select className="inv-select" value={recipeForm.meal_type} onChange={(e) => setRecipeForm({ ...recipeForm, meal_type: e.target.value })}>
+                  {MEAL_TYPES.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="inv-field-label">Default Servings / Plates</label>
+                <input className="inv-input" type="number" min="1" value={recipeForm.default_servings} onChange={(e) => setRecipeForm({ ...recipeForm, default_servings: e.target.value })} />
+              </div>
+            </div>
+
+            <label className="inv-field-label" style={{ marginTop: 14 }}>Ingredients *</label>
+            <div className="inv-row-list">
+              {recipeForm.items.map((ing, idx) => (
+                <div key={idx} className="inv-dyn-row is-two-col">
+                  <select
+                    className="inv-select"
+                    required
+                    value={ing.item_id}
+                    onChange={(e) => setRecipeForm({
+                      ...recipeForm,
+                      items: recipeForm.items.map((x, i) => (i === idx ? { ...x, item_id: e.target.value } : x)),
+                    })}
+                  >
+                    <option value="">Select stock item</option>
+                    {items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}
+                  </select>
+                  <input
+                    className="inv-input"
+                    type="number"
+                    min="0.001"
+                    step="0.001"
+                    required
+                    placeholder="Qty needed"
+                    value={ing.quantity}
+                    onChange={(e) => setRecipeForm({
+                      ...recipeForm,
+                      items: recipeForm.items.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)),
+                    })}
+                  />
+                  <button
+                    type="button"
+                    className="inv-delete-icon-btn"
+                    onClick={() => setRecipeForm({
+                      ...recipeForm,
+                      items: recipeForm.items.length === 1 ? recipeForm.items : recipeForm.items.filter((_, i) => i !== idx),
+                    })}
+                  >
+                    <AppIcon name="trash" size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="inv-btn inv-btn-secondary"
+              style={{ marginTop: 10 }}
+              onClick={() => setRecipeForm({ ...recipeForm, items: [...recipeForm.items, { item_id: '', quantity: '' }] })}
+            >
+              <AppIcon name="plus" size={14} />
+              Add Ingredient
+            </button>
+
+            <div className="inv-modal-actions">
+              <button type="button" className="inv-btn inv-btn-secondary" onClick={() => setRecipeModal(null)}>Cancel</button>
+              <button type="submit" className="inv-btn inv-btn-primary" disabled={submitting}>
+                {submitting ? 'Saving…' : 'Save Template'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ── Apply Recipe Template Modal ── */}
+      {applyModal && (() => {
+        const mult = Math.max(0.01, Number(applyForm.multiplier || 1));
+        const hasShortage = applyModal.items.some((ing) => Number((Number(ing.quantity) * mult).toFixed(3)) > Number(ing.current_qty));
+        return (
+          <div className="inv-modal" onClick={(e) => { if (e.target === e.currentTarget && !submitting) setApplyModal(null); }}>
+            <form className="inv-modal-card" onSubmit={doApplyRecipe}>
+              <div className="inv-modal-header">
+                <h2 className="inv-modal-title">Apply: {applyModal.name}</h2>
+                <button type="button" className="inv-close-btn" onClick={() => setApplyModal(null)}>
+                  <AppIcon name="close" size={15} />
+                </button>
+              </div>
+
+              <div className="inv-field-row">
+                <div>
+                  <label className="inv-field-label">Date *</label>
+                  <input className="inv-input" type="date" required value={applyForm.usage_date} onChange={(e) => setApplyForm({ ...applyForm, usage_date: e.target.value })} />
+                </div>
+                <div>
+                  <label className="inv-field-label">Meal Type</label>
+                  <select className="inv-select" value={applyForm.meal_type} onChange={(e) => setApplyForm({ ...applyForm, meal_type: e.target.value })}>
+                    {MEAL_TYPES.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              <label className="inv-field-label">Batch Multiplier (e.g. 0.5× = half batch, 2× = double)</label>
+              <input className="inv-input" type="number" min="0.01" max="100" step="0.01" required value={applyForm.multiplier} onChange={(e) => setApplyForm({ ...applyForm, multiplier: e.target.value })} />
+              <div className="inv-mult-pills">
+                {['0.5', '1', '1.5', '2'].map((m) => (
+                  <button key={m} type="button" className={`inv-mult-pill ${String(applyForm.multiplier) === m ? 'is-active' : ''}`} onClick={() => setApplyForm({ ...applyForm, multiplier: m })}>
+                    {m}×
+                  </button>
+                ))}
+              </div>
+
+              <table className="inv-preview-table">
+                <thead>
+                  <tr><th>Ingredient</th><th>Deduct</th><th>Available</th></tr>
+                </thead>
+                <tbody>
+                  {applyModal.items.map((ing) => {
+                    const need = Number((Number(ing.quantity) * mult).toFixed(3));
+                    const avail = Number(ing.current_qty || 0);
+                    const isShort = need > avail;
+                    return (
+                      <tr key={ing.id}>
+                        <td>{ing.item_name}</td>
+                        <td className={isShort ? 'inv-short-text' : ''}>{fmtQty(need)} {ing.item_unit}</td>
+                        <td>{fmtQty(avail)} {ing.item_unit}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              <div className="inv-modal-actions">
+                <button type="button" className="inv-btn inv-btn-secondary" onClick={() => setApplyModal(null)}>Cancel</button>
+                <button type="submit" className="inv-btn inv-btn-success" disabled={submitting || hasShortage}>
+                  {submitting ? 'Deducting…' : (hasShortage ? 'Insufficient Stock' : 'Confirm & Deduct All')}
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
+
+      {/* ── Menu Item Link Modal ── */}
+      {linkModal && (
+        <div className="inv-modal" onClick={(e) => { if (e.target === e.currentTarget && !submitting) setLinkModal(null); }}>
+          <form className="inv-modal-card is-wide" onSubmit={saveLinks}>
+            <div className="inv-modal-header">
+              <h2 className="inv-modal-title">Auto-Deduct Links: {linkModal.name}</h2>
+              <button type="button" className="inv-close-btn" onClick={() => setLinkModal(null)}>
+                <AppIcon name="close" size={15} />
+              </button>
+            </div>
+            <p style={{ margin: '0 0 12px', fontSize: 13, color: '#54757c' }}>
+              Specify how much stock is consumed per <strong>1 unit</strong> of {linkModal.name} sold. Leave empty to unlink all.
+            </p>
+            <div className="inv-row-list">
+              {linkRows.map((row, idx) => (
+                <div key={idx} className="inv-dyn-row is-two-col">
+                  <select
+                    className="inv-select"
+                    value={row.item_id}
+                    onChange={(e) => setLinkRows((prev) => prev.map((x, i) => (i === idx ? { ...x, item_id: e.target.value } : x)))}
+                  >
+                    <option value="">Select stock item</option>
+                    {items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}
+                  </select>
+                  <input
+                    className="inv-input"
+                    type="number"
+                    min="0.001"
+                    step="0.001"
+                    placeholder="Qty per 1 unit"
+                    value={row.qty_per_unit}
+                    onChange={(e) => setLinkRows((prev) => prev.map((x, i) => (i === idx ? { ...x, qty_per_unit: e.target.value } : x)))}
+                  />
+                  <button
+                    type="button"
+                    className="inv-delete-icon-btn"
+                    onClick={() => setLinkRows((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    <AppIcon name="trash" size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="inv-btn inv-btn-secondary"
+              style={{ marginTop: 10 }}
+              onClick={() => setLinkRows((prev) => [...prev, { item_id: '', qty_per_unit: '' }])}
+            >
+              <AppIcon name="plus" size={14} />
+              Add Ingredient Link
+            </button>
+            <div className="inv-modal-actions">
+              <button type="button" className="inv-btn inv-btn-secondary" onClick={() => setLinkModal(null)}>Cancel</button>
+              <button type="submit" className="inv-btn inv-btn-primary" disabled={submitting}>
+                {submitting ? 'Saving…' : 'Save Links'}
               </button>
             </div>
           </form>

@@ -19,11 +19,23 @@ router.delete('/items/:id', inv.deleteItem);
 // Weekly purchases (Meat / Grocery / etc. expenses)
 router.get('/purchases', inv.getPurchases);
 router.post('/purchases', inv.createPurchase);
+router.post('/purchases/bulk', inv.createBulkPurchase);
 router.delete('/purchases/:id', inv.deletePurchase);
 
 // Food preparing & kitchen usage logs
 router.get('/usage', inv.getUsage);
 router.post('/usage', inv.createUsage);
 router.delete('/usage/:id', inv.deleteUsage);
+
+// Daily recipe templates
+router.get('/recipes', inv.getRecipes);
+router.post('/recipes', inv.createRecipe);
+router.put('/recipes/:id', inv.updateRecipe);
+router.delete('/recipes/:id', inv.deleteRecipe);
+router.post('/recipes/:id/apply', inv.applyRecipe);
+
+// Menu item -> inventory links (auto-deduction on order completion)
+router.get('/menu-links', inv.getMenuLinks);
+router.put('/menu-links/:menuItemId', inv.saveMenuLinks);
 
 module.exports = router;

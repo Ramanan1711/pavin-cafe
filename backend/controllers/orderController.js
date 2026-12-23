@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const pool = require('../config/db');
 const { getObligatedBalance } = require('./mealPlanController');
+const { deductInventoryForOrder } = require('./inventoryController');
 
 const generateBillNumber = async (client) => {
   const year = new Date().getFullYear();
@@ -413,6 +414,10 @@ exports.updateOrderStatus = async (req, res) => {
       [status, id]
     );
     if (result.rows.length === 0) return res.status(404).json({ message: 'Order not found' });
+    // Auto-deduct linked inventory ingredients only when status reaches 'completed'
+    if (result.rows[0].status === 'completed') {
+      deductInventoryForOrder(result.rows[0].id, req.user?.id || null).catch(() => {});
+    }
     res.json(result.rows[0]);
   } catch (err) {
     console.error('updateOrderStatus error:', err.message);
@@ -476,6 +481,8 @@ exports.markDelivered = async (req, res) => {
       [id]
     );
     if (result.rows.length === 0) return res.status(404).json({ message: 'Order not found' });
+    // Auto-deduct linked inventory ingredients for completed order (idempotent, never blocks handover)
+    deductInventoryForOrder(result.rows[0].id, req.user?.id || null).catch(() => {});
     res.json(result.rows[0]);
   } catch (err) {
     console.error('markDelivered error:', err.message);

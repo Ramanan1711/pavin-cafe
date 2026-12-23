@@ -575,3 +575,493 @@ exports.getSummary = async (req, res) => {
     res.status(500).json({ message: 'Could not load inventory summary' });
   }
 };
+
+// ── Multi-Item Bulk Purchase Entry ───────────────────────────────────────────
+
+exports.createBulkPurchase = async (req, res) => {
+  const purchaseDate = isValidDateStr(req.body.purchase_date) ? req.body.purchase_date : todayIST();
+  const weekStart = getWeekStart(purchaseDate);
+  const supplier = req.body.supplier ? String(req.body.supplier).trim().slice(0, 120) : null;
+  const billRef = req.body.bill_ref ? String(req.body.bill_ref).trim().slice(0, 80) : null;
+  const notes = req.body.notes ? String(req.body.notes).trim().slice(0, 500) : null;
+  const rows = Array.isArray(req.body.items) ? req.body.items : [];
+
+  if (rows.length === 0) {
+    return res.status(400).json({ message: 'Please add at least one item to the bulk purchase' });
+  }
+  if (rows.length > 100) {
+    return res.status(400).json({ message: 'Maximum 100 items allowed per bulk purchase' });
+  }
+
+  const normalized = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const r = rows[i] || {};
+    const itemId = Number(r.item_id);
+    const qty = toNum(r.quantity);
+    const rawUnit = r.unit_cost !== undefined && r.unit_cost !== '' ? toNum(r.unit_cost) : NaN;
+    const rawTotal = r.total_expense !== undefined && r.total_expense !== '' ? toNum(r.total_expense) : NaN;
+
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      return res.status(400).json({ message: `Row ${i + 1}: please select a valid stock item` });
+    }
+    if (Number.isNaN(qty) || qty <= 0) {
+      return res.status(400).json({ message: `Row ${i + 1}: quantity must be greater than 0` });
+    }
+    let totalExpense;
+    let unitCost;
+    if (!Number.isNaN(rawTotal) && rawTotal >= 0) {
+      totalExpense = Number(rawTotal.toFixed(2));
+      unitCost = !Number.isNaN(rawUnit) && rawUnit >= 0
+        ? Number(rawUnit.toFixed(2))
+        : Number((totalExpense / qty).toFixed(2));
+    } else if (!Number.isNaN(rawUnit) && rawUnit >= 0) {
+      unitCost = Number(rawUnit.toFixed(2));
+      totalExpense = Number((qty * unitCost).toFixed(2));
+    } else {
+      return res.status(400).json({ message: `Row ${i + 1}: enter cost per unit or total expense` });
+    }
+    normalized.push({ itemId, qty, unitCost, totalExpense });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const inserted = [];
+    let grandTotal = 0;
+
+    for (const entry of normalized) {
+      const itemRes = await client.query(
+        `SELECT id, name, category, current_qty, avg_unit_cost
+         FROM inventory_items
+         WHERE id = $1 AND is_active = TRUE
+         FOR UPDATE`,
+        [entry.itemId]
+      );
+      if (itemRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ message: `Stock item ID ${entry.itemId} not found` });
+      }
+      const item = itemRes.rows[0];
+      const prevQty = Number(item.current_qty || 0);
+      const prevCost = Number(item.avg_unit_cost || 0);
+      const newQty = Number((prevQty + entry.qty).toFixed(3));
+      const weightedAvg = newQty > 0
+        ? Number((((prevQty * prevCost) + entry.totalExpense) / newQty).toFixed(2))
+        : entry.unitCost;
+
+      const pRes = await client.query(
+        `INSERT INTO inventory_purchases
+           (item_id, purchase_date, week_start, category, quantity, unit_cost, total_expense, supplier, bill_ref, notes, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING *, TO_CHAR(purchase_date, 'YYYY-MM-DD') AS purchase_date, TO_CHAR(week_start, 'YYYY-MM-DD') AS week_start`,
+        [entry.itemId, purchaseDate, weekStart, item.category, entry.qty, entry.unitCost, entry.totalExpense, supplier, billRef, notes, req.user.id]
+      );
+      await client.query(
+        `UPDATE inventory_items SET current_qty = $1, avg_unit_cost = $2, updated_at = NOW() WHERE id = $3`,
+        [newQty, weightedAvg, entry.itemId]
+      );
+      inserted.push(pRes.rows[0]);
+      grandTotal += entry.totalExpense;
+    }
+
+    await client.query('COMMIT');
+    res.status(201).json({
+      count: inserted.length,
+      total_expense: Number(grandTotal.toFixed(2)),
+      purchases: inserted,
+    });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('inventory createBulkPurchase error:', err.message);
+    res.status(500).json({ message: 'Could not save bulk purchase' });
+  } finally {
+    client.release();
+  }
+};
+
+// ── Daily Recipe Templates ───────────────────────────────────────────────────
+
+exports.getRecipes = async (_req, res) => {
+  try {
+    const recipesRes = await pool.query(`
+      SELECT id, name, meal_type, default_servings, notes, created_at, updated_at
+      FROM inventory_recipes
+      WHERE is_active = TRUE
+      ORDER BY name ASC
+    `);
+    const itemsRes = await pool.query(`
+      SELECT ri.id, ri.recipe_id, ri.item_id, ri.quantity,
+             i.name AS item_name, i.category AS item_category, i.unit AS item_unit, i.current_qty
+      FROM inventory_recipe_items ri
+      JOIN inventory_items i ON i.id = ri.item_id
+      WHERE i.is_active = TRUE
+      ORDER BY i.name ASC
+    `);
+    const byRecipe = {};
+    for (const row of itemsRes.rows) {
+      if (!byRecipe[row.recipe_id]) byRecipe[row.recipe_id] = [];
+      byRecipe[row.recipe_id].push(row);
+    }
+    res.json(recipesRes.rows.map((r) => ({ ...r, items: byRecipe[r.id] || [] })));
+  } catch (err) {
+    console.error('inventory getRecipes error:', err.message);
+    res.status(500).json({ message: 'Could not load recipe templates' });
+  }
+};
+
+function sanitizeRecipeItems(rawItems) {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    return { error: 'Please add at least one ingredient' };
+  }
+  const seen = new Set();
+  const list = [];
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const itemId = Number(rawItems[i]?.item_id);
+    const qty = toNum(rawItems[i]?.quantity);
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      return { error: `Ingredient ${i + 1}: select a valid stock item` };
+    }
+    if (seen.has(itemId)) {
+      return { error: `Duplicate ingredient in row ${i + 1}` };
+    }
+    if (Number.isNaN(qty) || qty <= 0) {
+      return { error: `Ingredient ${i + 1}: quantity must be greater than 0` };
+    }
+    seen.add(itemId);
+    list.push({ itemId, qty: Number(qty.toFixed(3)) });
+  }
+  return { list };
+}
+
+exports.createRecipe = async (req, res) => {
+  const name = String(req.body.name || '').trim().slice(0, 140);
+  const mealType = VALID_MEAL_TYPES.includes(req.body.meal_type) ? req.body.meal_type : 'Lunch';
+  const defaultServings = Math.max(1, parseInt(req.body.default_servings, 10) || 100);
+  const notes = req.body.notes ? String(req.body.notes).trim().slice(0, 500) : null;
+  if (!name) return res.status(400).json({ message: 'Please enter a recipe template name' });
+
+  const { list, error } = sanitizeRecipeItems(req.body.items);
+  if (error) return res.status(400).json({ message: error });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rRes = await client.query(
+      `INSERT INTO inventory_recipes (name, meal_type, default_servings, notes, created_by)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [name, mealType, defaultServings, notes, req.user.id]
+    );
+    const recipe = rRes.rows[0];
+    for (const ing of list) {
+      await client.query(
+        `INSERT INTO inventory_recipe_items (recipe_id, item_id, quantity) VALUES ($1, $2, $3)`,
+        [recipe.id, ing.itemId, ing.qty]
+      );
+    }
+    await client.query('COMMIT');
+    res.status(201).json(recipe);
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (err.code === '23505') {
+      return res.status(409).json({ message: `Recipe "${name}" already exists` });
+    }
+    console.error('inventory createRecipe error:', err.message);
+    res.status(500).json({ message: 'Could not create recipe template' });
+  } finally {
+    client.release();
+  }
+};
+
+exports.updateRecipe = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid recipe ID' });
+
+  const name = String(req.body.name || '').trim().slice(0, 140);
+  const mealType = VALID_MEAL_TYPES.includes(req.body.meal_type) ? req.body.meal_type : 'Lunch';
+  const defaultServings = Math.max(1, parseInt(req.body.default_servings, 10) || 100);
+  const notes = req.body.notes ? String(req.body.notes).trim().slice(0, 500) : null;
+  if (!name) return res.status(400).json({ message: 'Please enter a recipe template name' });
+
+  const { list, error } = sanitizeRecipeItems(req.body.items);
+  if (error) return res.status(400).json({ message: error });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rRes = await client.query(
+      `UPDATE inventory_recipes
+       SET name = $1, meal_type = $2, default_servings = $3, notes = $4, updated_at = NOW()
+       WHERE id = $5 AND is_active = TRUE
+       RETURNING *`,
+      [name, mealType, defaultServings, notes, id]
+    );
+    if (rRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'Recipe template not found' });
+    }
+    await client.query(`DELETE FROM inventory_recipe_items WHERE recipe_id = $1`, [id]);
+    for (const ing of list) {
+      await client.query(
+        `INSERT INTO inventory_recipe_items (recipe_id, item_id, quantity) VALUES ($1, $2, $3)`,
+        [id, ing.itemId, ing.qty]
+      );
+    }
+    await client.query('COMMIT');
+    res.json(rRes.rows[0]);
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (err.code === '23505') {
+      return res.status(409).json({ message: `Another recipe named "${name}" already exists` });
+    }
+    console.error('inventory updateRecipe error:', err.message);
+    res.status(500).json({ message: 'Could not update recipe template' });
+  } finally {
+    client.release();
+  }
+};
+
+exports.deleteRecipe = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid recipe ID' });
+  try {
+    const result = await pool.query(
+      `UPDATE inventory_recipes SET is_active = FALSE, updated_at = NOW() WHERE id = $1 RETURNING id`,
+      [id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ message: 'Recipe template not found' });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('inventory deleteRecipe error:', err.message);
+    res.status(500).json({ message: 'Could not delete recipe template' });
+  }
+};
+
+exports.applyRecipe = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid recipe ID' });
+
+  const usageDate = isValidDateStr(req.body.usage_date) ? req.body.usage_date : todayIST();
+  const multiplier = toNum(req.body.multiplier ?? 1);
+  if (Number.isNaN(multiplier) || multiplier <= 0 || multiplier > 100) {
+    return res.status(400).json({ message: 'Multiplier must be between 0.01 and 100' });
+  }
+  const extraNotes = req.body.notes ? String(req.body.notes).trim().slice(0, 400) : '';
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rRes = await client.query(
+      `SELECT * FROM inventory_recipes WHERE id = $1 AND is_active = TRUE`,
+      [id]
+    );
+    if (rRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'Recipe template not found' });
+    }
+    const recipe = rRes.rows[0];
+    const mealType = VALID_MEAL_TYPES.includes(req.body.meal_type) ? req.body.meal_type : recipe.meal_type;
+
+    const ingRes = await client.query(
+      `SELECT ri.item_id, ri.quantity, i.name, i.unit, i.current_qty
+       FROM inventory_recipe_items ri
+       JOIN inventory_items i ON i.id = ri.item_id
+       WHERE ri.recipe_id = $1 AND i.is_active = TRUE
+       FOR UPDATE OF i`,
+      [id]
+    );
+    if (ingRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ message: 'This recipe has no active ingredients to deduct' });
+    }
+
+    // Check sufficiency across all ingredients before deducting any.
+    for (const ing of ingRes.rows) {
+      const needed = Number((Number(ing.quantity) * multiplier).toFixed(3));
+      const avail = Number(ing.current_qty || 0);
+      if (needed > avail) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({
+          message: `Insufficient stock for ${ing.name}: need ${needed} ${ing.unit}, available ${avail} ${ing.unit}`,
+        });
+      }
+    }
+
+    const label = multiplier === 1 ? recipe.name : `${recipe.name} (${multiplier}×)`;
+    const noteText = extraNotes ? `Recipe: ${label} — ${extraNotes}` : `Recipe: ${label}`;
+    let count = 0;
+
+    for (const ing of ingRes.rows) {
+      const used = Number((Number(ing.quantity) * multiplier).toFixed(3));
+      await client.query(
+        `INSERT INTO inventory_usage
+           (item_id, usage_date, meal_type, dish_name, quantity_used, usage_type, notes, created_by)
+         VALUES ($1, $2, $3, $4, $5, 'prep', $6, $7)`,
+        [ing.item_id, usageDate, mealType, label, used, noteText, req.user.id]
+      );
+      await client.query(
+        `UPDATE inventory_items SET current_qty = current_qty - $1, updated_at = NOW() WHERE id = $2`,
+        [used, ing.item_id]
+      );
+      count += 1;
+    }
+
+    await client.query('COMMIT');
+    res.status(201).json({ ok: true, recipe_name: recipe.name, deducted_count: count, multiplier });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('inventory applyRecipe error:', err.message);
+    res.status(500).json({ message: 'Could not apply recipe template' });
+  } finally {
+    client.release();
+  }
+};
+
+// ── Menu Item -> Inventory Item Links & Auto-Deduction ───────────────────────
+
+exports.getMenuLinks = async (_req, res) => {
+  try {
+    const menuRes = await pool.query(`
+      SELECT id, name, category, price, is_available
+      FROM menu_items
+      ORDER BY category ASC, name ASC
+    `);
+    const linkRes = await pool.query(`
+      SELECT ml.id, ml.menu_item_id, ml.item_id, ml.qty_per_unit,
+             i.name AS item_name, i.category AS item_category, i.unit AS item_unit, i.current_qty
+      FROM menu_item_ingredients ml
+      JOIN inventory_items i ON i.id = ml.item_id
+      WHERE i.is_active = TRUE
+      ORDER BY i.name ASC
+    `);
+    const byMenu = {};
+    for (const row of linkRes.rows) {
+      if (!byMenu[row.menu_item_id]) byMenu[row.menu_item_id] = [];
+      byMenu[row.menu_item_id].push(row);
+    }
+    res.json(menuRes.rows.map((m) => ({ ...m, ingredients: byMenu[m.id] || [] })));
+  } catch (err) {
+    console.error('inventory getMenuLinks error:', err.message);
+    res.status(500).json({ message: 'Could not load menu item links' });
+  }
+};
+
+exports.saveMenuLinks = async (req, res) => {
+  const menuItemId = Number(req.params.menuItemId);
+  if (!Number.isInteger(menuItemId) || menuItemId <= 0) {
+    return res.status(400).json({ message: 'Invalid menu item ID' });
+  }
+  const raw = Array.isArray(req.body.ingredients) ? req.body.ingredients : [];
+  const seen = new Set();
+  const list = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const itemId = Number(raw[i]?.item_id);
+    const qty = toNum(raw[i]?.qty_per_unit);
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      return res.status(400).json({ message: `Row ${i + 1}: select a valid stock item` });
+    }
+    if (seen.has(itemId)) {
+      return res.status(400).json({ message: `Duplicate stock item in row ${i + 1}` });
+    }
+    if (Number.isNaN(qty) || qty <= 0) {
+      return res.status(400).json({ message: `Row ${i + 1}: quantity per unit must be > 0` });
+    }
+    seen.add(itemId);
+    list.push({ itemId, qty: Number(qty.toFixed(3)) });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const mRes = await client.query(`SELECT id FROM menu_items WHERE id = $1`, [menuItemId]);
+    if (mRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'Menu item not found' });
+    }
+    await client.query(`DELETE FROM menu_item_ingredients WHERE menu_item_id = $1`, [menuItemId]);
+    for (const ing of list) {
+      await client.query(
+        `INSERT INTO menu_item_ingredients (menu_item_id, item_id, qty_per_unit) VALUES ($1, $2, $3)`,
+        [menuItemId, ing.itemId, ing.qty]
+      );
+    }
+    await client.query('COMMIT');
+    res.json({ ok: true, count: list.length });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('inventory saveMenuLinks error:', err.message);
+    res.status(500).json({ message: 'Could not save menu item links' });
+  } finally {
+    client.release();
+  }
+};
+
+// Safely auto-deducts linked inventory ingredients when an order is completed/delivered.
+// Never throws — logs failures and clamps at 0 so customer handover is never blocked.
+exports.deductInventoryForOrder = async (orderId, userId = null) => {
+  const oid = Number(orderId);
+  if (!Number.isInteger(oid) || oid <= 0) return;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Idempotency guard: only deduct each order once.
+    const guardRes = await client.query(
+      `INSERT INTO inventory_auto_deductions (order_id) VALUES ($1) ON CONFLICT (order_id) DO NOTHING RETURNING id`,
+      [oid]
+    );
+    if (guardRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return;
+    }
+
+    const orderRes = await client.query(`SELECT bill_number FROM orders WHERE id = $1`, [oid]);
+    const billNo = orderRes.rows[0]?.bill_number || `Order #${oid}`;
+
+    const neededRes = await client.query(
+      `SELECT ml.item_id,
+              SUM(oi.quantity * ml.qty_per_unit)::numeric(12,3) AS total_used,
+              STRING_AGG(DISTINCT mi.name, ', ') AS dishes,
+              MAX(mi.category) AS category
+       FROM order_items oi
+       JOIN menu_item_ingredients ml ON ml.menu_item_id = oi.menu_item_id
+       JOIN menu_items mi ON mi.id = oi.menu_item_id
+       JOIN inventory_items ii ON ii.id = ml.item_id AND ii.is_active = TRUE
+       WHERE oi.order_id = $1
+       GROUP BY ml.item_id`,
+      [oid]
+    );
+
+    if (neededRes.rows.length === 0) {
+      await client.query('COMMIT');
+      return;
+    }
+
+    const today = todayIST();
+    for (const row of neededRes.rows) {
+      const used = Number(row.total_used || 0);
+      if (used <= 0) continue;
+      const mealType = VALID_MEAL_TYPES.includes(row.category) ? row.category : 'General';
+      await client.query(
+        `UPDATE inventory_items
+         SET current_qty = GREATEST(0, current_qty - $1), updated_at = NOW()
+         WHERE id = $2`,
+        [used, row.item_id]
+      );
+      await client.query(
+        `INSERT INTO inventory_usage
+           (item_id, usage_date, meal_type, dish_name, quantity_used, usage_type, notes, created_by)
+         VALUES ($1, $2, $3, $4, $5, 'prep', $6, $7)`,
+        [row.item_id, today, mealType, `Auto: ${row.dishes}`, used, `Auto-deducted for ${billNo}`, userId]
+      );
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('deductInventoryForOrder error:', err.message);
+  } finally {
+    client.release();
+  }
+};
