@@ -25,6 +25,7 @@ import TVDisplay from './pages/TVDisplay';
 import RoleManagement from './pages/RoleManagement';
 import SupportTickets from './pages/SupportTickets';
 import AdminTickets from './pages/AdminTickets';
+import Inventory from './pages/Inventory';
 import './index.css';
 
 function isTokenExpired(token) {
@@ -152,6 +153,7 @@ function App() {
         <Route path="/roles" element={<SuperAdminRoute><RoleManagement /></SuperAdminRoute>} />
         <Route path="/support" element={<PrivateRoute><SupportTickets /></PrivateRoute>} />
         <Route path="/admin-tickets" element={<AdminRoute><AdminTickets /></AdminRoute>} />
+        <Route path="/inventory" element={<AdminRoute><Inventory /></AdminRoute>} />
       </Routes>
     </BrowserRouter>
   );
