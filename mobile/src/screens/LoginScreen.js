@@ -48,7 +48,7 @@ export default function LoginScreen({ navigation }) {
       await setSession(res.data.token, res.data.user);
       if (rememberMe) await saveRememberedLogin(cleanEmail, password);
       else await clearRememberedLogin();
-      navigation.replace(homeRouteFor(res.data.user.role));
+      navigation.replace(homeRouteFor(res.data.user));
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
     }

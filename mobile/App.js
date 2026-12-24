@@ -33,10 +33,11 @@ import withRoleGate from './src/roleGate';
 import MealPlanScreen from './src/screens/MealPlanScreen';
 import Toast from 'react-native-toast-message';
 
-const AdminOnly = (Screen) => withRoleGate(Screen, ['admin']);
-const StaffOnly = (Screen) => withRoleGate(Screen, ['admin', 'kitchen']);
-const TvOnly = (Screen) => withRoleGate(Screen, ['admin', 'tv']);
-const CustomerOnly = (Screen) => withRoleGate(Screen, ['customer']);
+const SuperAdminOnly = (Screen) => withRoleGate(Screen, ['admin'], { superAdminOnly: true });
+const AdminOrderOnly = (Screen) => withRoleGate(Screen, ['admin']);
+const StaffOnly = (Screen) => withRoleGate(Screen, ['admin', 'kitchen'], { allowRegularAdmin: false });
+const TvOnly = (Screen) => withRoleGate(Screen, ['admin', 'tv', 'kitchen'], { allowRegularAdmin: false });
+const CustomerOnly = (Screen) => withRoleGate(Screen, ['customer'], { allowRegularAdmin: false });
 
 const Stack = createNativeStackNavigator();
 
@@ -90,7 +91,7 @@ export default function App() {
     try {
       const token = await getToken();
       const user = await getUser();
-      if (token) setInitialRoute(homeRouteFor(user.role));
+      if (token) setInitialRoute(homeRouteFor(user));
       else setInitialRoute('Login');
     } catch {
       setInitialRoute('Login');
@@ -118,24 +119,24 @@ export default function App() {
             <Stack.Screen name="Profile" component={CustomerOnly(ProfileScreen)} />
             <Stack.Screen name="Kitchen" component={StaffOnly(KitchenScreen)} />
             <Stack.Screen name="MealPlanKitchen" component={StaffOnly(MealPlanKitchenScreen)} />
-            <Stack.Screen name="Admin" component={AdminOnly(AdminScreen)} />
-            <Stack.Screen name="AdminOrders" component={AdminOnly(AdminOrdersScreen)} />
-            <Stack.Screen name="MealPlansAdmin" component={AdminOnly(MealPlansAdminScreen)} />
-            <Stack.Screen name="Billing" component={AdminOnly(BillingScreen)} />
-            <Stack.Screen name="SlotManagement" component={AdminOnly(SlotManagementScreen)} />
-            <Stack.Screen name="Reports" component={AdminOnly(ReportsScreen)} />
+            <Stack.Screen name="Admin" component={SuperAdminOnly(AdminScreen)} />
+            <Stack.Screen name="AdminOrders" component={AdminOrderOnly(AdminOrdersScreen)} />
+            <Stack.Screen name="MealPlansAdmin" component={SuperAdminOnly(MealPlansAdminScreen)} />
+            <Stack.Screen name="Billing" component={SuperAdminOnly(BillingScreen)} />
+            <Stack.Screen name="SlotManagement" component={SuperAdminOnly(SlotManagementScreen)} />
+            <Stack.Screen name="Reports" component={SuperAdminOnly(ReportsScreen)} />
             <Stack.Screen name="Preorder" component={CustomerOnly(PreorderScreen)} />
-            <Stack.Screen name="Customers" component={AdminOnly(CustomersScreen)} />
-            <Stack.Screen name="PreorderAdmin" component={AdminOnly(PreorderAdminScreen)} />
-            <Stack.Screen name="QuantityControl" component={AdminOnly(QuantityControlScreen)} />
+            <Stack.Screen name="Customers" component={SuperAdminOnly(CustomersScreen)} />
+            <Stack.Screen name="PreorderAdmin" component={SuperAdminOnly(PreorderAdminScreen)} />
+            <Stack.Screen name="QuantityControl" component={SuperAdminOnly(QuantityControlScreen)} />
             <Stack.Screen name="TVDisplay" component={TvOnly(TVDisplayScreen)} />
             <Stack.Screen name="MealPlan" component={CustomerOnly(MealPlanScreen)} />
             <Stack.Screen name="SupportTickets" component={CustomerOnly(SupportTicketsScreen)} />
-            <Stack.Screen name="AdminTickets" component={AdminOnly(AdminTicketsScreen)} />
-            <Stack.Screen name="RoleManagement" component={AdminOnly(RoleManagementScreen)} />
+            <Stack.Screen name="AdminTickets" component={SuperAdminOnly(AdminTicketsScreen)} />
+            <Stack.Screen name="RoleManagement" component={SuperAdminOnly(RoleManagementScreen)} />
             <Stack.Screen
               name="Inventory"
-              component={AdminOnly(ComingSoonScreen)}
+              component={SuperAdminOnly(ComingSoonScreen)}
               initialParams={{
                 activeRoute: 'Inventory',
                 title: 'Inventory Management',
@@ -146,7 +147,7 @@ export default function App() {
             />
             <Stack.Screen
               name="Payroll"
-              component={AdminOnly(ComingSoonScreen)}
+              component={SuperAdminOnly(ComingSoonScreen)}
               initialParams={{
                 activeRoute: 'Payroll',
                 title: 'Payroll Management',

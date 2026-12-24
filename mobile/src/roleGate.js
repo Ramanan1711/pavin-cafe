@@ -1,14 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { getUser, homeRouteFor } from './session';
+import { getUser, homeRouteFor, isSuperAdminUser, isRegularAdminUser } from './session';
 import { Colors } from './colors';
 
-// Wraps a screen so it only renders for the given roles. The backend is the
-// real enforcement (every admin/kitchen API route checks the role on its
-// own), but this keeps a mis-navigated or stale-cached screen from ever
-// flashing on device for a role that shouldn't see it - e.g. a kitchen
-// account should never be able to land on AdminScreen.
-export default function withRoleGate(Component, allowedRoles) {
+// Wraps a screen so it only renders for the given roles (and optional super-admin
+// / regular-admin restrictions matching web frontend/src/App.js).
+export default function withRoleGate(Component, allowedRoles, options = {}) {
+  const { superAdminOnly = false, allowRegularAdmin = true } = options;
+
   return function RoleGated(props) {
     // Guest / browse mode: a customer-facing screen opened with `{ guest: true }`
     // renders with no session so an App Store reviewer can see the menu before
@@ -21,11 +20,15 @@ export default function withRoleGate(Component, allowedRoles) {
       let mounted = true;
       getUser().then((user) => {
         if (!mounted) return;
-        if (allowedRoles.includes(user.role)) {
+        const hasRole = allowedRoles.includes(user?.role);
+        const passesSuperAdmin = !superAdminOnly || isSuperAdminUser(user);
+        const passesRegularAdmin = allowRegularAdmin || !isRegularAdminUser(user);
+
+        if (hasRole && passesSuperAdmin && passesRegularAdmin) {
           setStatus('ok');
         } else {
           setStatus('denied');
-          props.navigation.replace(user.role ? homeRouteFor(user.role) : 'Login');
+          props.navigation.replace(user?.role ? homeRouteFor(user) : 'Login');
         }
       });
       return () => {

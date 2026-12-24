@@ -54,9 +54,28 @@ export async function clearSession() {
   await AsyncStorage.removeItem('user').catch(() => {});
 }
 
+export function isSuperAdminUser(user) {
+  return Boolean(
+    user?.role === 'admin' && (
+      user?.is_super_admin === true ||
+      Number(user?.id) === 24 ||
+      String(user?.email || '').toLowerCase() === 'admin@pavincafeteria.com'
+    )
+  );
+}
+
+export function isRegularAdminUser(user) {
+  return user?.role === 'admin' && !isSuperAdminUser(user);
+}
+
 const HOME_ROUTE = { admin: 'Admin', kitchen: 'Kitchen', tv: 'TVDisplay', customer: 'Menu' };
 
-// Where a freshly logged-in user should land, based on their role.
-export function homeRouteFor(role) {
-  return HOME_ROUTE[role] || 'Menu';
+// Where a user should land based on their role (and super-admin status).
+// Accepts either a full user object or a role string for backward compatibility.
+export function homeRouteFor(userOrRole) {
+  const user = typeof userOrRole === 'string' ? { role: userOrRole } : (userOrRole || {});
+  if (user.role === 'admin') {
+    return isSuperAdminUser(user) ? 'Admin' : 'AdminOrders';
+  }
+  return HOME_ROUTE[user.role] || 'Menu';
 }

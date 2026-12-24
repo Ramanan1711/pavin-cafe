@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../colors';
-import { clearSession } from '../session';
+import { clearSession, getUser, isSuperAdminUser } from '../session';
 
 const NAV_SECTIONS = [
   {
@@ -66,6 +66,20 @@ export default function AdminShell({
 }) {
   const insets = useSafeAreaInsets();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [user, setUser] = useState({});
+
+  useEffect(() => {
+    getUser().then((u) => setUser(u || {}));
+  }, []);
+
+  const isSuperAdmin = isSuperAdminUser(user);
+  const visibleSections = isSuperAdmin
+    ? NAV_SECTIONS
+    : [{
+        title: 'Orders',
+        items: [{ route: 'AdminOrders', label: 'Admin Orders', icon: 'briefcase-outline' }],
+      }];
+  const homeRoute = isSuperAdmin ? 'Admin' : 'AdminOrders';
 
   const go = (route) => {
     setDrawerOpen(false);
@@ -96,7 +110,7 @@ export default function AdminShell({
 
         <View style={styles.headerRight}>
           {headerRight}
-          {activeRoute !== 'Admin' && navigation.canGoBack() ? (
+          {activeRoute !== homeRoute && navigation.canGoBack() ? (
             <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
               <Ionicons name="arrow-back" size={18} color={Colors.white} />
             </TouchableOpacity>
@@ -138,7 +152,7 @@ export default function AdminShell({
             </View>
 
             <ScrollView style={styles.drawerScroll} showsVerticalScrollIndicator={false}>
-              {NAV_SECTIONS.map((sec) => (
+              {visibleSections.map((sec) => (
                 <View key={sec.title} style={styles.section}>
                   <Text style={styles.sectionTitle}>{sec.title}</Text>
                   {sec.items.map((item) => {

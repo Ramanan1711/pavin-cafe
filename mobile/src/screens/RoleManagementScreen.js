@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
-import { getUser } from '../session';
+import { getUser, isSuperAdminUser } from '../session';
 import AdminShell from '../components/AdminShell';
 
 const ROLE_COLORS = {
@@ -22,16 +22,6 @@ const ROLE_COLORS = {
   kitchen: '#e65100',
   tv: '#1b656e',
 };
-
-export function isSuperAdminUser(user) {
-  return Boolean(
-    user?.role === 'admin' && (
-      user?.is_super_admin === true ||
-      Number(user?.id) === 24 ||
-      String(user?.email || '').toLowerCase() === 'admin@pavincafeteria.com'
-    )
-  );
-}
 
 export default function RoleManagementScreen({ navigation }) {
   const insets = useSafeAreaInsets();
