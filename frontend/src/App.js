@@ -26,6 +26,7 @@ import RoleManagement from './pages/RoleManagement';
 import SupportTickets from './pages/SupportTickets';
 import AdminTickets from './pages/AdminTickets';
 import ComingSoon from './pages/ComingSoon';
+import Inventory from './pages/Inventory';
 import './index.css';
 
 function isTokenExpired(token) {
@@ -153,19 +154,7 @@ function App() {
         <Route path="/roles" element={<SuperAdminRoute><RoleManagement /></SuperAdminRoute>} />
         <Route path="/support" element={<PrivateRoute><SupportTickets /></PrivateRoute>} />
         <Route path="/admin-tickets" element={<AdminRoute><AdminTickets /></AdminRoute>} />
-        <Route
-          path="/inventory"
-          element={
-            <AdminRoute>
-              <ComingSoon
-                title="Inventory Management"
-                subtitle="Stock tracking, weekly purchase expenses, and kitchen prep usage are currently in development."
-                icon="clipboard"
-                features={['Weekly Purchases', 'Meat / Grocery Expenses', 'Food Preparing Logs', 'Quantity Remaining']}
-              />
-            </AdminRoute>
-          }
-        />
+        <Route path="/inventory" element={<AdminRoute><Inventory /></AdminRoute>} />
         <Route
           path="/payroll"
           element={
