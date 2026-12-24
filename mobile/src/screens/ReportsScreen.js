@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import AdminShell from '../components/AdminShell';
+import AppIcon from '../components/AppIcon';
 
 // Same report data the web admin's AdminReports.js uses (GET /orders/reports/*),
 // not the older /reports/* endpoints this screen used to hit — those have no
@@ -98,11 +99,13 @@ function StatCards({ cards }) {
 function ExportButtons({ onPdf, onExcel, disabled }) {
   return (
     <View style={styles.exportRow}>
-      <TouchableOpacity style={[styles.pdfBtn, disabled && styles.btnDisabled]} disabled={disabled} onPress={onPdf}>
-        <Text style={styles.exportBtnText}>📄 PDF</Text>
+      <TouchableOpacity style={[styles.pdfBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }, disabled && styles.btnDisabled]} disabled={disabled} onPress={onPdf}>
+        <AppIcon name="file-text" size={15} color={Colors.white} />
+        <Text style={styles.exportBtnText}>PDF</Text>
       </TouchableOpacity>
-      <TouchableOpacity style={[styles.excelBtn, disabled && styles.btnDisabled]} disabled={disabled} onPress={onExcel}>
-        <Text style={styles.exportBtnText}>📊 Excel</Text>
+      <TouchableOpacity style={[styles.excelBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }, disabled && styles.btnDisabled]} disabled={disabled} onPress={onExcel}>
+        <AppIcon name="bar-chart" size={15} color={Colors.white} />
+        <Text style={styles.exportBtnText}>Excel</Text>
       </TouchableOpacity>
     </View>
   );

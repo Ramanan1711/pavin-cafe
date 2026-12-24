@@ -15,6 +15,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
+import AppIcon from '../components/AppIcon';
 import { clearSession } from '../session';
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -119,7 +120,10 @@ export default function MealPlanKitchenScreen({ navigation }) {
       <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View style={styles.headerLeft}>
-          <Text style={styles.headerTitle}>🍽️ Meal Plan Scan</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+            <AppIcon name="utensils" size={18} color={Colors.white} />
+            <Text style={styles.headerTitle}>Meal Plan Scan</Text>
+          </View>
           <View style={styles.dateBadge}>
             <Text style={styles.dateBadgeText}>{fmtTodayIST()}</Text>
           </View>
@@ -173,8 +177,9 @@ export default function MealPlanKitchenScreen({ navigation }) {
                 <Text style={styles.resultCustomer}>{result.customer_name}</Text>
                 <Text style={styles.resultPlan}>{result.plan_name}</Text>
                 <Text style={styles.resultDate}>{result.date}</Text>
-                <View style={[styles.resultBadge, { backgroundColor: Colors.success }]}>
-                  <Text style={styles.resultBadgeText}>✅ Collected</Text>
+                <View style={[styles.resultBadge, { backgroundColor: Colors.success, flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                  <AppIcon name="check-circle" size={15} color={Colors.white} />
+                  <Text style={styles.resultBadgeText}>Collected</Text>
                 </View>
               </>
             ) : (
@@ -192,8 +197,9 @@ export default function MealPlanKitchenScreen({ navigation }) {
               </>
             )}
 
-            <TouchableOpacity style={styles.scanAgainBtn} onPress={openScanner}>
-              <Text style={styles.scanAgainText}>📷 Scan Next QR</Text>
+            <TouchableOpacity style={[styles.scanAgainBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }]} onPress={openScanner}>
+              <AppIcon name="camera" size={17} color={Colors.white} />
+              <Text style={styles.scanAgainText}>Scan Next QR</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -218,7 +224,9 @@ export default function MealPlanKitchenScreen({ navigation }) {
                 style={styles.hidHiddenInput}
               />
             </TouchableOpacity>
-            <Text style={styles.scanIcon}>📷</Text>
+            <View style={{ marginBottom: 12 }}>
+              <AppIcon name="camera" size={48} color={Colors.primary} />
+            </View>
             <Text style={styles.scanInstruction}>Scan employee's Lunch or Dinner QR code</Text>
             <TouchableOpacity style={[styles.cameraBtn, { flexDirection: 'row', alignItems: 'center', gap: 8 }]} onPress={openScanner}>
               <Ionicons name="qr-code-outline" size={18} color={Colors.white} />
@@ -231,7 +239,10 @@ export default function MealPlanKitchenScreen({ navigation }) {
       <Modal visible={showCamera} animationType="slide">
         <View style={[styles.scannerContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={styles.scannerHeader}>
-            <Text style={styles.scannerTitle}>📷 Scan Meal QR</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <AppIcon name="camera" size={19} color={Colors.white} />
+              <Text style={styles.scannerTitle}>Scan Meal QR</Text>
+            </View>
             <TouchableOpacity style={styles.closeScanBtn} onPress={() => setShowCamera(false)}>
               <Text style={styles.closeScanText}>✕ Close</Text>
             </TouchableOpacity>

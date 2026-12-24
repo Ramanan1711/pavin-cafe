@@ -10,6 +10,7 @@ import Toast from 'react-native-toast-message';
 import { getUser } from '../session';
 import API from '../api';
 import { Colors } from '../colors';
+import AppIcon from '../components/AppIcon';
 
 export default function PreorderScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -217,8 +218,14 @@ export default function PreorderScreen({ navigation }) {
       <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View>
-          <Text style={styles.headerTitle}>📦 Pre-order</Text>
-          <Text style={styles.headerSub}>Hi, {user.name} 👋</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+            <AppIcon name="box" size={18} color={Colors.white} />
+            <Text style={styles.headerTitle}>Pre-order</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Text style={styles.headerSub}>Hi, {user.name}</Text>
+            <AppIcon name="wave" size={13} color={Colors.pale} />
+          </View>
         </View>
         <View style={styles.headerRight}>
           <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Menu')}>
@@ -233,7 +240,9 @@ export default function PreorderScreen({ navigation }) {
       <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
         {groups.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>📦</Text>
+            <View style={{ marginBottom: 10 }}>
+              <AppIcon name="box" size={44} color={Colors.light} />
+            </View>
             <Text style={styles.emptyText}>No pre-orders available right now</Text>
             <Text style={styles.emptySub}>Check back later</Text>
             <TouchableOpacity style={styles.menuBtn} onPress={() => navigation.navigate('Menu')}>
@@ -248,8 +257,9 @@ export default function PreorderScreen({ navigation }) {
                   <Text style={styles.groupName}>{group.name}</Text>
                   <Text style={styles.groupInfo}>{group.day_of_week} · {group.meal_slot}</Text>
                 </View>
-                <View style={styles.pickupBadge}>
-                  <Text style={styles.pickupDate}>📅 {group.pickup_date}</Text>
+                <View style={[styles.pickupBadge, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                  <AppIcon name="calendar" size={12} color={Colors.primary} />
+                  <Text style={styles.pickupDate}>{group.pickup_date}</Text>
                 </View>
               </View>
               {Array.isArray(group.items) && group.items.map(item => (

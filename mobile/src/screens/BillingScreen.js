@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import AppIcon from '../components/AppIcon';
 import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
@@ -213,14 +214,18 @@ export default function BillingScreen({ navigation }) {
       <Modal visible={!!lastBill} animationType="slide" transparent onRequestClose={() => setLastBill(null)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>✅ Bill Generated</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 6 }}>
+              <AppIcon name="check-circle" size={22} color="#16a34a" />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>Bill Generated</Text>
+            </View>
             {!!lastBill && (
               <>
                 <Text style={styles.modalSub}>Bill #{lastBill.bill_number || lastBill.id}</Text>
                 <Text style={styles.modalTotal}>₹{Number(lastBill.total_amount || 0).toFixed(2)}</Text>
                 <View style={styles.modalActions}>
-                  <TouchableOpacity style={styles.pdfBtn} onPress={() => printReceipt(lastBill)}>
-                    <Text style={styles.actionText}>📄 Receipt PDF</Text>
+                  <TouchableOpacity style={[styles.pdfBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]} onPress={() => printReceipt(lastBill)}>
+                    <AppIcon name="file-text" size={15} color={Colors.white} />
+                    <Text style={styles.actionText}>Receipt PDF</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.closeBtn} onPress={() => setLastBill(null)}>
                     <Text style={styles.actionText}>Done</Text>

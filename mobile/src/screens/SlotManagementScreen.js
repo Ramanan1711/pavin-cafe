@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import AppIcon from '../components/AppIcon';
 import API from '../api';
 import { Colors } from '../colors';
 import AdminShell from '../components/AdminShell';
@@ -143,11 +144,13 @@ export default function SlotManagementScreen({ navigation }) {
                 />
               </View>
               <View style={styles.actions}>
-                <TouchableOpacity style={styles.editBtn} onPress={() => openEdit(slot)}>
-                  <Text style={styles.actionText}>✏️ Edit</Text>
+                <TouchableOpacity style={[styles.editBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]} onPress={() => openEdit(slot)}>
+                  <AppIcon name="edit" size={14} color={Colors.white} />
+                  <Text style={styles.actionText}>Edit</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.delBtn} onPress={() => deleteSlot(slot)}>
-                  <Text style={styles.actionText}>🗑️ Delete</Text>
+                <TouchableOpacity style={[styles.delBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]} onPress={() => deleteSlot(slot)}>
+                  <AppIcon name="trash" size={14} color={Colors.white} />
+                  <Text style={styles.actionText}>Delete</Text>
                 </TouchableOpacity>
               </View>
             </View>

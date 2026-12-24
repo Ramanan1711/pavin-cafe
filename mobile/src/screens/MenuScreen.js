@@ -9,6 +9,7 @@ import { openRazorpayCheckout } from '../razorpay';
 import { getUser, clearSession } from '../session';
 import API from '../api';
 import { Colors } from '../colors';
+import AppIcon from '../components/AppIcon';
 
 // Breakfast and Dinner are their own meal group; every other category
 // (Lunch, Chinese, Starters, Beverages, Snacks, ...) belongs to the Lunch tab.
@@ -257,7 +258,10 @@ export default function MenuScreen({ navigation, route }) {
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View>
           <Text style={styles.headerTitle}>Pavin Cafeteria</Text>
-          <Text style={styles.headerSub}>{isGuest ? 'Browsing as Guest' : `Hi, ${user.name || ''} 👋`}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Text style={styles.headerSub}>{isGuest ? 'Browsing as Guest' : `Hi, ${user.name || ''}`}</Text>
+            {!isGuest && <AppIcon name="wave" size={14} color="#d6ecf4" />}
+          </View>
         </View>
         <View style={styles.headerRight}>
           {isGuest ? (
@@ -281,8 +285,9 @@ export default function MenuScreen({ navigation, route }) {
       </View>
 
       {isGuest ? (
-        <TouchableOpacity style={styles.guestBanner} onPress={() => navigation.navigate('Login')}>
-          <Text style={styles.guestBannerText}>👋 Browsing as Guest — Login to order</Text>
+        <TouchableOpacity style={[styles.guestBanner, { flexDirection: 'row', justifyContent: 'center', gap: 7 }]} onPress={() => navigation.navigate('Login')}>
+          <AppIcon name="wave" size={15} color="#9c5700" />
+          <Text style={styles.guestBannerText}>Browsing as Guest — Login to order</Text>
         </TouchableOpacity>
       ) : null}
 
@@ -308,9 +313,16 @@ export default function MenuScreen({ navigation, route }) {
               style={[styles.mealTab, activeMeal === meal && styles.mealTabActive]}
               onPress={() => { setActiveMeal(meal); fetchSlotsForMeal(meal); }}
             >
-              <Text style={[styles.mealTabText, activeMeal === meal && styles.mealTabTextActive]}>
-                {meal === 'Breakfast' ? '🌅' : meal === 'Lunch' ? '🍱' : '🌙'} {meal}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <AppIcon
+                  name={meal === 'Breakfast' ? 'sunrise' : meal === 'Lunch' ? 'bento' : 'moon'}
+                  size={15}
+                  color={activeMeal === meal ? Colors.white : Colors.primary}
+                />
+                <Text style={[styles.mealTabText, activeMeal === meal && styles.mealTabTextActive]}>
+                  {meal}
+                </Text>
+              </View>
               {!!status?.is_live && <View style={styles.liveDot} />}
             </TouchableOpacity>
           );
@@ -320,17 +332,37 @@ export default function MenuScreen({ navigation, route }) {
       {(() => {
         const status = mealStatus[activeMeal.toLowerCase()];
         if (status?.is_live) {
-          return <Text style={[styles.mealBanner, styles.mealBannerOpen]}>🟢 {activeMeal} is now open</Text>;
+          return (
+            <View style={[styles.mealBanner, styles.mealBannerOpen, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}>
+              <AppIcon name="dot-live" size={13} color="#15803d" />
+              <Text style={{ color: '#15803d', fontSize: 12.5, fontWeight: '700' }}>{activeMeal} is now open</Text>
+            </View>
+          );
         }
         if (status?.live_start) {
           const startIST = new Date(status.live_start.replace(' ', 'T') + '+05:30');
           if (startIST < new Date()) {
-            return <Text style={[styles.mealBanner, styles.mealBannerClosed]}>🔴 {activeMeal} is closed for today</Text>;
+            return (
+              <View style={[styles.mealBanner, styles.mealBannerClosed, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}>
+                <AppIcon name="dot-live" size={13} color="#b91c1c" />
+                <Text style={{ color: '#b91c1c', fontSize: 12.5, fontWeight: '700' }}>{activeMeal} is closed for today</Text>
+              </View>
+            );
           }
           const timeStr = startIST.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
-          return <Text style={[styles.mealBanner, styles.mealBannerClosed]}>🔴 {activeMeal} opens today at {timeStr}</Text>;
+          return (
+            <View style={[styles.mealBanner, styles.mealBannerClosed, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}>
+              <AppIcon name="dot-live" size={13} color="#b91c1c" />
+              <Text style={{ color: '#b91c1c', fontSize: 12.5, fontWeight: '700' }}>{activeMeal} opens today at {timeStr}</Text>
+            </View>
+          );
         }
-        return <Text style={[styles.mealBanner, styles.mealBannerDefault]}>🕐 Items available: 10:00 AM – 3:00 PM on all weekdays</Text>;
+        return (
+          <View style={[styles.mealBanner, styles.mealBannerDefault, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}>
+            <AppIcon name="clock" size={13} color={Colors.primary} />
+            <Text style={{ color: Colors.primary, fontSize: 12.5, fontWeight: '600' }}>Items available: 10:00 AM – 3:00 PM on all weekdays</Text>
+          </View>
+        );
       })()}
 
       <ScrollView
@@ -339,13 +371,17 @@ export default function MenuScreen({ navigation, route }) {
         keyboardShouldPersistTaps="handled">
         {!isGuest && !mealLive ? (
           <View style={styles.mealClosedState}>
-            <Text style={styles.mealClosedIcon}>🔴</Text>
+            <View style={{ marginBottom: 10 }}>
+              <AppIcon name="dot-live" size={44} color="#dc2626" />
+            </View>
             <Text style={styles.mealClosedTitle}>{activeMeal} is closed for today</Text>
             <Text style={styles.mealClosedSub}>Come back during meal hours to order</Text>
           </View>
         ) : filteredByMeal.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>🍽️</Text>
+            <View style={{ marginBottom: 10 }}>
+              <AppIcon name="utensils" size={42} color={Colors.light} />
+            </View>
             <Text style={styles.emptyText}>No {activeMeal.toLowerCase()} items available right now</Text>
             <Text style={styles.emptySub}>Check back later</Text>
           </View>

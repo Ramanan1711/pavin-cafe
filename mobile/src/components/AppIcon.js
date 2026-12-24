@@ -199,6 +199,105 @@ export default function AppIcon({ name, size = 18, color = '#0e3b43', strokeWidt
         </>
       );
       break;
+    case 'wave':
+      body = (
+        <>
+          <Path d="M18.5 11.5L13 6a1.6 1.6 0 0 0-2.3 2.3L14 11.5" {...common} />
+          <Path d="M14 11.5L9.5 7a1.6 1.6 0 0 0-2.3 2.3L12 14" {...common} />
+          <Path d="M12 14L8.8 10.8a1.6 1.6 0 0 0-2.3 2.3L11.5 18a5.5 5.5 0 0 0 7.8-7.8l-.8-.8" {...common} />
+        </>
+      );
+      break;
+    case 'sunrise':
+      body = (
+        <>
+          <Path d="M4 17h16" {...common} />
+          <Path d="M7.5 17a4.5 4.5 0 0 1 9 0" {...common} />
+          <Line x1="12" y1="6" x2="12" y2="9" {...common} />
+          <Line x1="6.2" y1="9.2" x2="7.8" y2="10.8" {...common} />
+          <Line x1="17.8" y1="9.2" x2="16.2" y2="10.8" {...common} />
+          <Line x1="8" y1="20" x2="16" y2="20" {...common} />
+        </>
+      );
+      break;
+    case 'bento':
+      body = (
+        <>
+          <Rect x="3.5" y="5" width="17" height="14" rx="2.5" {...common} />
+          <Line x1="12" y1="5" x2="12" y2="19" {...common} />
+          <Line x1="12" y1="12" x2="20.5" y2="12" {...common} />
+        </>
+      );
+      break;
+    case 'user':
+      body = (
+        <>
+          <Circle cx="12" cy="8" r="3.6" {...common} />
+          <Path d="M5 19.5c0-3.5 3.1-5.8 7-5.8s7 2.3 7 5.8" {...common} />
+        </>
+      );
+      break;
+    case 'box':
+      body = (
+        <>
+          <Path d="M12 3l8 4.4v9.2L12 21l-8-4.4V7.4L12 3z" {...common} />
+          <Polyline points="4 7.4 12 11.8 20 7.4" {...common} />
+          <Line x1="12" y1="11.8" x2="12" y2="21" {...common} />
+        </>
+      );
+      break;
+    case 'ticket':
+      body = (
+        <Path
+          d="M3.5 8.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v1.6a1.9 1.9 0 0 0 0 3.8v1.6a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-1.6a1.9 1.9 0 0 0 0-3.8V8.5z"
+          {...common}
+        />
+      );
+      break;
+    case 'key':
+      body = (
+        <>
+          <Circle cx="8.5" cy="14" r="4" {...common} />
+          <Path d="M11.6 11.2L19.5 4.5M17.2 6.5l2.3 2.3" {...common} />
+        </>
+      );
+      break;
+    case 'logout':
+      body = (
+        <>
+          <Path d="M10 4.5H5.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10" {...common} />
+          <Polyline points="15 16 19.5 12 15 8" {...common} />
+          <Line x1="9.5" y1="12" x2="19.5" y2="12" {...common} />
+        </>
+      );
+      break;
+    case 'camera':
+      body = (
+        <>
+          <Path d="M4 8.5a2 2 0 0 1 2-2h2.2l1.4-2h4.8l1.4 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9z" {...common} />
+          <Circle cx="12" cy="13" r="3.4" {...common} />
+        </>
+      );
+      break;
+    case 'calendar':
+      body = (
+        <>
+          <Rect x="3.5" y="5" width="17" height="15.5" rx="2.5" {...common} />
+          <Line x1="3.5" y1="9.5" x2="20.5" y2="9.5" {...common} />
+          <Line x1="8" y1="3" x2="8" y2="6.5" {...common} />
+          <Line x1="16" y1="3" x2="16" y2="6.5" {...common} />
+        </>
+      );
+      break;
+    case 'alert':
+      body = (
+        <>
+          <Path d="M12 3.5L2.8 19.5h18.4L12 3.5z" {...common} />
+          <Line x1="12" y1="9.5" x2="12" y2="14" {...common} />
+          <Circle cx="12" cy="17" r="0.8" fill={color} />
+        </>
+      );
+      break;
     default:
       body = <Circle cx="12" cy="12" r="8" {...common} />;
   }
