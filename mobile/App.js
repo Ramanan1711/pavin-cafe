@@ -35,6 +35,7 @@ import SupportTicketsScreen from './src/screens/SupportTicketsScreen';
 import AdminTicketsScreen from './src/screens/AdminTicketsScreen';
 import RoleManagementScreen from './src/screens/RoleManagementScreen';
 import ComingSoonScreen from './src/screens/ComingSoonScreen';
+import InventoryScreen from './src/screens/InventoryScreen';
 import PrivacyPolicyScreen from './src/screens/PrivacyPolicyScreen';
 import { Colors } from './src/colors';
 import withRoleGate from './src/roleGate';
@@ -162,17 +163,7 @@ export default function App() {
             <Stack.Screen name="SupportTickets" component={CustomerOnly(SupportTicketsScreen)} />
             <Stack.Screen name="AdminTickets" component={SuperAdminOnly(AdminTicketsScreen)} />
             <Stack.Screen name="RoleManagement" component={SuperAdminOnly(RoleManagementScreen)} />
-            <Stack.Screen
-              name="Inventory"
-              component={SuperAdminOnly(ComingSoonScreen)}
-              initialParams={{
-                activeRoute: 'Inventory',
-                title: 'Inventory Management',
-                subtitle: 'Stock tracking, weekly purchase expenses, and kitchen prep usage are currently in development.',
-                icon: 'clipboard-outline',
-                features: ['Weekly Purchases', 'Meat / Grocery Expenses', 'Food Preparing Logs', 'Quantity Remaining'],
-              }}
-            />
+            <Stack.Screen name="Inventory" component={SuperAdminOnly(InventoryScreen)} />
             <Stack.Screen
               name="Payroll"
               component={SuperAdminOnly(ComingSoonScreen)}
