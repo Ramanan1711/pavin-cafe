@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import AdminShell from '../components/AdminShell';
+import ActionMenuModal, { KebabButton } from '../components/ActionMenu';
 
 const emptyItemForm = { id: null, name: '', description: '', price: '', category: '' };
 
@@ -25,6 +26,7 @@ export default function AdminScreen({ navigation }) {
   const [showItemModal, setShowItemModal] = useState(false);
   const [itemForm, setItemForm] = useState(emptyItemForm);
   const [savingItem, setSavingItem] = useState(false);
+  const [menuActionItem, setMenuActionItem] = useState(null);
 
   // Feedback tab
   const [fbType, setFbType] = useState('order'); // 'order' | 'subsidy'
@@ -260,17 +262,15 @@ export default function AdminScreen({ navigation }) {
                 <Text style={styles.menuItemCat}>{item.category} · ₹{item.price}</Text>
               </View>
               <View style={styles.menuCardActions}>
-                <TouchableOpacity style={styles.smallBtn} onPress={() => openEditItem(item)}>
-                  <Text style={styles.smallBtnText}>Edit</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.smallBtnDanger} onPress={() => deleteItem(item)}>
-                  <Text style={styles.smallBtnText}>Delete</Text>
-                </TouchableOpacity>
                 <Switch
                   value={item.is_available}
                   onValueChange={() => toggleItem(item.id)}
                   trackColor={{ false: '#ccc', true: Colors.medium }}
                   thumbColor={Colors.white}
+                />
+                <KebabButton
+                  accessibilityLabel={`Actions for ${item.name}`}
+                  onPress={() => setMenuActionItem(item)}
                 />
               </View>
             </View>
@@ -514,6 +514,35 @@ export default function AdminScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+      <ActionMenuModal
+        visible={!!menuActionItem}
+        title={menuActionItem?.name || ''}
+        subtitle={menuActionItem ? `${menuActionItem.category || 'Menu'} · ₹${menuActionItem.price}` : ''}
+        meta={menuActionItem ? (menuActionItem.is_available ? 'Status: Available on live menu' : 'Status: Turned off (hidden)') : ''}
+        onClose={() => setMenuActionItem(null)}
+        actions={menuActionItem ? [
+          {
+            label: menuActionItem.is_available ? 'Turn Off' : 'Turn On',
+            description: menuActionItem.is_available ? 'Hide from customer menu' : 'Make available for ordering',
+            icon: menuActionItem.is_available ? 'pause' : 'play',
+            tone: menuActionItem.is_available ? 'default' : 'success',
+            onPress: () => toggleItem(menuActionItem.id),
+          },
+          {
+            label: 'Edit Item',
+            description: 'Update name, price, category, or description',
+            icon: 'edit',
+            onPress: () => openEditItem(menuActionItem),
+          },
+          {
+            label: 'Delete Item',
+            description: 'Remove this item permanently',
+            icon: 'trash',
+            tone: 'danger',
+            onPress: () => deleteItem(menuActionItem),
+          },
+        ] : []}
+      />
     </AdminShell>
   );
 }

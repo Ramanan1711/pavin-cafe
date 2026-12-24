@@ -9,6 +9,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import API from '../api';
 import { Colors } from '../colors';
 import AdminShell from '../components/AdminShell';
+import ActionMenuModal, { KebabButton } from '../components/ActionMenu';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MEAL_TYPES = ['Breakfast', 'Lunch', 'Snacks', 'Dinner'];
@@ -45,6 +46,7 @@ export default function PreorderAdminScreen({ navigation }) {
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive' | 'live'
   const [itemSearch, setItemSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [groupActionItem, setGroupActionItem] = useState(null);
   const [showItems, setShowItems] = useState(null);
   const [groupItems, setGroupItems] = useState([]);
   const [editGroup, setEditGroup] = useState(null);
@@ -387,12 +389,18 @@ export default function PreorderAdminScreen({ navigation }) {
                     <Text style={styles.groupName}>{group.name}</Text>
                     <Text style={styles.groupInfo}>{group.day_of_week} · {group.meal_slot}</Text>
                   </View>
-                  <View style={[styles.statusBadge, {backgroundColor: group.is_active ? '#4caf50' : '#e53935'}]}>
-                    <Text style={styles.statusText}>{group.is_active ? 'Active' : 'Inactive'}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <View style={[styles.statusBadge, {backgroundColor: group.is_active ? '#4caf50' : '#e53935'}]}>
+                      <Text style={styles.statusText}>{group.is_active ? 'Active' : 'Inactive'}</Text>
+                    </View>
+                    <KebabButton
+                      accessibilityLabel={`Actions for ${group.name}`}
+                      onPress={() => setGroupActionItem(group)}
+                    />
                   </View>
                 </View>
                 {!!group.pickup_date && (
-                  <Text style={styles.pickupInfo}>📅 Pickup: {fmtWallClock(group.pickup_date)}</Text>
+                  <Text style={styles.pickupInfo}>Pickup: {fmtWallClock(group.pickup_date)}</Text>
                 )}
                 {!!group.preorder_start && (
                   <Text style={styles.windowInfo}>
@@ -401,25 +409,11 @@ export default function PreorderAdminScreen({ navigation }) {
                 )}
                 {!!group.live_start && (
                   <Text style={styles.liveInfo}>
-                    🟢 Live: {fmtWallClock(group.live_start)} → {fmtWallClock(group.live_end)}
-                    {group.live_active ? ' ● LIVE NOW' : ''}
+                    Live: {fmtWallClock(group.live_start)} → {fmtWallClock(group.live_end)}
+                    {group.live_active ? ' · LIVE NOW' : ''}
                   </Text>
                 )}
                 <Text style={styles.itemCount}>{group.item_count || 0} items</Text>
-                <View style={styles.cardActions}>
-                  <TouchableOpacity style={styles.actionBtn} onPress={() => openItems(group)}>
-                    <Text style={styles.actionBtnText}>📝 Items</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.actionBtn} onPress={() => openEdit(group)}>
-                    <Text style={styles.actionBtnText}>✏️ Edit</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[styles.actionBtn, {backgroundColor: group.is_active ? '#e53935' : '#4caf50'}]} onPress={() => toggleGroup(group.id)}>
-                    <Text style={styles.actionBtnText}>{group.is_active ? 'Deactivate' : 'Activate'}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[styles.actionBtn, {backgroundColor: '#e53935'}]} onPress={() => deleteGroup(group.id)}>
-                    <Text style={styles.actionBtnText}>🗑️</Text>
-                  </TouchableOpacity>
-                </View>
               </View>
             ))
           )}
@@ -698,6 +692,40 @@ export default function PreorderAdminScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+      <ActionMenuModal
+        visible={!!groupActionItem}
+        title={groupActionItem?.name || ''}
+        subtitle={groupActionItem ? `${groupActionItem.day_of_week} · ${groupActionItem.meal_slot} · ${groupActionItem.item_count || 0} items` : ''}
+        meta={groupActionItem ? (groupActionItem.is_active ? 'Status: Active' : 'Status: Inactive') : ''}
+        onClose={() => setGroupActionItem(null)}
+        actions={groupActionItem ? [
+          {
+            label: 'Manage Items',
+            description: 'Add or remove menu items in this group',
+            icon: 'clipboard',
+            onPress: () => openItems(groupActionItem),
+          },
+          {
+            label: 'Edit Group',
+            description: 'Update schedule, windows, or name',
+            icon: 'edit',
+            onPress: () => openEdit(groupActionItem),
+          },
+          {
+            label: groupActionItem.is_active ? 'Deactivate Group' : 'Activate Group',
+            icon: groupActionItem.is_active ? 'pause' : 'play',
+            tone: groupActionItem.is_active ? 'default' : 'success',
+            onPress: () => toggleGroup(groupActionItem.id),
+          },
+          {
+            label: 'Delete Group',
+            description: 'Remove this pre-order group permanently',
+            icon: 'trash',
+            tone: 'danger',
+            onPress: () => deleteGroup(groupActionItem.id),
+          },
+        ] : []}
+      />
     </AdminShell>
   );
 }

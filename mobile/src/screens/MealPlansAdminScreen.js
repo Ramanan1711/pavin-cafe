@@ -20,6 +20,7 @@ import API from '../api';
 import { Colors } from '../colors';
 import { shareExcelSheets } from '../utils/excel';
 import AdminShell from '../components/AdminShell';
+import ActionMenuModal, { KebabButton } from '../components/ActionMenu';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL_MONTHS = [
@@ -96,6 +97,8 @@ export default function MealPlansAdminScreen({ navigation }) {
   const [planForm, setPlanForm] = useState(EMPTY_PLAN_FORM);
   const [selectedDays, setSelectedDays] = useState([]);
   const [savingPlan, setSavingPlan] = useState(false);
+  const [planActionItem, setPlanActionItem] = useState(null);
+  const [floorActionItem, setFloorActionItem] = useState(null);
 
   // Subscribers & Day-Status Override Modals
   const [subsModalPlan, setSubsModalPlan] = useState(null);
@@ -578,27 +581,23 @@ export default function MealPlansAdminScreen({ navigation }) {
                       Employee: ₹{p.customer_price_per_day}/day · Subsidy: ₹{p.employee_subsidy_per_day}/day
                     </Text>
                   </View>
-                  <Switch
-                    value={!!p.is_active}
-                    onValueChange={() => togglePlan(p)}
-                    trackColor={{ false: '#ccc', true: Colors.medium }}
-                    thumbColor={Colors.white}
-                  />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Switch
+                      value={!!p.is_active}
+                      onValueChange={() => togglePlan(p)}
+                      trackColor={{ false: '#ccc', true: Colors.medium }}
+                      thumbColor={Colors.white}
+                    />
+                    <KebabButton
+                      accessibilityLabel={`Actions for ${p.name}`}
+                      onPress={() => setPlanActionItem(p)}
+                    />
+                  </View>
                 </View>
                 <View style={styles.planActions}>
                   <TouchableOpacity style={styles.smallBtn} onPress={() => openSubscribers(p)}>
-                    <Text style={styles.smallBtnText}>👥 Subscribers ({p.subscriber_count || 0})</Text>
+                    <Text style={styles.smallBtnText}>Subscribers ({p.subscriber_count || 0})</Text>
                   </TouchableOpacity>
-                  {Number(p.subscriber_count || 0) === 0 && (
-                    <>
-                      <TouchableOpacity style={styles.smallBtnAlt} onPress={() => openEditPlan(p)}>
-                        <Text style={styles.smallBtnText}>✏️ Edit</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.smallBtnDanger} onPress={() => deletePlan(p)}>
-                        <Text style={styles.smallBtnText}>🗑️</Text>
-                      </TouchableOpacity>
-                    </>
-                  )}
                 </View>
               </View>
             ))
@@ -739,22 +738,18 @@ export default function MealPlansAdminScreen({ navigation }) {
                     <Text style={styles.empName}>{f.name}</Text>
                     <Text style={styles.planMeta}>Order: {f.sort_order}</Text>
                   </View>
-                  <Switch
-                    value={!!f.is_active}
-                    onValueChange={() => toggleFloor(f)}
-                    trackColor={{ false: '#ccc', true: Colors.medium }}
-                    thumbColor={Colors.white}
-                  />
-                </View>
-                <View style={styles.planActions}>
-                  <TouchableOpacity
-                    style={styles.smallBtnAlt}
-                    onPress={() => setFloorForm({ id: f.id, name: f.name, sort_order: String(f.sort_order || 0) })}>
-                    <Text style={styles.smallBtnText}>✏️ Edit</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.smallBtnDanger} onPress={() => deleteFloor(f)}>
-                    <Text style={styles.smallBtnText}>🗑️ Delete</Text>
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Switch
+                      value={!!f.is_active}
+                      onValueChange={() => toggleFloor(f)}
+                      trackColor={{ false: '#ccc', true: Colors.medium }}
+                      thumbColor={Colors.white}
+                    />
+                    <KebabButton
+                      accessibilityLabel={`Actions for ${f.name}`}
+                      onPress={() => setFloorActionItem(f)}
+                    />
+                  </View>
                 </View>
               </View>
             ))
@@ -1029,6 +1024,70 @@ export default function MealPlansAdminScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+      <ActionMenuModal
+        visible={!!planActionItem}
+        title={planActionItem?.name || ''}
+        subtitle={planActionItem ? `${planActionItem.meal_type === 'dinner' ? 'Dinner' : 'Lunch'} · ${planActionItem.total_days} days · ${planActionItem.subscriber_count || 0} subscribers` : ''}
+        meta={planActionItem ? `Employee ₹${planActionItem.customer_price_per_day}/day · Subsidy ₹${planActionItem.employee_subsidy_per_day}/day` : ''}
+        onClose={() => setPlanActionItem(null)}
+        actions={planActionItem ? [
+          {
+            label: `View Subscribers (${planActionItem.subscriber_count || 0})`,
+            description: 'Manage enrolled employees & daily status',
+            icon: 'users',
+            onPress: () => openSubscribers(planActionItem),
+          },
+          {
+            label: planActionItem.is_active ? 'Deactivate Plan' : 'Activate Plan',
+            description: planActionItem.is_active ? 'Hide plan from new subscriptions' : 'Allow employees to subscribe',
+            icon: planActionItem.is_active ? 'pause' : 'play',
+            tone: planActionItem.is_active ? 'default' : 'success',
+            onPress: () => togglePlan(planActionItem),
+          },
+          Number(planActionItem.subscriber_count || 0) === 0 ? {
+            label: 'Edit Plan',
+            description: 'Update dates, name, or pricing',
+            icon: 'edit',
+            onPress: () => openEditPlan(planActionItem),
+          } : null,
+          Number(planActionItem.subscriber_count || 0) === 0 ? {
+            label: 'Delete Plan',
+            description: 'Permanently delete this plan',
+            icon: 'trash',
+            tone: 'danger',
+            onPress: () => deletePlan(planActionItem),
+          } : null,
+        ] : []}
+      />
+
+      <ActionMenuModal
+        visible={!!floorActionItem}
+        title={floorActionItem?.name || ''}
+        subtitle={floorActionItem ? `Sort order: ${floorActionItem.sort_order}` : ''}
+        meta={floorActionItem ? (floorActionItem.is_active ? 'Status: Active' : 'Status: Inactive') : ''}
+        onClose={() => setFloorActionItem(null)}
+        actions={floorActionItem ? [
+          {
+            label: floorActionItem.is_active ? 'Deactivate Floor' : 'Activate Floor',
+            icon: floorActionItem.is_active ? 'pause' : 'play',
+            tone: floorActionItem.is_active ? 'default' : 'success',
+            onPress: () => toggleFloor(floorActionItem),
+          },
+          {
+            label: 'Edit Floor',
+            description: 'Change floor name or display order',
+            icon: 'edit',
+            onPress: () => setFloorForm({ id: floorActionItem.id, name: floorActionItem.name, sort_order: String(floorActionItem.sort_order || 0) }),
+          },
+          {
+            label: 'Delete Floor',
+            description: 'Remove this floor permanently',
+            icon: 'trash',
+            tone: 'danger',
+            onPress: () => deleteFloor(floorActionItem),
+          },
+        ] : []}
+      />
     </AdminShell>
   );
 }
