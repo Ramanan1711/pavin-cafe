@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import AdminShell from '../components/AdminShell';
+import AppIcon from '../components/AppIcon';
 
 export default function QuantityControlScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -85,8 +86,9 @@ export default function QuantityControlScreen({ navigation }) {
                     <Text style={styles.itemPrice}>₹{item.price}</Text>
                   </View>
                   <View style={styles.cardRight}>
-                    <View style={[styles.typeBadge, { backgroundColor: item.is_unlimited !== false ? Colors.medium : Colors.primary }]}>
-                      <Text style={styles.typeBadgeText}>{item.is_unlimited !== false ? '∞ Unlimited' : '📦 Limited'}</Text>
+                    <View style={[styles.typeBadge, { backgroundColor: item.is_unlimited !== false ? Colors.medium : Colors.primary, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                      {item.is_unlimited === false && <AppIcon name="box" size={11} color={Colors.white} />}
+                      <Text style={styles.typeBadgeText}>{item.is_unlimited !== false ? '∞ Unlimited' : 'Limited'}</Text>
                     </View>
                     <View style={[styles.availBadge, { backgroundColor: item.is_available ? '#4caf50' : '#e53935' }]}>
                       <Text style={styles.availBadgeText}>{item.is_available ? 'Available' : 'Sold Out'}</Text>
@@ -140,7 +142,9 @@ export default function QuantityControlScreen({ navigation }) {
               <TouchableOpacity
                 style={[styles.typeOption, !isUnlimited && styles.typeOptionActive]}
                 onPress={() => setIsUnlimited(false)}>
-                <Text style={styles.typeOptionIcon}>📦</Text>
+                <View style={{ marginBottom: 4 }}>
+                  <AppIcon name="box" size={22} color={!isUnlimited ? Colors.white : Colors.primary} />
+                </View>
                 <Text style={[styles.typeOptionTitle, !isUnlimited && { color: Colors.white }]}>Limited</Text>
                 <Text style={[styles.typeOptionDesc, !isUnlimited && { color: Colors.light }]}>Set daily qty</Text>
               </TouchableOpacity>

@@ -20,6 +20,7 @@ import API from '../api';
 import { Colors } from '../colors';
 import { shareExcelSheets } from '../utils/excel';
 import AdminShell from '../components/AdminShell';
+import AppIcon from '../components/AppIcon';
 
 const todayStr = () => {
   const pad = (n) => String(n).padStart(2, '0');
@@ -330,8 +331,9 @@ export default function AdminOrdersScreen({ navigation }) {
                   </Text>
                 </TouchableOpacity>
               ))}
-              <TouchableOpacity style={styles.excelMiniBtn} onPress={shareOrdersExcel}>
-                <Text style={styles.filterChipTextActive}>📊 Excel</Text>
+              <TouchableOpacity style={[styles.excelMiniBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={shareOrdersExcel}>
+                <AppIcon name="bar-chart" size={13} color={Colors.white} />
+                <Text style={styles.filterChipTextActive}>Excel</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -354,8 +356,14 @@ export default function AdminOrdersScreen({ navigation }) {
                       <Text style={styles.statusText}>{o.status}</Text>
                     </View>
                   </View>
-                  <Text style={styles.clientText}>🏢 {o.client_name} · 👤 {o.member_name}</Text>
-                  <Text style={styles.dateText}>📅 {fmtDate(o.order_date)} · 🕐 {o.order_time}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 2 }}>
+                    <AppIcon name="user" size={13} color={Colors.primary} />
+                    <Text style={[styles.clientText, { marginBottom: 0 }]}>{o.client_name} · {o.member_name}</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 }}>
+                    <AppIcon name="calendar" size={13} color={Colors.subtext} />
+                    <Text style={[styles.dateText, { marginBottom: 0 }]}>{fmtDate(o.order_date)} · {o.order_time}</Text>
+                  </View>
                   <Text style={styles.totalText}>{money(o.total_amount)}</Text>
                   <View style={styles.orderActions}>
                     <TouchableOpacity style={[styles.qrBtn, styles.inlineBtn]} onPress={() => setQrOrder(o)}>
@@ -398,8 +406,9 @@ export default function AdminOrdersScreen({ navigation }) {
                   Show this QR at the Kitchen counter on {fmtDate(qrOrder.order_date)} ({qrOrder.order_time})
                 </Text>
                 <View style={styles.orderActions}>
-                  <TouchableOpacity style={styles.pdfBtn} onPress={() => shareInvoicePdf(qrOrder)}>
-                    <Text style={styles.actionBtnText}>📄 Invoice PDF</Text>
+                  <TouchableOpacity style={[styles.pdfBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]} onPress={() => shareInvoicePdf(qrOrder)}>
+                    <AppIcon name="file-text" size={15} color={Colors.white} />
+                    <Text style={styles.actionBtnText}>Invoice PDF</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.closeBtn} onPress={() => setQrOrder(null)}>
                     <Text style={styles.actionBtnText}>Close</Text>

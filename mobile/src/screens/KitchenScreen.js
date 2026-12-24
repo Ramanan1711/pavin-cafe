@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import { clearSession } from '../session';
+import AppIcon from '../components/AppIcon';
 
 const fmtIST = (date, opts) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', ...opts }).format(date);
 const formatPickupDate = (value) =>
@@ -417,13 +418,16 @@ export default function KitchenScreen({ navigation }) {
                 style={styles.hidHiddenInput}
               />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.clearKotBtn} onPress={clearKOTs}>
-              <Text style={styles.clearKotText}>🗑️ Clear KOTs</Text>
+            <TouchableOpacity style={[styles.clearKotBtn, { flexDirection: 'row', alignItems: 'center', gap: 5 }]} onPress={clearKOTs}>
+              <AppIcon name="trash" size={14} color={Colors.white} />
+              <Text style={styles.clearKotText}>Clear KOTs</Text>
             </TouchableOpacity>
           </View>
           {orders.length === 0 ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyIcon}>✅</Text>
+              <View style={{ marginBottom: 10 }}>
+                <AppIcon name="check-circle" size={44} color={Colors.success} />
+              </View>
               <Text style={styles.emptyText}>No active orders</Text>
             </View>
           ) : (
@@ -445,8 +449,9 @@ export default function KitchenScreen({ navigation }) {
                       </View>
                     )}
                     {!!order.slot_name && (
-                      <View style={styles.slotBadge}>
-                        <Text style={styles.slotText}>🕐 {order.slot_name}</Text>
+                      <View style={[styles.slotBadge, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                        <AppIcon name="clock" size={11} color={Colors.primary} />
+                        <Text style={styles.slotText}>{order.slot_name}</Text>
                       </View>
                     )}
                   </View>
@@ -466,8 +471,9 @@ export default function KitchenScreen({ navigation }) {
                     </TouchableOpacity>
                   )}
                   {order.status === 'preparing' && (
-                    <TouchableOpacity style={styles.readyBtn} onPress={() => updateStatus(order.id, 'ready')}>
-                      <Text style={styles.actionBtnText}>✅ Ready</Text>
+                    <TouchableOpacity style={[styles.readyBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]} onPress={() => updateStatus(order.id, 'ready')}>
+                      <AppIcon name="check-circle" size={15} color={Colors.white} />
+                      <Text style={styles.actionBtnText}>Ready</Text>
                     </TouchableOpacity>
                   )}
                   {order.status === 'ready' && (
@@ -490,7 +496,9 @@ export default function KitchenScreen({ navigation }) {
           <Text style={styles.sectionLabel}>Tomorrow's pre-order groups</Text>
           {groups.length === 0 ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyIcon}>📦</Text>
+              <View style={{ marginBottom: 10 }}>
+                <AppIcon name="box" size={44} color={Colors.light} />
+              </View>
               <Text style={styles.emptyText}>No pre-order groups scheduled for tomorrow</Text>
             </View>
           ) : (
@@ -516,14 +524,17 @@ export default function KitchenScreen({ navigation }) {
               {!summaryLoading && !!summary && (
                 <>
                   <View style={styles.downloadBar}>
-                    <TouchableOpacity style={styles.pdfBtn} disabled={exporting} onPress={() => sharePdf(false)}>
-                      <Text style={styles.pdfBtnText}>📄 Summary PDF</Text>
+                    <TouchableOpacity style={[styles.pdfBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }]} disabled={exporting} onPress={() => sharePdf(false)}>
+                      <AppIcon name="file-text" size={14} color={Colors.white} />
+                      <Text style={styles.pdfBtnText}>Summary PDF</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.pdfBtn} disabled={exporting} onPress={() => sharePdf(true)}>
-                      <Text style={styles.pdfBtnText}>📄 Full List PDF</Text>
+                    <TouchableOpacity style={[styles.pdfBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }]} disabled={exporting} onPress={() => sharePdf(true)}>
+                      <AppIcon name="file-text" size={14} color={Colors.white} />
+                      <Text style={styles.pdfBtnText}>Full List PDF</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.excelBtn} disabled={exporting} onPress={shareExcel}>
-                      <Text style={styles.pdfBtnText}>📊 Excel</Text>
+                    <TouchableOpacity style={[styles.excelBtn, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }]} disabled={exporting} onPress={shareExcel}>
+                      <AppIcon name="bar-chart" size={14} color={Colors.white} />
+                      <Text style={styles.pdfBtnText}>Excel</Text>
                     </TouchableOpacity>
                   </View>
 
