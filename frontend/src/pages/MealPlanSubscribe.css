@@ -619,6 +619,49 @@
   border-color: #e53935;
 }
 
+.mps-wallet-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1.5px solid #c5e2e7;
+  background: #f5fbfc;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.mps-wallet-check.is-checked {
+  border-color: #15803d;
+  background: #f0fdf4;
+}
+
+.mps-wallet-check input[type='checkbox'] {
+  margin-top: 3px;
+  width: 17px;
+  height: 17px;
+  accent-color: #15803d;
+  cursor: pointer;
+}
+
+.mps-wallet-check-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mps-wallet-check-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0e3b43;
+}
+
+.mps-wallet-check-sub {
+  font-size: 12px;
+  color: #4f7279;
+}
+
 .mps-breakdown {
   margin-top: 18px;
   padding: 14px;

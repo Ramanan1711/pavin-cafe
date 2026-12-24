@@ -44,6 +44,7 @@ export default function MealPlanSubscribe() {
     name: false, email: false, phone: false, phase: false, pis_id: false, floor: false,
   });
   const [subscribing, setSubscribing] = useState(false);
+  const [useWallet, setUseWallet] = useState(false);
   const [floors, setFloors] = useState([]);
 
   const [mySubs, setMySubs] = useState([]);
@@ -108,14 +109,17 @@ export default function MealPlanSubscribe() {
     setFormErrors({
       name: false, email: false, phone: false, phase: false, pis_id: false, floor: false,
     });
+    setUseWallet(false);
     loadWallet();
   };
 
   const totalCost = subscribeFor ? Number(subscribeFor.customer_price_per_day) * subscribeFor.total_days : 0;
   const walletBalance = Number(wallet.balance || 0);
+  const walletAvailable = Number(wallet.available_balance ?? Math.max(walletBalance, 0));
   const walletDebt = walletBalance < 0 ? Number(Math.abs(walletBalance).toFixed(2)) : 0;
-  const walletToUse = 0;
-  const payNow = Number((totalCost + walletDebt).toFixed(2));
+  const maxWalletUse = walletAvailable > 0 ? Number(Math.min(walletAvailable, totalCost).toFixed(2)) : 0;
+  const walletToUse = useWallet ? maxWalletUse : 0;
+  const payNow = Number(Math.max(0, totalCost + walletDebt - walletToUse).toFixed(2));
 
   const doSubscribe = async () => {
     const { name, email, phone, phase, pis_id, floor } = employeeForm;
@@ -578,6 +582,27 @@ export default function MealPlanSubscribe() {
               ))}
             </select>
 
+            {maxWalletUse > 0 && (
+              <label className={`mps-wallet-check ${useWallet ? 'is-checked' : ''}`}>
+                <input
+                  type="checkbox"
+                  checked={useWallet}
+                  onChange={(e) => setUseWallet(e.target.checked)}
+                />
+                <div className="mps-wallet-check-body">
+                  <span className="mps-wallet-check-title">
+                    Use available wallet balance (₹{walletAvailable.toFixed(2)})
+                  </span>
+                  <span className="mps-wallet-check-sub">
+                    Apply ₹{maxWalletUse.toFixed(2)} toward this plan
+                    {walletBalance > walletAvailable
+                      ? ` · ₹${(walletBalance - walletAvailable).toFixed(2)} reserved for active plan`
+                      : ''}
+                  </span>
+                </div>
+              </label>
+            )}
+
             <div className="mps-breakdown">
               <div className="mps-breakdown-row"><span>Plan cost</span><span>₹{totalCost.toFixed(2)}</span></div>
               {walletDebt > 0 && (
@@ -586,13 +611,19 @@ export default function MealPlanSubscribe() {
                   <span>+₹{walletDebt.toFixed(2)}</span>
                 </div>
               )}
+              {walletToUse > 0 && (
+                <div className="mps-breakdown-row" style={{ color: '#15803d', fontWeight: 700 }}>
+                  <span>Wallet used</span>
+                  <span>-₹{walletToUse.toFixed(2)}</span>
+                </div>
+              )}
               <div className="mps-breakdown-row mps-breakdown-total"><span>Pay now</span><span>₹{payNow.toFixed(2)}</span></div>
             </div>
 
             <div className="mps-modal-actions">
               <button type="button" className="mps-cancel-btn" onClick={() => setSubscribeFor(null)} disabled={subscribing}>Cancel</button>
               <button type="button" className="mps-pay-btn" onClick={doSubscribe} disabled={subscribing}>
-                {subscribing ? 'Processing...' : 'Proceed to Payment'}
+                {subscribing ? 'Processing...' : (payNow === 0 ? 'Activate with Wallet' : 'Proceed to Payment')}
               </button>
             </div>
           </div>
