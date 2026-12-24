@@ -13,10 +13,15 @@ import {
   ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useAudioPlayer } from 'expo-audio';
 import API from '../api';
 import { Colors } from '../colors';
 import { clearSession } from '../session';
 import AppIcon from '../components/AppIcon';
+
+const TV_PROMO_VIDEO = require('../../assets/sorgavasal-tv.mp4');
+const TV_CHIME_AUDIO = require('../../assets/tv-chime.wav');
 
 const REFRESH_MS = 5000;
 const PAGE_SIZE = 8;
@@ -69,7 +74,16 @@ export default function TVDisplayScreen({ navigation }) {
   const [now, setNow] = useState(() => new Date());
   const [connIssue, setConnIssue] = useState(false);
   const [pageIdx, setPageIdx] = useState(0);
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const loadedOnce = useRef(false);
+  const knownReadyIds = useRef(new Set());
+
+  const videoPlayer = useVideoPlayer(TV_PROMO_VIDEO, (player) => {
+    player.loop = true;
+    player.muted = true;
+    player.play();
+  });
+  const chimePlayer = useAudioPlayer(TV_CHIME_AUDIO);
 
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -80,7 +94,22 @@ export default function TVDisplayScreen({ navigation }) {
   const fetchOrders = useCallback(async () => {
     try {
       const res = await API.get('/tv/orders');
-      setOrders(Array.isArray(res.data) ? res.data : []);
+      const nextOrders = Array.isArray(res.data) ? res.data : [];
+      const nextReadyIds = new Set(nextOrders.filter((o) => o.status === 'ready').map((o) => o.id));
+      let hasNewReady = false;
+      if (loadedOnce.current) {
+        nextReadyIds.forEach((id) => {
+          if (!knownReadyIds.current.has(id)) hasNewReady = true;
+        });
+      }
+      knownReadyIds.current = nextReadyIds;
+      setOrders(nextOrders);
+      if (hasNewReady && soundEnabled) {
+        try {
+          chimePlayer.seekTo(0);
+          chimePlayer.play();
+        } catch {}
+      }
       setConnIssue(false);
       loadedOnce.current = true;
     } catch (err) {
@@ -95,7 +124,7 @@ export default function TVDisplayScreen({ navigation }) {
       }
       setConnIssue(true);
     }
-  }, [navigation]);
+  }, [navigation, soundEnabled, chimePlayer]);
 
   useEffect(() => {
     fetchOrders();
@@ -219,6 +248,11 @@ export default function TVDisplayScreen({ navigation }) {
             </View>
 
             <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={[styles.chimeBtn, !soundEnabled && styles.chimeBtnMuted]}
+                onPress={() => setSoundEnabled((v) => !v)}>
+                <Text style={styles.actionText}>{soundEnabled ? 'Chime On' : 'Muted'}</Text>
+              </TouchableOpacity>
               <TouchableOpacity style={styles.clearBtn} onPress={clearKOTs}>
                 <Text style={styles.actionText}>Clear</Text>
               </TouchableOpacity>
@@ -329,6 +363,22 @@ export default function TVDisplayScreen({ navigation }) {
         </ScrollView>
       )}
 
+      {/* ── Bottom Promo Video Strip (expands cleanly on idle) ── */}
+      <View style={[styles.videoDock, readyOrders.length === 0 && styles.videoDockHero]}>
+        <VideoView
+          player={videoPlayer}
+          style={styles.videoView}
+          contentFit="contain"
+          nativeControls={false}
+          allowsFullscreen={false}
+          allowsPictureInPicture={false}
+        />
+        <View style={styles.videoPill}>
+          <View style={styles.videoPillDot} />
+          <Text style={styles.videoPillText}>SORGAVASAL · PAVIN CAFETERIA</Text>
+        </View>
+      </View>
+
       {/* ── Bottom Live Board Ticker ── */}
       <View style={[styles.tickerBar, { paddingBottom: Math.max(insets.bottom, 6) }]}>
         <View style={styles.tickerBadge}>
@@ -390,6 +440,18 @@ const styles = StyleSheet.create({
   clock: { fontSize: 15, fontWeight: '800', color: Colors.white },
   date: { fontSize: 10.5, color: '#b7dce2' },
   headerActions: { flexDirection: 'row', gap: 6 },
+  chimeBtn: {
+    backgroundColor: 'rgba(22, 163, 74, 0.24)',
+    borderWidth: 1,
+    borderColor: 'rgba(74, 222, 128, 0.55)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  chimeBtnMuted: {
+    backgroundColor: 'rgba(148, 163, 184, 0.18)',
+    borderColor: 'rgba(203, 213, 225, 0.35)',
+  },
   clearBtn: {
     backgroundColor: 'rgba(229,57,53,0.2)',
     borderWidth: 1,
@@ -486,6 +548,39 @@ const styles = StyleSheet.create({
   pagerDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(214,236,244,0.28)' },
   pagerDotActive: { width: 22, backgroundColor: '#5eead4' },
   pagerText: { color: '#b7dce2', fontSize: 11, fontWeight: '800', marginLeft: 4, letterSpacing: 0.8 },
+
+  videoDock: {
+    height: 148,
+    backgroundColor: '#051a1f',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(195,233,239,0.2)',
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  videoDockHero: {
+    height: 230,
+  },
+  videoView: {
+    width: '100%',
+    height: '100%',
+  },
+  videoPill: {
+    position: 'absolute',
+    top: 8,
+    left: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(7,33,38,0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(195,233,239,0.28)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  videoPillDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#5eead4' },
+  videoPillText: { fontSize: 10, fontWeight: '800', color: '#e2f4f7', letterSpacing: 0.6 },
 
   tickerBar: {
     flexDirection: 'row',

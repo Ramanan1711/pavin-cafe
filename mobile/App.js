@@ -1,7 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import {
+  useFonts,
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+} from '@expo-google-fonts/plus-jakarta-sans';
 import { getToken, getUser, homeRouteFor } from './src/session';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import LoginScreen from './src/screens/LoginScreen';
@@ -82,6 +90,26 @@ class ErrorBoundary extends React.Component {
 
 export default function App() {
   const [initialRoute, setInitialRoute] = useState(null);
+  const [fontsLoaded] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
+  });
+
+  useEffect(() => {
+    if (!fontsLoaded) return;
+    // Apply Plus Jakarta Sans as default font family without overriding explicit font styles.
+    if (Text.defaultProps == null) Text.defaultProps = {};
+    if (!Text.defaultProps.style) {
+      Text.defaultProps.style = { fontFamily: 'PlusJakartaSans_400Regular' };
+    }
+    if (TextInput.defaultProps == null) TextInput.defaultProps = {};
+    if (!TextInput.defaultProps.style) {
+      TextInput.defaultProps.style = { fontFamily: 'PlusJakartaSans_400Regular' };
+    }
+  }, [fontsLoaded]);
 
   useEffect(() => {
     checkLogin();
@@ -98,7 +126,7 @@ export default function App() {
     }
   };
 
-  if (!initialRoute) {
+  if (!initialRoute || !fontsLoaded) {
     return (
       <SafeAreaProvider>
         <View style={{ flex: 1, backgroundColor: Colors.dark }} />
