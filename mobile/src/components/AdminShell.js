@@ -45,6 +45,10 @@ const NAV_SECTIONS = [
     items: [
       { route: 'QuantityControl', label: 'Quantity Control', icon: 'layers-outline' },
       { route: 'Customers', label: 'Customers', icon: 'people-outline' },
+      { route: 'AdminTickets', label: 'Support Tickets', icon: 'chatbubbles-outline' },
+      { route: 'RoleManagement', label: 'Role Management', icon: 'shield-checkmark-outline' },
+      { route: 'Inventory', label: 'Inventory', icon: 'clipboard-outline' },
+      { route: 'Payroll', label: 'Payroll', icon: 'clipboard-outline' },
     ],
   },
 ];

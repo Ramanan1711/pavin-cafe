@@ -155,7 +155,7 @@ export default function LoginScreen({ navigation }) {
         <Text style={styles.guestButtonText}>Browse Menu as Guest</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity style={authStyles.policyLink} onPress={() => Linking.openURL(PRIVACY_URL)}>
+      <TouchableOpacity style={authStyles.policyLink} onPress={() => navigation.navigate('PrivacyPolicy')}>
         <Text style={authStyles.policyLinkText}>Privacy Policy</Text>
       </TouchableOpacity>
     </AuthShell>

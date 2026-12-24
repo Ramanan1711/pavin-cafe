@@ -23,6 +23,11 @@ import CustomersScreen from './src/screens/CustomersScreen';
 import PreorderAdminScreen from './src/screens/PreorderAdminScreen';
 import QuantityControlScreen from './src/screens/QuantityControlScreen';
 import TVDisplayScreen from './src/screens/TVDisplayScreen';
+import SupportTicketsScreen from './src/screens/SupportTicketsScreen';
+import AdminTicketsScreen from './src/screens/AdminTicketsScreen';
+import RoleManagementScreen from './src/screens/RoleManagementScreen';
+import ComingSoonScreen from './src/screens/ComingSoonScreen';
+import PrivacyPolicyScreen from './src/screens/PrivacyPolicyScreen';
 import { Colors } from './src/colors';
 import withRoleGate from './src/roleGate';
 import MealPlanScreen from './src/screens/MealPlanScreen';
@@ -125,6 +130,32 @@ export default function App() {
             <Stack.Screen name="QuantityControl" component={AdminOnly(QuantityControlScreen)} />
             <Stack.Screen name="TVDisplay" component={TvOnly(TVDisplayScreen)} />
             <Stack.Screen name="MealPlan" component={CustomerOnly(MealPlanScreen)} />
+            <Stack.Screen name="SupportTickets" component={CustomerOnly(SupportTicketsScreen)} />
+            <Stack.Screen name="AdminTickets" component={AdminOnly(AdminTicketsScreen)} />
+            <Stack.Screen name="RoleManagement" component={AdminOnly(RoleManagementScreen)} />
+            <Stack.Screen
+              name="Inventory"
+              component={AdminOnly(ComingSoonScreen)}
+              initialParams={{
+                activeRoute: 'Inventory',
+                title: 'Inventory Management',
+                subtitle: 'Stock tracking, weekly purchase expenses, and kitchen prep usage are currently in development.',
+                icon: 'clipboard-outline',
+                features: ['Weekly Purchases', 'Meat / Grocery Expenses', 'Food Preparing Logs', 'Quantity Remaining'],
+              }}
+            />
+            <Stack.Screen
+              name="Payroll"
+              component={AdminOnly(ComingSoonScreen)}
+              initialParams={{
+                activeRoute: 'Payroll',
+                title: 'Payroll Management',
+                subtitle: 'Staff attendance, salary processing, advances, and payslip generation will be available here soon.',
+                icon: 'clipboard-outline',
+                features: ['Staff Attendance', 'Salary Calculation', 'Advances & Deductions', 'Monthly Payslips'],
+              }}
+            />
+            <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
           </Stack.Navigator>
         </NavigationContainer>
         <Toast />

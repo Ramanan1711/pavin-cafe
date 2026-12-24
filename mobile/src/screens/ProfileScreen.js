@@ -144,6 +144,22 @@ export default function ProfileScreen({ navigation }) {
           <Ionicons name="chevron-forward" size={18} color={Colors.light} />
         </TouchableOpacity>
 
+        <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('SupportTickets')}>
+          <View style={styles.rowIconBadge}>
+            <Ionicons name="chatbubble-ellipses-outline" size={18} color={Colors.primary} />
+          </View>
+          <Text style={styles.rowLabel}>Help &amp; Support Tickets</Text>
+          <Ionicons name="chevron-forward" size={18} color={Colors.light} />
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('PrivacyPolicy')}>
+          <View style={styles.rowIconBadge}>
+            <Ionicons name="shield-checkmark-outline" size={18} color={Colors.primary} />
+          </View>
+          <Text style={styles.rowLabel}>Privacy Policy</Text>
+          <Ionicons name="chevron-forward" size={18} color={Colors.light} />
+        </TouchableOpacity>
+
         <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('ForgotPassword')}>
           <View style={styles.rowIconBadge}>
             <Ionicons name="key-outline" size={18} color={Colors.primary} />
