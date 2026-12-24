@@ -16,9 +16,39 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import API from '../api';
 import { Colors } from '../colors';
 import AdminShell from '../components/AdminShell';
+
+const MAX_IMAGE_DATA_LENGTH = 3 * 1024 * 1024;
+
+async function pickSupportImage() {
+  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) {
+    Alert.alert('Permission Needed', 'Please allow photo library access to attach a screenshot.');
+    return null;
+  }
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsEditing: false,
+    quality: 0.65,
+    base64: true,
+  });
+  if (result.canceled || !result.assets?.[0]) return null;
+  const asset = result.assets[0];
+  if (!asset.base64) return null;
+  const mime = (asset.mimeType || 'image/jpeg').toLowerCase();
+  const safeMime = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(mime)
+    ? mime
+    : 'image/jpeg';
+  const dataUrl = `data:${safeMime};base64,${asset.base64}`;
+  if (dataUrl.length > MAX_IMAGE_DATA_LENGTH) {
+    Alert.alert('Image Too Large', 'Please pick a screenshot under 2 MB.');
+    return null;
+  }
+  return dataUrl;
+}
 
 const STATUS_TABS = [
   { id: 'all', label: 'All' },
@@ -64,6 +94,7 @@ export default function AdminTicketsScreen({ navigation }) {
   const [messages, setMessages] = useState([]);
   const [threadLoading, setThreadLoading] = useState(false);
   const [replyText, setReplyText] = useState('');
+  const [replyImage, setReplyImage] = useState(null);
   const [sendingReply, setSendingReply] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
@@ -94,6 +125,7 @@ export default function AdminTicketsScreen({ navigation }) {
     setSelectedTicket(ticket);
     setMessages([]);
     setReplyText('');
+    setReplyImage(null);
     setThreadLoading(true);
     try {
       const res = await API.get(`/tickets/${ticket.id}`);
@@ -123,11 +155,15 @@ export default function AdminTicketsScreen({ navigation }) {
   const handleReply = async () => {
     if (!selectedTicket) return;
     const clean = replyText.trim();
-    if (!clean) return;
+    if (!clean && !replyImage) return;
     setSendingReply(true);
     try {
-      const res = await API.post(`/tickets/${selectedTicket.id}/messages`, { message: clean });
+      const res = await API.post(`/tickets/${selectedTicket.id}/messages`, {
+        message: clean || null,
+        image_data: replyImage || null,
+      });
       setReplyText('');
+      setReplyImage(null);
       if (res.data?.ticket) setSelectedTicket((prev) => ({ ...prev, ...res.data.ticket }));
       if (res.data?.message) setMessages((prev) => [...prev, res.data.message]);
       loadTickets(true);
@@ -354,7 +390,23 @@ export default function AdminTicketsScreen({ navigation }) {
                   )}
                 </ScrollView>
 
+                {!!replyImage && (
+                  <View style={styles.replyImgPreviewRow}>
+                    <Image source={{ uri: replyImage }} style={styles.replyImgThumb} resizeMode="cover" />
+                    <TouchableOpacity onPress={() => setReplyImage(null)} style={styles.replyImgRemove}>
+                      <Ionicons name="close-circle" size={20} color="#dc2626" />
+                    </TouchableOpacity>
+                  </View>
+                )}
                 <View style={styles.replyBar}>
+                  <TouchableOpacity
+                    style={styles.attachIconBtn}
+                    onPress={async () => {
+                      const img = await pickSupportImage();
+                      if (img) setReplyImage(img);
+                    }}>
+                    <Ionicons name="image-outline" size={20} color={Colors.primary} />
+                  </TouchableOpacity>
                   <TextInput
                     style={styles.replyInput}
                     placeholder="Reply to customer…"
@@ -364,9 +416,9 @@ export default function AdminTicketsScreen({ navigation }) {
                     multiline
                   />
                   <TouchableOpacity
-                    style={[styles.sendBtn, (!replyText.trim() || sendingReply) && { opacity: 0.5 }]}
+                    style={[styles.sendBtn, ((!replyText.trim() && !replyImage) || sendingReply) && { opacity: 0.5 }]}
                     onPress={handleReply}
-                    disabled={!replyText.trim() || sendingReply}>
+                    disabled={(!replyText.trim() && !replyImage) || sendingReply}>
                     <Ionicons name="send" size={18} color={Colors.white} />
                   </TouchableOpacity>
                 </View>
@@ -556,6 +608,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  attachIconBtn: {
+    width: 40,
+    height: 42,
+    borderRadius: 11,
+    backgroundColor: '#e6f3f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  replyImgPreviewRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 6 },
+  replyImgThumb: { width: 54, height: 54, borderRadius: 8, borderWidth: 1, borderColor: Colors.border },
+  replyImgRemove: { padding: 2 },
   imgViewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
   imgClose: { position: 'absolute', right: 16, zIndex: 10, padding: 6 },
   imgFull: { width: '94%', height: '80%' },

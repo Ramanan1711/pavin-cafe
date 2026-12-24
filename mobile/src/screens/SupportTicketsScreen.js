@@ -17,8 +17,41 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import API from '../api';
 import { Colors } from '../colors';
+
+const MAX_IMAGE_DATA_LENGTH = 3 * 1024 * 1024;
+
+async function pickSupportImage() {
+  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) {
+    Alert.alert('Permission Needed', 'Please allow photo library access to attach a screenshot.');
+    return null;
+  }
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsEditing: false,
+    quality: 0.65,
+    base64: true,
+  });
+  if (result.canceled || !result.assets?.[0]) return null;
+  const asset = result.assets[0];
+  if (!asset.base64) {
+    Alert.alert('Error', 'Could not read image data. Please try another photo.');
+    return null;
+  }
+  const mime = (asset.mimeType || 'image/jpeg').toLowerCase();
+  const safeMime = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(mime)
+    ? mime
+    : 'image/jpeg';
+  const dataUrl = `data:${safeMime};base64,${asset.base64}`;
+  if (dataUrl.length > MAX_IMAGE_DATA_LENGTH) {
+    Alert.alert('Image Too Large', 'Please pick a screenshot under 2 MB.');
+    return null;
+  }
+  return dataUrl;
+}
 
 const CATEGORIES = ['Wallet', 'Meal Plan', 'Payment', 'Order', 'Other'];
 
@@ -54,6 +87,7 @@ export default function SupportTicketsScreen({ navigation }) {
   const [subject, setSubject] = useState('');
   const [referenceId, setReferenceId] = useState('');
   const [message, setMessage] = useState('');
+  const [createImage, setCreateImage] = useState(null);
   const [creating, setCreating] = useState(false);
 
   // Detail / thread modal
@@ -61,6 +95,7 @@ export default function SupportTicketsScreen({ navigation }) {
   const [messages, setMessages] = useState([]);
   const [threadLoading, setThreadLoading] = useState(false);
   const [replyText, setReplyText] = useState('');
+  const [replyImage, setReplyImage] = useState(null);
   const [sendingReply, setSendingReply] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
 
@@ -86,6 +121,7 @@ export default function SupportTicketsScreen({ navigation }) {
     setSelectedTicket(ticket);
     setMessages([]);
     setReplyText('');
+    setReplyImage(null);
     setThreadLoading(true);
     try {
       const res = await API.get(`/tickets/${ticket.id}`);
@@ -104,8 +140,8 @@ export default function SupportTicketsScreen({ navigation }) {
     if (cleanSubject.length < 3) {
       return Alert.alert('Required', 'Please enter a short subject (at least 3 characters).');
     }
-    if (!cleanMsg) {
-      return Alert.alert('Required', 'Please describe your issue.');
+    if (!cleanMsg && !createImage) {
+      return Alert.alert('Required', 'Please describe your issue or attach a screenshot.');
     }
     setCreating(true);
     try {
@@ -113,13 +149,15 @@ export default function SupportTicketsScreen({ navigation }) {
         category,
         subject: cleanSubject,
         reference_id: referenceId.trim() || null,
-        message: cleanMsg,
+        message: cleanMsg || null,
+        image_data: createImage || null,
       });
       setCreateOpen(false);
       setCategory('Order');
       setSubject('');
       setReferenceId('');
       setMessage('');
+      setCreateImage(null);
       await loadTickets();
       if (res.data?.ticket) {
         setSelectedTicket(res.data.ticket);
@@ -136,11 +174,15 @@ export default function SupportTicketsScreen({ navigation }) {
   const handleReply = async () => {
     if (!selectedTicket) return;
     const clean = replyText.trim();
-    if (!clean) return;
+    if (!clean && !replyImage) return;
     setSendingReply(true);
     try {
-      const res = await API.post(`/tickets/${selectedTicket.id}/messages`, { message: clean });
+      const res = await API.post(`/tickets/${selectedTicket.id}/messages`, {
+        message: clean || null,
+        image_data: replyImage || null,
+      });
       setReplyText('');
+      setReplyImage(null);
       if (res.data?.ticket) setSelectedTicket(res.data.ticket);
       if (res.data?.message) setMessages((prev) => [...prev, res.data.message]);
       loadTickets(true);
@@ -325,12 +367,25 @@ export default function SupportTicketsScreen({ navigation }) {
                 onChangeText={setMessage}
               />
 
-              <View style={styles.noteBox}>
-                <Ionicons name="information-circle-outline" size={16} color={Colors.primary} />
-                <Text style={styles.noteText}>
-                  Need to attach a screenshot? You can also upload screenshots on the web app at sorgavasalmadurai.com/support.
-                </Text>
-              </View>
+              <Text style={styles.label}>Attach Screenshot (Optional)</Text>
+              {createImage ? (
+                <View style={styles.attachPreviewWrap}>
+                  <Image source={{ uri: createImage }} style={styles.attachPreview} resizeMode="cover" />
+                  <TouchableOpacity style={styles.attachRemoveBtn} onPress={() => setCreateImage(null)}>
+                    <Ionicons name="close" size={16} color={Colors.white} />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={styles.attachBtn}
+                  onPress={async () => {
+                    const img = await pickSupportImage();
+                    if (img) setCreateImage(img);
+                  }}>
+                  <Ionicons name="image-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.attachBtnText}>Choose Screenshot from Gallery</Text>
+                </TouchableOpacity>
+              )}
 
               <TouchableOpacity
                 style={[styles.primaryBtn, creating && { opacity: 0.6 }]}
@@ -406,7 +461,23 @@ export default function SupportTicketsScreen({ navigation }) {
                     )}
                   </ScrollView>
 
+                  {!!replyImage && (
+                    <View style={styles.replyImgPreviewRow}>
+                      <Image source={{ uri: replyImage }} style={styles.replyImgThumb} resizeMode="cover" />
+                      <TouchableOpacity onPress={() => setReplyImage(null)} style={styles.replyImgRemove}>
+                        <Ionicons name="close-circle" size={20} color="#dc2626" />
+                      </TouchableOpacity>
+                    </View>
+                  )}
                   <View style={styles.replyBar}>
+                    <TouchableOpacity
+                      style={styles.attachIconBtn}
+                      onPress={async () => {
+                        const img = await pickSupportImage();
+                        if (img) setReplyImage(img);
+                      }}>
+                      <Ionicons name="image-outline" size={20} color={Colors.primary} />
+                    </TouchableOpacity>
                     <TextInput
                       style={styles.replyInput}
                       placeholder={selectedTicket.status === 'resolved' ? 'Reply to reopen ticket…' : 'Write a reply…'}
@@ -416,9 +487,9 @@ export default function SupportTicketsScreen({ navigation }) {
                       multiline
                     />
                     <TouchableOpacity
-                      style={[styles.sendBtn, (!replyText.trim() || sendingReply) && { opacity: 0.5 }]}
+                      style={[styles.sendBtn, ((!replyText.trim() && !replyImage) || sendingReply) && { opacity: 0.5 }]}
                       onPress={handleReply}
-                      disabled={!replyText.trim() || sendingReply}>
+                      disabled={(!replyText.trim() && !replyImage) || sendingReply}>
                       <Ionicons name="send" size={18} color={Colors.white} />
                     </TouchableOpacity>
                   </View>
@@ -655,6 +726,43 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  attachBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    borderRadius: 11,
+    borderWidth: 1.2,
+    borderStyle: 'dashed',
+    borderColor: Colors.medium,
+    backgroundColor: '#f2f9fa',
+  },
+  attachBtnText: { fontSize: 13.5, fontWeight: '700', color: Colors.primary },
+  attachPreviewWrap: { position: 'relative', alignSelf: 'flex-start', marginTop: 4 },
+  attachPreview: { width: 120, height: 120, borderRadius: 12, borderWidth: 1, borderColor: Colors.border },
+  attachRemoveBtn: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#dc2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  attachIconBtn: {
+    width: 40,
+    height: 42,
+    borderRadius: 11,
+    backgroundColor: '#e6f3f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  replyImgPreviewRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 6 },
+  replyImgThumb: { width: 54, height: 54, borderRadius: 8, borderWidth: 1, borderColor: Colors.border },
+  replyImgRemove: { padding: 2 },
   imgViewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
   imgClose: { position: 'absolute', right: 16, zIndex: 10, padding: 6 },
   imgFull: { width: '94%', height: '80%' },

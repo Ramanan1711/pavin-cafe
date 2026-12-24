@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
 import { getUser, clearSession } from '../session';
+import AppIcon from '../components/AppIcon';
 
 export default function ProfileScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -69,7 +70,7 @@ export default function ProfileScreen({ navigation }) {
         rating: fbRating,
         comment: fbComment.trim(),
       });
-      Alert.alert('Thank you! ⭐', 'Your subsidy meal feedback has been submitted.');
+      Alert.alert('Thank you!', 'Your subsidy meal feedback has been submitted.');
       setFbComment('');
       setFbRating(5);
       const fbRes = await API.get('/feedback/subsidy/my').catch(() => ({ data: [] }));
@@ -179,11 +180,12 @@ export default function ProfileScreen({ navigation }) {
         <View style={styles.dangerZone}>
           <Text style={styles.dangerTitle}>DANGER ZONE</Text>
           <TouchableOpacity
-            style={[styles.deleteAccountBtn, deleting && { opacity: 0.5 }]}
+            style={[styles.deleteAccountBtn, { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 }, deleting && { opacity: 0.5 }]}
             onPress={confirmDeleteAccount}
             disabled={deleting}>
+            <AppIcon name="trash" size={16} color="#dc2626" />
             <Text style={styles.deleteAccountText}>
-              {deleting ? 'Deleting…' : '🗑️  Delete My Account'}
+              {deleting ? 'Deleting…' : 'Delete My Account'}
             </Text>
           </TouchableOpacity>
           <Text style={styles.dangerNote}>
@@ -205,7 +207,10 @@ export default function ProfileScreen({ navigation }) {
           <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 18 }]}>
             <View style={styles.modalHandle} />
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              <Text style={styles.modalTitle}>⭐ Subsidy Meal Feedback</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                <AppIcon name="star" size={19} color={Colors.primary} />
+                <Text style={[styles.modalTitle, { marginBottom: 0 }]}>Subsidy Meal Feedback</Text>
+              </View>
               <Text style={styles.modalSub}>
                 Share your feedback on our subsidized meal service.
               </Text>
