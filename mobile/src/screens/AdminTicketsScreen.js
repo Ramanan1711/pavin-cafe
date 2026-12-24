@@ -13,6 +13,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -81,6 +82,7 @@ function fmtDateTime(val) {
 
 export default function AdminTicketsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
+  const { width: winW, height: winH } = useWindowDimensions();
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -313,7 +315,10 @@ export default function AdminTicketsScreen({ navigation }) {
         visible={!!selectedTicket}
         animationType="slide"
         transparent
-        onRequestClose={() => setSelectedTicket(null)}>
+        onRequestClose={() => {
+          if (previewImage) setPreviewImage(null);
+          else setSelectedTicket(null);
+        }}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.modalOverlay}>
@@ -332,7 +337,7 @@ export default function AdminTicketsScreen({ navigation }) {
                       <Text style={styles.refText}>Reference: {selectedTicket.reference_id}</Text>
                     )}
                   </View>
-                  <TouchableOpacity onPress={() => setSelectedTicket(null)}>
+                  <TouchableOpacity onPress={() => { setPreviewImage(null); setSelectedTicket(null); }}>
                     <Ionicons name="close" size={24} color={Colors.subtext} />
                   </TouchableOpacity>
                 </View>
@@ -359,7 +364,10 @@ export default function AdminTicketsScreen({ navigation }) {
                   })}
                 </View>
 
-                <ScrollView style={styles.threadScroll} showsVerticalScrollIndicator={false}>
+                <ScrollView
+                  style={styles.threadScroll}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}>
                   {threadLoading ? (
                     <ActivityIndicator size="large" color={Colors.primary} style={{ marginVertical: 28 }} />
                   ) : messages.length === 0 ? (
@@ -376,12 +384,19 @@ export default function AdminTicketsScreen({ navigation }) {
                           </Text>
                           {!!m.message && <Text style={styles.msgText}>{m.message}</Text>}
                           {!!m.image_data && (
-                            <TouchableOpacity onPress={() => setPreviewImage(m.image_data)}>
+                            <TouchableOpacity
+                              activeOpacity={0.85}
+                              onPress={() => setPreviewImage(m.image_data)}
+                              style={styles.msgImageWrap}>
                               <Image
                                 source={{ uri: m.image_data }}
                                 style={styles.msgImage}
                                 resizeMode="cover"
                               />
+                              <View style={styles.msgImageBadge}>
+                                <Ionicons name="expand-outline" size={12} color={Colors.white} />
+                                <Text style={styles.msgImageBadgeText}>Tap to view</Text>
+                              </View>
                             </TouchableOpacity>
                           )}
                         </View>
@@ -392,7 +407,9 @@ export default function AdminTicketsScreen({ navigation }) {
 
                 {!!replyImage && (
                   <View style={styles.replyImgPreviewRow}>
-                    <Image source={{ uri: replyImage }} style={styles.replyImgThumb} resizeMode="cover" />
+                    <TouchableOpacity activeOpacity={0.85} onPress={() => setPreviewImage(replyImage)}>
+                      <Image source={{ uri: replyImage }} style={styles.replyImgThumb} resizeMode="cover" />
+                    </TouchableOpacity>
                     <TouchableOpacity onPress={() => setReplyImage(null)} style={styles.replyImgRemove}>
                       <Ionicons name="close-circle" size={20} color="#dc2626" />
                     </TouchableOpacity>
@@ -426,18 +443,33 @@ export default function AdminTicketsScreen({ navigation }) {
             )}
           </View>
         </KeyboardAvoidingView>
-      </Modal>
 
-      {/* Fullscreen Image Viewer */}
-      <Modal visible={!!previewImage} transparent animationType="fade" onRequestClose={() => setPreviewImage(null)}>
-        <View style={styles.imgViewer}>
-          <TouchableOpacity style={[styles.imgClose, { top: insets.top + 14 }]} onPress={() => setPreviewImage(null)}>
-            <Ionicons name="close" size={26} color={Colors.white} />
-          </TouchableOpacity>
-          {!!previewImage && (
-            <Image source={{ uri: previewImage }} style={styles.imgFull} resizeMode="contain" />
-          )}
-        </View>
+        {/* Fullscreen Attachment Viewer (inside same Modal so iOS/Android never block it) */}
+        {!!previewImage && (
+          <View style={styles.imgViewer}>
+            <TouchableOpacity
+              style={[styles.imgClose, { top: insets.top + 14 }]}
+              onPress={() => setPreviewImage(null)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Ionicons name="close" size={28} color={Colors.white} />
+            </TouchableOpacity>
+            <ScrollView
+              style={{ width: winW, height: winH }}
+              contentContainerStyle={[
+                styles.imgScrollContent,
+                { minHeight: winH, paddingTop: insets.top + 56, paddingBottom: Math.max(insets.bottom, 24) + 24 },
+              ]}
+              maximumZoomScale={3}
+              minimumZoomScale={1}
+              centerContent>
+              <Image
+                source={{ uri: previewImage }}
+                style={{ width: Math.max(200, winW - 24), height: Math.max(260, winH - insets.top - insets.bottom - 120) }}
+                resizeMode="contain"
+              />
+            </ScrollView>
+          </View>
+        )}
       </Modal>
     </AdminShell>
   );
@@ -579,7 +611,21 @@ const styles = StyleSheet.create({
   msgCustomer: { alignSelf: 'flex-start', backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border },
   msgSender: { fontSize: 11, fontWeight: '700', color: Colors.subtext, marginBottom: 4 },
   msgText: { fontSize: 13.5, color: Colors.text, lineHeight: 19 },
-  msgImage: { width: 210, height: 150, borderRadius: 10, marginTop: 8 },
+  msgImageWrap: { position: 'relative', marginTop: 8, borderRadius: 10, overflow: 'hidden' },
+  msgImage: { width: 210, height: 150, borderRadius: 10, backgroundColor: '#e2ecef' },
+  msgImageBadge: {
+    position: 'absolute',
+    bottom: 6,
+    right: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(11,45,51,0.78)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  msgImageBadgeText: { color: Colors.white, fontSize: 10.5, fontWeight: '700' },
   replyBar: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -619,7 +665,32 @@ const styles = StyleSheet.create({
   replyImgPreviewRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 6 },
   replyImgThumb: { width: 54, height: 54, borderRadius: 8, borderWidth: 1, borderColor: Colors.border },
   replyImgRemove: { padding: 2 },
-  imgViewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
-  imgClose: { position: 'absolute', right: 16, zIndex: 10, padding: 6 },
-  imgFull: { width: '94%', height: '80%' },
+  imgViewer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 999,
+    elevation: 999,
+    backgroundColor: 'rgba(0,0,0,0.95)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  imgScrollContent: {
+    flexGrow: 1,
+    width: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 60,
+  },
+  imgClose: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 1000,
+    elevation: 1000,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imgFull: { width: '96%', height: '82%' },
 });
