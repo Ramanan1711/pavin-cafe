@@ -68,6 +68,7 @@ export default function Inventory() {
   const [purchases, setPurchases] = useState([]);
   const [usageLogs, setUsageLogs] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [insights, setInsights] = useState(null);
   const [recipes, setRecipes] = useState([]);
   const [menuLinks, setMenuLinks] = useState([]);
   const [menuSearch, setMenuSearch] = useState('');
@@ -118,13 +119,14 @@ export default function Inventory() {
       if (fromDate) uParams.from = fromDate;
       if (toDate) uParams.to = toDate;
 
-      const [iRes, pRes, uRes, sRes, rRes, mlRes] = await Promise.all([
+      const [iRes, pRes, uRes, sRes, rRes, mlRes, inRes] = await Promise.all([
         API.get('/inventory/items'),
         API.get('/inventory/purchases', { params: pParams }),
         API.get('/inventory/usage', { params: uParams }),
         API.get('/inventory/summary', { params: sumParams }),
         API.get('/inventory/recipes'),
         API.get('/inventory/menu-links'),
+        API.get('/inventory/insights', { params: sumParams }),
       ]);
       setItems(iRes.data || []);
       setPurchases(pRes.data || []);
@@ -132,6 +134,7 @@ export default function Inventory() {
       setSummary(sRes.data || null);
       setRecipes(rRes.data || []);
       setMenuLinks(mlRes.data || []);
+      setInsights(inRes.data || null);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not load inventory data');
     } finally {
@@ -553,6 +556,54 @@ export default function Inventory() {
     doc.save(`Inventory_Expenses_${todayIST()}.pdf`);
   };
 
+  const exportInsightsPDF = () => {
+    if (!insights) return;
+    const pnl = insights.pnl || {};
+    const waste = insights.waste || {};
+    const doc = new jsPDF();
+    doc.setFontSize(17);
+    doc.setTextColor(14, 59, 67);
+    doc.text('Pavin Cafeteria — Profit & Loss Insights Report', 14, 18);
+    doc.setFontSize(10);
+    doc.setTextColor(84, 117, 124);
+    doc.text(
+      `Range: ${fmtDate(insights.range?.from)} to ${fmtDate(insights.range?.to)} | Generated: ${fmtDate(todayIST())}`,
+      14,
+      25
+    );
+
+    autoTable(doc, {
+      startY: 31,
+      head: [['Metric', 'Value', 'Details']],
+      body: [
+        ['Total Revenue', `Rs ${Number(pnl.total_revenue || 0).toFixed(2)}`, `Orders: ${pnl.orders_count || 0} | Admin: ${pnl.admin_count || 0} | Meals: ${pnl.meal_count || 0}`],
+        ['Total Inventory Expense', `Rs ${Number(pnl.total_expense || 0).toFixed(2)}`, `Meat: Rs ${Number(pnl.meat_expense || 0).toFixed(2)} | Grocery: Rs ${Number(pnl.grocery_expense || 0).toFixed(2)}`],
+        ['Net Profit / (Loss)', `Rs ${Number(pnl.net_profit || 0).toFixed(2)}`, `Net Margin: ${Number(pnl.net_margin_pct || 0).toFixed(1)}%`],
+        ['Food Cost %', `${Number(pnl.food_cost_pct || 0).toFixed(1)}%`, 'Target < 40%'],
+        ['Waste Cost Lost', `Rs ${Number(waste.total_loss || 0).toFixed(2)}`, `${waste.entries || 0} entries (${Number(waste.pct_of_expense || 0).toFixed(1)}% of expense)`],
+      ],
+      headStyles: { fillColor: [21, 77, 85] },
+    });
+
+    if (insights.dish_costing && insights.dish_costing.length > 0) {
+      autoTable(doc, {
+        startY: doc.lastAutoTable.finalY + 8,
+        head: [['Menu Item', 'Selling (Rs)', 'Plate Cost (Rs)', 'Profit (Rs)', 'Margin %', 'Food Cost %']],
+        body: insights.dish_costing.map((d) => [
+          d.name,
+          Number(d.selling_price || 0).toFixed(2),
+          Number(d.plate_cost || 0).toFixed(2),
+          Number(d.profit_per_plate || 0).toFixed(2),
+          `${Number(d.margin_pct || 0).toFixed(1)}%`,
+          `${Number(d.food_cost_pct || 0).toFixed(1)}%`,
+        ]),
+        headStyles: { fillColor: [21, 77, 85] },
+      });
+    }
+
+    doc.save(`Inventory_PnL_${todayIST()}.pdf`);
+  };
+
   const selectedPurchaseItem = items.find((i) => String(i.id) === String(purchaseForm.item_id));
   const selectedUsageItem = items.find((i) => String(i.id) === String(usageForm.item_id));
   const computedTotal = purchaseForm.total_expense !== ''
@@ -648,6 +699,10 @@ export default function Inventory() {
               <AppIcon name="bar-chart" size={15} />
               Expense Summary
             </button>
+            <button type="button" className={`inv-tab ${tab === 'insights' ? 'is-active' : ''}`} onClick={() => setTab('insights')}>
+              <AppIcon name="shield" size={15} />
+              Profit &amp; Loss
+            </button>
           </div>
 
           <div className="inv-quick-actions">
@@ -685,10 +740,12 @@ export default function Inventory() {
               </select>
             </>
           )}
-          <select className="inv-select" value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
-            <option value="all">All Categories</option>
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          {tab !== 'insights' && (
+            <select className="inv-select" value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+              <option value="all">All Categories</option>
+              {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          )}
           {tab !== 'stock' && (
             <>
               <input type="date" className="inv-input" value={fromDate} onChange={(e) => setFromDate(e.target.value)} title="From date" />
@@ -699,6 +756,12 @@ export default function Inventory() {
                 </button>
               )}
             </>
+          )}
+          {tab === 'insights' && (
+            <button type="button" className="inv-btn inv-btn-secondary" disabled={!insights} onClick={exportInsightsPDF}>
+              <AppIcon name="file-text" size={14} />
+              Export P&amp;L PDF
+            </button>
           )}
           {tab === 'stock' && (
             <button type="button" className="inv-btn inv-btn-secondary" onClick={exportStockExcel}>
@@ -1076,6 +1139,328 @@ export default function Inventory() {
             </div>
           </>
         )}
+
+        {/* ── TAB 7: Profit & Loss Insights ── */}
+        {tab === 'insights' && (() => {
+          const pnl = insights?.pnl || {};
+          const waste = insights?.waste || { total_loss: 0, entries: 0, pct_of_expense: 0, by_item: [], by_day: [] };
+          const dishCosting = insights?.dish_costing || [];
+          const weeklyPnl = insights?.weekly_pnl || [];
+          const totalRev = Number(pnl.total_revenue || 0);
+          const totalExp = Number(pnl.total_expense || 0);
+          const netProfit = Number(pnl.net_profit || 0);
+          const foodCostPct = Number(pnl.food_cost_pct || 0);
+          const netMarginPct = Number(pnl.net_margin_pct || 0);
+          const fcClass = foodCostPct <= 40 ? 'inv-margin-good' : foodCostPct <= 60 ? 'inv-margin-warn' : 'inv-margin-bad';
+          const profitClass = netProfit >= 0 ? 'inv-margin-good' : 'inv-margin-bad';
+          const revRows = [
+            { label: `Customer Orders (${pnl.orders_count || 0})`, val: Number(pnl.orders_revenue || 0), cls: '' },
+            { label: `Admin Bulk Orders (${pnl.admin_count || 0})`, val: Number(pnl.admin_revenue || 0), cls: 'is-grocery' },
+            {
+              label: `Meal Plans Collected (${pnl.meal_count || 0})`,
+              val: Number(pnl.meal_revenue || 0),
+              sub: `Customer ${fmtCurrency(pnl.meal_customer_revenue)} + Subsidy ${fmtCurrency(pnl.meal_subsidy_revenue)}`,
+              cls: 'is-meal',
+            },
+          ];
+
+          return (
+            <div className="inv-pnl-stack">
+              {/* P&L KPI Cards */}
+              <div className="inv-pnl-kpi-grid">
+                <div className="inv-kpi-card is-accent">
+                  <span className="inv-kpi-label">
+                    <AppIcon name="bar-chart" size={13} />
+                    Total Revenue
+                  </span>
+                  <span className="inv-kpi-value">{fmtCurrency(totalRev)}</span>
+                  <span className="inv-kpi-sub">
+                    {insights?.range ? `${fmtDate(insights.range.from)} → ${fmtDate(insights.range.to)}` : rangeLabel}
+                  </span>
+                </div>
+
+                <div className="inv-kpi-card">
+                  <span className="inv-kpi-label">
+                    <AppIcon name="receipt" size={13} />
+                    Total Expense
+                  </span>
+                  <span className="inv-kpi-value">{fmtCurrency(totalExp)}</span>
+                  <span className="inv-kpi-sub">
+                    Meat {fmtCurrency(pnl.meat_expense)} · Grocery {fmtCurrency(pnl.grocery_expense)}
+                  </span>
+                </div>
+
+                <div className="inv-kpi-card">
+                  <span className="inv-kpi-label">
+                    <AppIcon name="shield" size={13} />
+                    Net Profit / (Loss)
+                  </span>
+                  <span className={`inv-kpi-value ${profitClass}`}>{fmtCurrency(netProfit)}</span>
+                  <span className="inv-kpi-sub">Net margin: {netMarginPct.toFixed(1)}%</span>
+                </div>
+
+                <div className="inv-kpi-card">
+                  <span className="inv-kpi-label">
+                    <AppIcon name="clock" size={13} />
+                    Food Cost %
+                  </span>
+                  <span className={`inv-kpi-value ${fcClass}`}>{foodCostPct.toFixed(1)}%</span>
+                  <span className="inv-kpi-sub">Target &lt; 40% (Expense ÷ Revenue)</span>
+                </div>
+
+                <div className="inv-kpi-card">
+                  <span className="inv-kpi-label">
+                    <AppIcon name="alert" size={13} color="#b91c1c" />
+                    Waste Cost Lost
+                  </span>
+                  <span className="inv-kpi-value is-meat">{fmtCurrency(waste.total_loss)}</span>
+                  <span className="inv-kpi-sub">
+                    {waste.entries} entries · {Number(waste.pct_of_expense || 0).toFixed(1)}% of expense
+                  </span>
+                </div>
+              </div>
+
+              {/* Revenue Breakdown + Waste Overview */}
+              <div className="inv-summary-grid">
+                <div className="inv-panel">
+                  <h2 className="inv-panel-title">
+                    <AppIcon name="bar-chart" size={17} />
+                    Revenue Breakdown
+                  </h2>
+                  {totalRev <= 0 ? (
+                    <p className="inv-pnl-muted">No revenue recorded in this date range.</p>
+                  ) : (
+                    revRows.map((row) => {
+                      const pct = totalRev > 0 ? Math.min(100, (row.val / totalRev) * 100) : 0;
+                      return (
+                        <div key={row.label} className="inv-bar-row">
+                          <div className="inv-bar-head">
+                            <span>{row.label}</span>
+                            <span>{fmtCurrency(row.val)} · {pct.toFixed(1)}%</span>
+                          </div>
+                          {row.sub && <div className="inv-pnl-subnote">{row.sub}</div>}
+                          <div className="inv-bar-track">
+                            <div className={`inv-bar-fill ${row.cls}`} style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="inv-panel">
+                  <h2 className="inv-panel-title">
+                    <AppIcon name="calendar" size={17} />
+                    Cost &amp; Margin Snapshot
+                  </h2>
+                  <div className="inv-bar-row">
+                    <div className="inv-bar-head">
+                      <span>Revenue vs Expense Ratio</span>
+                      <span className={fcClass}>{foodCostPct.toFixed(1)}% food cost</span>
+                    </div>
+                    <div className="inv-bar-track">
+                      <div
+                        className={`inv-bar-fill ${foodCostPct <= 40 ? 'is-ok' : foodCostPct <= 60 ? 'is-warn' : 'is-meat'}`}
+                        style={{ width: `${Math.min(100, foodCostPct)}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div className="inv-bar-row">
+                    <div className="inv-bar-head"><span>Linked Dishes Costed</span><span>{dishCosting.length}</span></div>
+                  </div>
+                  <div className="inv-bar-row">
+                    <div className="inv-bar-head">
+                      <span>Avg Dish Margin</span>
+                      <span>
+                        {dishCosting.length > 0
+                          ? `${(dishCosting.reduce((s, d) => s + Number(d.margin_pct || 0), 0) / dishCosting.length).toFixed(1)}%`
+                          : '—'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="inv-bar-row">
+                    <div className="inv-bar-head">
+                      <span>Waste as % of Revenue</span>
+                      <span style={{ color: '#b91c1c' }}>
+                        {totalRev > 0 ? `${((Number(waste.total_loss || 0) / totalRev) * 100).toFixed(1)}%` : '0.0%'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Weekly P&L Trend (Last 12 Weeks) */}
+              <div className="inv-table-wrap">
+                <div className="inv-pnl-table-head">
+                  <h2 className="inv-panel-title" style={{ margin: 0 }}>
+                    <AppIcon name="calendar" size={17} />
+                    Weekly P&amp;L Trend (Last 12 Weeks)
+                  </h2>
+                </div>
+                <table className="inv-table">
+                  <thead>
+                    <tr>
+                      <th>Week Starting</th>
+                      <th>Orders</th>
+                      <th>Admin Orders</th>
+                      <th>Meal Plans</th>
+                      <th>Total Revenue</th>
+                      <th>Expense</th>
+                      <th>Net Profit</th>
+                      <th>Food Cost %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {weeklyPnl.length === 0 ? (
+                      <tr><td colSpan={8} className="inv-pnl-empty-cell">No weekly P&amp;L data yet.</td></tr>
+                    ) : (
+                      weeklyPnl.map((w) => {
+                        const wpClass = Number(w.net_profit) >= 0 ? 'inv-margin-good' : 'inv-margin-bad';
+                        const wfcClass = Number(w.food_cost_pct) <= 40 ? 'inv-margin-good' : Number(w.food_cost_pct) <= 60 ? 'inv-margin-warn' : 'inv-margin-bad';
+                        return (
+                          <tr key={w.week_start}>
+                            <td><strong>{fmtDate(w.week_start)}</strong></td>
+                            <td>{fmtCurrency(w.orders_rev)}</td>
+                            <td>{fmtCurrency(w.admin_rev)}</td>
+                            <td>{fmtCurrency(w.meal_rev)}</td>
+                            <td><strong>{fmtCurrency(w.total_revenue)}</strong></td>
+                            <td>{fmtCurrency(w.expense)}</td>
+                            <td className={wpClass}><strong>{fmtCurrency(w.net_profit)}</strong></td>
+                            <td className={wfcClass}><strong>{Number(w.food_cost_pct).toFixed(1)}%</strong></td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Dish-Level Costing */}
+              <div className="inv-table-wrap">
+                <div className="inv-pnl-table-head">
+                  <h2 className="inv-panel-title" style={{ margin: 0 }}>
+                    <AppIcon name="utensils" size={17} />
+                    Dish-Level Costing (Plate Cost vs. Selling Price)
+                  </h2>
+                  <button type="button" className="inv-btn inv-btn-secondary" onClick={() => setTab('links')}>
+                    <AppIcon name="refresh" size={13} />
+                    Manage Menu Links
+                  </button>
+                </div>
+                <table className="inv-table">
+                  <thead>
+                    <tr>
+                      <th>Menu Item</th>
+                      <th>Category</th>
+                      <th>Selling Price</th>
+                      <th>Plate Cost</th>
+                      <th>Profit / Plate</th>
+                      <th>Margin %</th>
+                      <th>Food Cost %</th>
+                      <th>Ingredients</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dishCosting.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="inv-pnl-empty-cell">
+                          No dishes linked yet. Link ingredients in the <strong>Menu Links</strong> tab to calculate plate costs automatically.
+                        </td>
+                      </tr>
+                    ) : (
+                      dishCosting.map((d) => {
+                        const mCls = Number(d.margin_pct) >= 50 ? 'inv-margin-good' : Number(d.margin_pct) >= 30 ? 'inv-margin-warn' : 'inv-margin-bad';
+                        const fCls = Number(d.food_cost_pct) <= 40 ? 'inv-margin-good' : Number(d.food_cost_pct) <= 60 ? 'inv-margin-warn' : 'inv-margin-bad';
+                        return (
+                          <tr key={d.menu_item_id}>
+                            <td><strong>{d.name}</strong></td>
+                            <td>{d.category}</td>
+                            <td>{fmtCurrency(d.selling_price)}</td>
+                            <td>{fmtCurrency(d.plate_cost)}</td>
+                            <td className={mCls}><strong>{fmtCurrency(d.profit_per_plate)}</strong></td>
+                            <td className={mCls}><strong>{Number(d.margin_pct).toFixed(1)}%</strong></td>
+                            <td className={fCls}>{Number(d.food_cost_pct).toFixed(1)}%</td>
+                            <td>{d.ingredient_count}</td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Waste Cost Tracking */}
+              <div className="inv-summary-grid">
+                <div className="inv-table-wrap">
+                  <div className="inv-pnl-table-head">
+                    <h2 className="inv-panel-title" style={{ margin: 0 }}>
+                      <AppIcon name="alert" size={17} color="#b91c1c" />
+                      Top Wasted Ingredients (₹ Lost)
+                    </h2>
+                  </div>
+                  <table className="inv-table">
+                    <thead>
+                      <tr>
+                        <th>Ingredient</th>
+                        <th>Qty Wasted</th>
+                        <th>Entries</th>
+                        <th>Cost Lost</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(!waste.by_item || waste.by_item.length === 0) ? (
+                        <tr><td colSpan={4} className="inv-pnl-empty-cell">No waste logged in this date range.</td></tr>
+                      ) : (
+                        waste.by_item.map((item) => (
+                          <tr key={item.item_id}>
+                            <td>
+                              <strong>{item.item_name}</strong>
+                              <div className="inv-pnl-subnote">{item.category}</div>
+                            </td>
+                            <td>{fmtQty(item.qty_wasted)} {item.unit}</td>
+                            <td>{item.entries}</td>
+                            <td className="inv-margin-bad"><strong>{fmtCurrency(item.cost_lost)}</strong></td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="inv-table-wrap">
+                  <div className="inv-pnl-table-head">
+                    <h2 className="inv-panel-title" style={{ margin: 0 }}>
+                      <AppIcon name="calendar" size={17} color="#b91c1c" />
+                      Day-by-Day Waste Loss
+                    </h2>
+                  </div>
+                  <table className="inv-table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Entries</th>
+                        <th>Cost Lost</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(!waste.by_day || waste.by_day.length === 0) ? (
+                        <tr><td colSpan={3} className="inv-pnl-empty-cell">No waste logged in this date range.</td></tr>
+                      ) : (
+                        waste.by_day.map((day) => (
+                          <tr key={day.usage_date}>
+                            <td><strong>{fmtDate(day.usage_date)}</strong></td>
+                            <td>{day.entries}</td>
+                            <td className="inv-margin-bad"><strong>{fmtCurrency(day.cost_lost)}</strong></td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* ── Three-dot Action Menu ── */}

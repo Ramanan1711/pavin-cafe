@@ -9,6 +9,7 @@ router.use(auth, requireAdmin);
 
 // Summary & expense breakdown
 router.get('/summary', inv.getSummary);
+router.get('/insights', inv.getInsights);
 
 // Stock items (Quantity remaining)
 router.get('/items', inv.getItems);

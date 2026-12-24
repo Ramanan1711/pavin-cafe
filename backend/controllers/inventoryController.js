@@ -1065,3 +1065,262 @@ exports.deductInventoryForOrder = async (orderId, userId = null) => {
     client.release();
   }
 };
+
+// ── Profit & Loss, Dish-Level Costing & Waste Cost Insights ─────────────────
+
+exports.getInsights = async (req, res) => {
+  const today = todayIST();
+  const defaultFrom = getWeekStart(today);
+  const startDate = isValidDateStr(req.query.from) ? req.query.from : defaultFrom;
+  const endDate = isValidDateStr(req.query.to) ? req.query.to : today;
+
+  try {
+    const [
+      ordersRevRes,
+      adminRevRes,
+      mealPlanRevRes,
+      purchaseExpRes,
+      wasteSummaryRes,
+      wasteByItemRes,
+      wasteByDayRes,
+      dishCostRes,
+      weeklyOrdersRes,
+      weeklyAdminRes,
+      weeklyMealRes,
+      weeklyExpRes,
+    ] = await Promise.all([
+      // 1a. Regular & pre-order revenue (paid, non-cancelled)
+      pool.query(
+        `SELECT COALESCE(SUM(total_amount), 0)::numeric(14,2) AS revenue,
+                COUNT(*)::int AS count
+         FROM orders
+         WHERE payment_status IN ('paid', 'paid_counter')
+           AND status <> 'cancelled'
+           AND (created_at AT TIME ZONE 'Asia/Kolkata')::date >= $1::date
+           AND (created_at AT TIME ZONE 'Asia/Kolkata')::date <= $2::date`,
+        [startDate, endDate]
+      ),
+      // 1b. Admin bulk order revenue (non-cancelled)
+      pool.query(
+        `SELECT COALESCE(SUM(total_amount), 0)::numeric(14,2) AS revenue,
+                COUNT(*)::int AS count
+         FROM admin_orders
+         WHERE status <> 'cancelled'
+           AND order_date >= $1::date
+           AND order_date <= $2::date`,
+        [startDate, endDate]
+      ),
+      // 1c. Meal Plan earned revenue (collected meals in range)
+      pool.query(
+        `SELECT COALESCE(SUM(mp.customer_price_per_day), 0)::numeric(14,2) AS customer_revenue,
+                COALESCE(SUM(mp.employee_subsidy_per_day), 0)::numeric(14,2) AS subsidy_revenue,
+                COALESCE(SUM(mp.customer_price_per_day + mp.employee_subsidy_per_day), 0)::numeric(14,2) AS total_revenue,
+                COUNT(*)::int AS count
+         FROM meal_plan_days d
+         JOIN meal_plans mp ON mp.id = d.meal_plan_id
+         WHERE d.status = 'collected'
+           AND d.date >= $1::date
+           AND d.date <= $2::date`,
+        [startDate, endDate]
+      ),
+      // 2. Inventory purchase expenses in range
+      pool.query(
+        `SELECT COALESCE(SUM(total_expense), 0)::numeric(14,2) AS total_expense,
+                COALESCE(SUM(total_expense) FILTER (WHERE category = 'Meat'), 0)::numeric(14,2) AS meat_expense,
+                COALESCE(SUM(total_expense) FILTER (WHERE category = 'Grocery'), 0)::numeric(14,2) AS grocery_expense
+         FROM inventory_purchases
+         WHERE purchase_date >= $1::date
+           AND purchase_date <= $2::date`,
+        [startDate, endDate]
+      ),
+      // 3a. Total waste cost lost in range
+      pool.query(
+        `SELECT COALESCE(SUM(u.quantity_used * i.avg_unit_cost), 0)::numeric(14,2) AS total_loss,
+                COUNT(*)::int AS entries
+         FROM inventory_usage u
+         JOIN inventory_items i ON i.id = u.item_id
+         WHERE u.usage_type = 'waste'
+           AND u.usage_date >= $1::date
+           AND u.usage_date <= $2::date`,
+        [startDate, endDate]
+      ),
+      // 3b. Waste cost by ingredient
+      pool.query(
+        `SELECT i.id AS item_id,
+                i.name AS item_name,
+                i.category,
+                i.unit,
+                COALESCE(SUM(u.quantity_used), 0)::numeric(12,3) AS qty_wasted,
+                COALESCE(SUM(u.quantity_used * i.avg_unit_cost), 0)::numeric(14,2) AS cost_lost,
+                COUNT(*)::int AS entries
+         FROM inventory_usage u
+         JOIN inventory_items i ON i.id = u.item_id
+         WHERE u.usage_type = 'waste'
+           AND u.usage_date >= $1::date
+           AND u.usage_date <= $2::date
+         GROUP BY i.id, i.name, i.category, i.unit
+         ORDER BY cost_lost DESC
+         LIMIT 20`,
+        [startDate, endDate]
+      ),
+      // 3c. Waste cost by day
+      pool.query(
+        `SELECT TO_CHAR(u.usage_date, 'YYYY-MM-DD') AS usage_date,
+                COALESCE(SUM(u.quantity_used * i.avg_unit_cost), 0)::numeric(14,2) AS cost_lost,
+                COUNT(*)::int AS entries
+         FROM inventory_usage u
+         JOIN inventory_items i ON i.id = u.item_id
+         WHERE u.usage_type = 'waste'
+           AND u.usage_date >= $1::date
+           AND u.usage_date <= $2::date
+         GROUP BY u.usage_date
+         ORDER BY u.usage_date DESC
+         LIMIT 30`,
+        [startDate, endDate]
+      ),
+      // 4. Dish-level costing from Menu Links
+      pool.query(
+        `SELECT m.id AS menu_item_id,
+                m.name,
+                m.category,
+                m.price::numeric(12,2) AS selling_price,
+                COUNT(ml.id)::int AS ingredient_count,
+                COALESCE(SUM(ml.qty_per_unit * i.avg_unit_cost), 0)::numeric(12,2) AS plate_cost
+         FROM menu_items m
+         JOIN menu_item_ingredients ml ON ml.menu_item_id = m.id
+         JOIN inventory_items i ON i.id = ml.item_id AND i.is_active = TRUE
+         GROUP BY m.id, m.name, m.category, m.price
+         ORDER BY m.category ASC, m.name ASC`
+      ),
+      // 5. Weekly trend (last 12 weeks)
+      pool.query(
+        `SELECT TO_CHAR(DATE_TRUNC('week', (created_at AT TIME ZONE 'Asia/Kolkata')::date)::date, 'YYYY-MM-DD') AS week_start,
+                COALESCE(SUM(total_amount), 0)::numeric(14,2) AS revenue
+         FROM orders
+         WHERE payment_status IN ('paid', 'paid_counter')
+           AND status <> 'cancelled'
+           AND (created_at AT TIME ZONE 'Asia/Kolkata')::date >= CURRENT_DATE - INTERVAL '84 days'
+         GROUP BY 1`
+      ),
+      pool.query(
+        `SELECT TO_CHAR(DATE_TRUNC('week', order_date)::date, 'YYYY-MM-DD') AS week_start,
+                COALESCE(SUM(total_amount), 0)::numeric(14,2) AS revenue
+         FROM admin_orders
+         WHERE status <> 'cancelled'
+           AND order_date >= CURRENT_DATE - INTERVAL '84 days'
+         GROUP BY 1`
+      ),
+      pool.query(
+        `SELECT TO_CHAR(DATE_TRUNC('week', d.date)::date, 'YYYY-MM-DD') AS week_start,
+                COALESCE(SUM(mp.customer_price_per_day + mp.employee_subsidy_per_day), 0)::numeric(14,2) AS revenue
+         FROM meal_plan_days d
+         JOIN meal_plans mp ON mp.id = d.meal_plan_id
+         WHERE d.status = 'collected'
+           AND d.date >= CURRENT_DATE - INTERVAL '84 days'
+         GROUP BY 1`
+      ),
+      pool.query(
+        `SELECT TO_CHAR(week_start, 'YYYY-MM-DD') AS week_start,
+                COALESCE(SUM(total_expense), 0)::numeric(14,2) AS expense
+         FROM inventory_purchases
+         WHERE week_start >= CURRENT_DATE - INTERVAL '84 days'
+         GROUP BY 1`
+      ),
+    ]);
+
+    const ordersRev = Number(ordersRevRes.rows[0]?.revenue || 0);
+    const adminRev = Number(adminRevRes.rows[0]?.revenue || 0);
+    const mealCustomerRev = Number(mealPlanRevRes.rows[0]?.customer_revenue || 0);
+    const mealSubsidyRev = Number(mealPlanRevRes.rows[0]?.subsidy_revenue || 0);
+    const mealTotalRev = Number(mealPlanRevRes.rows[0]?.total_revenue || 0);
+    const totalRevenue = Number((ordersRev + adminRev + mealTotalRev).toFixed(2));
+
+    const totalExpense = Number(purchaseExpRes.rows[0]?.total_expense || 0);
+    const meatExpense = Number(purchaseExpRes.rows[0]?.meat_expense || 0);
+    const groceryExpense = Number(purchaseExpRes.rows[0]?.grocery_expense || 0);
+    const netProfit = Number((totalRevenue - totalExpense).toFixed(2));
+    const foodCostPct = totalRevenue > 0 ? Number(((totalExpense / totalRevenue) * 100).toFixed(1)) : 0;
+    const netMarginPct = totalRevenue > 0 ? Number(((netProfit / totalRevenue) * 100).toFixed(1)) : 0;
+
+    const wasteLoss = Number(wasteSummaryRes.rows[0]?.total_loss || 0);
+    const wasteEntries = Number(wasteSummaryRes.rows[0]?.entries || 0);
+    const wastePctOfExp = totalExpense > 0 ? Number(((wasteLoss / totalExpense) * 100).toFixed(1)) : 0;
+
+    const dishCosting = dishCostRes.rows.map((d) => {
+      const selling = Number(d.selling_price || 0);
+      const cost = Number(d.plate_cost || 0);
+      const profit = Number((selling - cost).toFixed(2));
+      const marginPct = selling > 0 ? Number(((profit / selling) * 100).toFixed(1)) : 0;
+      const dishFoodCostPct = selling > 0 ? Number(((cost / selling) * 100).toFixed(1)) : 0;
+      return {
+        ...d,
+        selling_price: selling,
+        plate_cost: cost,
+        profit_per_plate: profit,
+        margin_pct: marginPct,
+        food_cost_pct: dishFoodCostPct,
+      };
+    });
+
+    // Merge weekly P&L series
+    const weekMap = {};
+    const ensureWeek = (ws) => {
+      if (!weekMap[ws]) {
+        weekMap[ws] = { week_start: ws, orders_rev: 0, admin_rev: 0, meal_rev: 0, expense: 0 };
+      }
+      return weekMap[ws];
+    };
+    for (const r of weeklyOrdersRes.rows) ensureWeek(r.week_start).orders_rev = Number(r.revenue || 0);
+    for (const r of weeklyAdminRes.rows) ensureWeek(r.week_start).admin_rev = Number(r.revenue || 0);
+    for (const r of weeklyMealRes.rows) ensureWeek(r.week_start).meal_rev = Number(r.revenue || 0);
+    for (const r of weeklyExpRes.rows) ensureWeek(r.week_start).expense = Number(r.expense || 0);
+
+    const weeklyPnl = Object.values(weekMap)
+      .sort((a, b) => (a.week_start < b.week_start ? 1 : -1))
+      .slice(0, 12)
+      .map((w) => {
+        const rev = Number((w.orders_rev + w.admin_rev + w.meal_rev).toFixed(2));
+        const profit = Number((rev - w.expense).toFixed(2));
+        const fcPct = rev > 0 ? Number(((w.expense / rev) * 100).toFixed(1)) : 0;
+        return {
+          ...w,
+          total_revenue: rev,
+          net_profit: profit,
+          food_cost_pct: fcPct,
+        };
+      });
+
+    res.json({
+      range: { from: startDate, to: endDate },
+      pnl: {
+        orders_revenue: ordersRev,
+        orders_count: Number(ordersRevRes.rows[0]?.count || 0),
+        admin_revenue: adminRev,
+        admin_count: Number(adminRevRes.rows[0]?.count || 0),
+        meal_customer_revenue: mealCustomerRev,
+        meal_subsidy_revenue: mealSubsidyRev,
+        meal_revenue: mealTotalRev,
+        meal_count: Number(mealPlanRevRes.rows[0]?.count || 0),
+        total_revenue: totalRevenue,
+        total_expense: totalExpense,
+        meat_expense: meatExpense,
+        grocery_expense: groceryExpense,
+        net_profit: netProfit,
+        food_cost_pct: foodCostPct,
+        net_margin_pct: netMarginPct,
+      },
+      waste: {
+        total_loss: wasteLoss,
+        entries: wasteEntries,
+        pct_of_expense: wastePctOfExp,
+        by_item: wasteByItemRes.rows,
+        by_day: wasteByDayRes.rows,
+      },
+      dish_costing: dishCosting,
+      weekly_pnl: weeklyPnl,
+    });
+  } catch (err) {
+    console.error('inventory getInsights error:', err.message);
+    res.status(500).json({ message: 'Could not load profit & expense insights' });
+  }
+};
