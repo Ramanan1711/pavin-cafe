@@ -413,7 +413,7 @@ exports.getReportSummary = async (req, res) => {
     const subsRes = await pool.query(
       `SELECT COUNT(*)::int AS total_subscribers, COALESCE(SUM(amount_paid), 0) AS total_paid
        FROM meal_plan_subscriptions
-       WHERE meal_plan_id = $1 AND status != 'cancelled'`,
+       WHERE meal_plan_id = $1 AND status != 'cancelled' AND payment_status = 'paid'`,
       [id]
     );
     const { total_subscribers, total_paid } = subsRes.rows[0];
@@ -453,7 +453,7 @@ exports.getReportEmployeeWise = async (req, res) => {
        FROM meal_plan_subscriptions s
        JOIN users u ON u.id = s.user_id
        LEFT JOIN meal_plan_wallet w ON w.user_id = s.user_id
-       WHERE s.meal_plan_id = $1 AND s.status != 'cancelled'
+       WHERE s.meal_plan_id = $1 AND s.status != 'cancelled' AND s.payment_status = 'paid'
        ORDER BY u.name ASC`,
       [id]
     );
@@ -508,6 +508,7 @@ exports.getReportDayWise = async (req, res) => {
               COUNT(*) FILTER (WHERE d.status = 'no_show')::int AS no_show,
               COUNT(*) FILTER (WHERE COALESCE(w.balance, 0) < 0)::int AS negative_balance
        FROM meal_plan_days d
+       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id AND s.status != 'cancelled' AND s.payment_status = 'paid'
        LEFT JOIN meal_plan_wallet w ON w.user_id = d.user_id
        WHERE d.meal_plan_id = $1
        GROUP BY d.date`,
@@ -558,7 +559,7 @@ exports.getReportSummaryAll = async (req, res) => {
               COUNT(s.id)::int AS total_subscribers,
               COALESCE(SUM(s.amount_paid), 0) AS total_paid
        FROM meal_plans mp
-       LEFT JOIN meal_plan_subscriptions s ON s.meal_plan_id = mp.id AND s.status != 'cancelled'
+       LEFT JOIN meal_plan_subscriptions s ON s.meal_plan_id = mp.id AND s.status != 'cancelled' AND s.payment_status = 'paid'
        ${month ? "WHERE to_char(mp.start_date, 'YYYY-MM') = $1" : ''}
        GROUP BY mp.id, mp.name, mp.customer_price_per_day, mp.employee_subsidy_per_day, mp.total_days
        ORDER BY mp.created_at DESC`,
@@ -620,7 +621,7 @@ exports.getReportEmployeeWiseAll = async (req, res) => {
        JOIN meal_plans mp ON mp.id = s.meal_plan_id
        LEFT JOIN meal_plan_wallet w ON w.user_id = s.user_id
        LEFT JOIN meal_plan_days d ON d.subscription_id = s.id
-       WHERE s.status != 'cancelled'
+       WHERE s.status != 'cancelled' AND s.payment_status = 'paid'
          ${month ? "AND to_char(mp.start_date, 'YYYY-MM') = $1" : ''}
        GROUP BY s.id, s.pis_id, u.name, mp.name, w.balance
        ORDER BY u.name ASC`,
@@ -651,7 +652,7 @@ exports.getReportDayWiseAll = async (req, res) => {
               COUNT(*) FILTER (WHERE COALESCE(w.balance, 0) < 0)::int AS negative_balance,
               COALESCE(SUM(mp.employee_subsidy_per_day) FILTER (WHERE d.status = 'collected'), 0) AS employer_amount
        FROM meal_plan_days d
-       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id AND s.status != 'cancelled'
+       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id AND s.status != 'cancelled' AND s.payment_status = 'paid'
        JOIN meal_plans mp ON mp.id = d.meal_plan_id
        LEFT JOIN meal_plan_wallet w ON w.user_id = d.user_id
        ${month ? "WHERE to_char(mp.start_date, 'YYYY-MM') = $1" : ''}
@@ -1629,19 +1630,28 @@ exports.applyNoShowPenalties = async () => {
     const today = todayIST();
 
     // Close out any unconfirmed pending days up through today (e.g. skipped due to low wallet)
-    // as opted_out so they are never confirmed or penalized on a future recharge.
+    // as opted_out ONLY for paid, active subscriptions — never touch unpaid/abandoned checkouts.
     await client.query(
-      `UPDATE meal_plan_days
+      `UPDATE meal_plan_days d
        SET status = 'opted_out', opted_out_at = NOW()
-       WHERE date <= $1::date AND status = 'pending'`,
+       FROM meal_plan_subscriptions s
+       WHERE s.id = d.subscription_id
+         AND s.payment_status = 'paid'
+         AND s.status = 'active'
+         AND d.date <= $1::date
+         AND d.status = 'pending'`,
       [today]
     );
 
     const rows = await client.query(
       `SELECT d.id, d.user_id, d.date::text AS date, mp.penalty_amount, mp.customer_price_per_day
        FROM meal_plan_days d
+       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
        JOIN meal_plans mp ON mp.id = d.meal_plan_id
-       WHERE d.date <= $1::date AND d.status = 'confirmed'
+       WHERE d.date <= $1::date
+         AND d.status = 'confirmed'
+         AND s.payment_status = 'paid'
+         AND s.status = 'active'
        FOR UPDATE OF d`,
       [today]
     );
