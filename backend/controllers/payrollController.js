@@ -116,7 +116,8 @@ exports.createEmployee = async (req, res) => {
   const shiftEnd = timingMode === 'shift' && /^\d{2}:\d{2}/.test(String(req.body.shift_end_time || ''))
     ? String(req.body.shift_end_time).slice(0, 5)
     : null;
-  const maxBreakMinutes = Math.max(0, Math.min(240, parseInt(req.body.max_break_minutes ?? 60, 10) || 60));
+  const rawBreak = parseInt(req.body.max_break_minutes, 10);
+  const maxBreakMinutes = Number.isFinite(rawBreak) ? Math.max(0, Math.min(240, rawBreak)) : 60;
   let empCode = String(req.body.emp_code || '').trim().toUpperCase().slice(0, 40);
 
   if (!name) return res.status(400).json({ message: 'Employee name is required' });
@@ -174,7 +175,8 @@ exports.updateEmployee = async (req, res) => {
   const shiftEnd = timingMode === 'shift' && /^\d{2}:\d{2}/.test(String(req.body.shift_end_time || ''))
     ? String(req.body.shift_end_time).slice(0, 5)
     : null;
-  const maxBreakMinutes = Math.max(0, Math.min(240, parseInt(req.body.max_break_minutes ?? 60, 10) || 60));
+  const rawBreak = parseInt(req.body.max_break_minutes, 10);
+  const maxBreakMinutes = Number.isFinite(rawBreak) ? Math.max(0, Math.min(240, rawBreak)) : 60;
   const isActive = req.body.is_active !== undefined ? Boolean(req.body.is_active) : true;
 
   if (!name) return res.status(400).json({ message: 'Employee name is required' });
