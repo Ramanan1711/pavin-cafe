@@ -374,6 +374,55 @@
 .pay-mini-btn.is-approve { background: #dcfce7; border-color: #86efac; color: #15803d; }
 .pay-mini-btn.is-reject { background: #fee2e2; border-color: #fca5a5; color: #b91c1c; }
 
+/* ── Unlimited Breaks Chips & Editor ── */
+.pay-break-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pay-break-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #edf6f7;
+  border: 1px solid #cde4e8;
+  color: #0e3b43;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pay-break-chip.is-open {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #b45309;
+}
+
+.pay-breaks-editor {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f4fafb;
+  border: 1px solid #d5e8eb;
+}
+
+.pay-breaks-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.pay-break-edit-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
 @media print {
   body * { visibility: hidden; }
   .pay-id-print-area, .pay-id-print-area * { visibility: visible; }

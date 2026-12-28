@@ -97,7 +97,7 @@ export default function Payroll() {
   const [manualModal, setManualModal] = useState(false);
   const [manualForm, setManualForm] = useState({
     employee_id: '', attendance_date: todayIST(), status: 'present',
-    check_in_time: '08:00', break_out_time: '', break_in_time: '', check_out_time: '18:00', notes: '',
+    check_in_time: '08:00', check_out_time: '18:00', breaks: [], notes: '',
   });
 
   const [otModal, setOtModal] = useState(null);
@@ -262,17 +262,24 @@ export default function Payroll() {
     }
   };
 
-  // ── Manual Attendance ──
+  // ── Manual Attendance (Unlimited Breaks) ──
   const openManualFor = (row = null) => {
     if (row) {
+      const existingBreaks = Array.isArray(row.breaks) && row.breaks.length > 0
+        ? row.breaks.map((b) => ({
+            break_out_time: toHHMM(b.break_out_at),
+            break_in_time: toHHMM(b.break_in_at),
+          }))
+        : (row.break_out_at
+            ? [{ break_out_time: toHHMM(row.break_out_at), break_in_time: toHHMM(row.break_in_at) }]
+            : []);
       setManualForm({
         employee_id: String(row.employee_id),
         attendance_date: row.attendance_date,
         status: row.status || 'present',
         check_in_time: toHHMM(row.check_in_at),
-        break_out_time: toHHMM(row.break_out_at),
-        break_in_time: toHHMM(row.break_in_at),
         check_out_time: toHHMM(row.check_out_at),
+        breaks: existingBreaks,
         notes: row.notes || '',
       });
     } else {
@@ -281,13 +288,33 @@ export default function Payroll() {
         attendance_date: attDate,
         status: 'present',
         check_in_time: '08:00',
-        break_out_time: '',
-        break_in_time: '',
         check_out_time: '18:00',
+        breaks: [],
         notes: '',
       });
     }
     setManualModal(true);
+  };
+
+  const addManualBreak = () => {
+    setManualForm((prev) => ({
+      ...prev,
+      breaks: [...prev.breaks, { break_out_time: '', break_in_time: '' }],
+    }));
+  };
+
+  const updateManualBreak = (idx, key, val) => {
+    setManualForm((prev) => ({
+      ...prev,
+      breaks: prev.breaks.map((b, i) => (i === idx ? { ...b, [key]: val } : b)),
+    }));
+  };
+
+  const removeManualBreak = (idx) => {
+    setManualForm((prev) => ({
+      ...prev,
+      breaks: prev.breaks.filter((_, i) => i !== idx),
+    }));
   };
 
   const saveManual = async (e) => {
@@ -297,6 +324,7 @@ export default function Payroll() {
       await API.post('/payroll/attendance/manual', {
         ...manualForm,
         employee_id: Number(manualForm.employee_id),
+        breaks: manualForm.breaks.filter((b) => b.break_out_time),
       });
       toast.success('Attendance saved');
       setManualModal(false);
@@ -606,11 +634,11 @@ export default function Payroll() {
                   >
                     <input type="date" className="pay-input" value={attDate} onChange={(e) => setAttDate(e.target.value)} />
                     <select className="pay-select" value={scanAction} onChange={(e) => setScanAction(e.target.value)}>
-                      <option value="auto">Auto Next (In → Break Out → Break In → Out)</option>
+                      <option value="auto">Auto Next (In → Break Out ↔ Break In)</option>
                       <option value="check_in">Check In</option>
-                      <option value="break_out">Break Out</option>
-                      <option value="break_in">Break In</option>
-                      <option value="check_out">Check Out</option>
+                      <option value="break_out">Break Out (Start Break)</option>
+                      <option value="break_in">Break In (End Break)</option>
+                      <option value="check_out">Check Out (End Shift)</option>
                     </select>
                     <input
                       className="pay-input pay-scanner-input"
@@ -635,8 +663,7 @@ export default function Payroll() {
                         <tr>
                           <th>Employee</th>
                           <th>Check In</th>
-                          <th>Break Out</th>
-                          <th>Break In</th>
+                          <th>Breaks (Unlimited)</th>
                           <th>Check Out</th>
                           <th>Worked</th>
                           <th>OT Hrs</th>
@@ -645,20 +672,36 @@ export default function Payroll() {
                         </tr>
                       </thead>
                       <tbody>
-                        {attendance.map((row) => (
+                        {attendance.map((row) => {
+                          const breaksList = Array.isArray(row.breaks) ? row.breaks : [];
+                          return (
                           <tr key={row.id}>
                             <td>
                               <strong>{row.employee_name}</strong>
                               <div style={{ fontSize: 11.5, color: '#5f8087' }}>{row.emp_code} · {row.department}</div>
                             </td>
                             <td>{fmtTimeIST(row.check_in_at)}</td>
-                            <td>{fmtTimeIST(row.break_out_at)}</td>
-                            <td>{fmtTimeIST(row.break_in_at)}</td>
+                            <td style={{ whiteSpace: 'normal', minWidth: 190 }}>
+                              {breaksList.length === 0 ? (
+                                <span style={{ color: '#6b8f96' }}>—</span>
+                              ) : (
+                                <div className="pay-break-list">
+                                  {breaksList.map((b, idx) => (
+                                    <span key={b.id || idx} className={`pay-break-chip ${!b.break_in_at ? 'is-open' : ''}`}>
+                                      #{idx + 1} {fmtTimeIST(b.break_out_at)}–{b.break_in_at ? fmtTimeIST(b.break_in_at) : 'Active'}
+                                      {b.break_in_at ? ` (${b.duration_minutes || 0}m)` : ''}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
                             <td>{fmtTimeIST(row.check_out_at)}</td>
                             <td>
                               <strong>{(Number(row.worked_minutes || 0) / 60).toFixed(2)} hrs</strong>
                               {row.break_minutes > 0 && (
-                                <div style={{ fontSize: 11, color: '#5f8087' }}>Break: {row.break_minutes}m</div>
+                                <div style={{ fontSize: 11, color: '#5f8087' }}>
+                                  Total break: {row.break_minutes}m ({breaksList.length})
+                                </div>
                               )}
                             </td>
                             <td className={Number(row.ot_hours) > 0 ? 'pay-text-warn' : ''}>
@@ -676,7 +719,8 @@ export default function Payroll() {
                               </button>
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -961,15 +1005,41 @@ export default function Payroll() {
                     <input className="pay-input" type="time" value={manualForm.check_out_time} onChange={(e) => setManualForm({ ...manualForm, check_out_time: e.target.value })} />
                   </div>
                 </div>
-                <div className="pay-row-2">
-                  <div>
-                    <label className="pay-label">Break Out (Optional)</label>
-                    <input className="pay-input" type="time" value={manualForm.break_out_time} onChange={(e) => setManualForm({ ...manualForm, break_out_time: e.target.value })} />
+                <div className="pay-breaks-editor">
+                  <div className="pay-breaks-head">
+                    <label className="pay-label" style={{ margin: 0 }}>
+                      Breaks ({manualForm.breaks.length}) — No Limit
+                    </label>
+                    <button type="button" className="pay-mini-btn" onClick={addManualBreak}>
+                      <AppIcon name="plus" size={12} /> Add Break
+                    </button>
                   </div>
-                  <div>
-                    <label className="pay-label">Break In (Optional)</label>
-                    <input className="pay-input" type="time" value={manualForm.break_in_time} onChange={(e) => setManualForm({ ...manualForm, break_in_time: e.target.value })} />
-                  </div>
+                  {manualForm.breaks.length === 0 ? (
+                    <div style={{ fontSize: 12, color: '#5f8087' }}>No breaks added yet.</div>
+                  ) : (
+                    manualForm.breaks.map((b, idx) => (
+                      <div key={idx} className="pay-break-edit-row">
+                        <input
+                          className="pay-input"
+                          type="time"
+                          title="Break Out"
+                          value={b.break_out_time}
+                          onChange={(e) => updateManualBreak(idx, 'break_out_time', e.target.value)}
+                        />
+                        <span style={{ color: '#5f8087', fontWeight: 700 }}>→</span>
+                        <input
+                          className="pay-input"
+                          type="time"
+                          title="Break In"
+                          value={b.break_in_time}
+                          onChange={(e) => updateManualBreak(idx, 'break_in_time', e.target.value)}
+                        />
+                        <button type="button" className="pay-mini-btn is-reject" onClick={() => removeManualBreak(idx)}>
+                          <AppIcon name="trash" size={12} />
+                        </button>
+                      </div>
+                    ))
+                  )}
                 </div>
               </>
             )}

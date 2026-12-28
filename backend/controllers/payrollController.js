@@ -218,6 +218,78 @@ exports.deleteEmployee = async (req, res) => {
 
 // ── 2. QR / Barcode Attendance & Break Tracking ─────────────────────────────
 
+async function recalculateAttendance(client, attendanceId, standardHoursPerDay) {
+  const stdHours = Math.max(0.5, Number(standardHoursPerDay || 10));
+  const attRes = await client.query(
+    `SELECT * FROM payroll_attendance WHERE id = $1 FOR UPDATE`,
+    [attendanceId]
+  );
+  const row = attRes.rows[0];
+  if (!row) return null;
+
+  const brkRes = await client.query(
+    `SELECT id, break_out_at, break_in_at, duration_minutes
+     FROM payroll_attendance_breaks
+     WHERE attendance_id = $1
+     ORDER BY break_out_at ASC, id ASC`,
+    [attendanceId]
+  );
+  const breaks = brkRes.rows;
+
+  let totalBreakMinutes = 0;
+  for (const b of breaks) {
+    if (b.break_out_at && b.break_in_at && new Date(b.break_in_at) > new Date(b.break_out_at)) {
+      const mins = Math.round((new Date(b.break_in_at).getTime() - new Date(b.break_out_at).getTime()) / 60000);
+      totalBreakMinutes += mins;
+      if (mins !== Number(b.duration_minutes || 0)) {
+        await client.query(
+          `UPDATE payroll_attendance_breaks SET duration_minutes = $1 WHERE id = $2`,
+          [mins, b.id]
+        );
+        b.duration_minutes = mins;
+      }
+    }
+  }
+
+  let workedMinutes = 0;
+  let regularHours = 0;
+  let otHours = 0;
+  if (row.check_in_at && row.check_out_at && new Date(row.check_out_at) > new Date(row.check_in_at)) {
+    const grossMinutes = Math.round((new Date(row.check_out_at).getTime() - new Date(row.check_in_at).getTime()) / 60000);
+    workedMinutes = Math.max(0, grossMinutes - totalBreakMinutes);
+    const totalHours = workedMinutes / 60;
+    regularHours = Number(Math.min(totalHours, stdHours).toFixed(2));
+    otHours = Number(Math.max(0, totalHours - stdHours).toFixed(2));
+  }
+
+  let otStatus = row.ot_status;
+  let otApprovedHours = Number(row.ot_approved_hours || 0);
+  if (otHours > 0 && row.ot_status === 'none') {
+    otStatus = 'pending';
+  } else if (otHours === 0) {
+    otStatus = 'none';
+    otApprovedHours = 0;
+  }
+
+  const firstBreakOut = breaks.length > 0 ? breaks[0].break_out_at : null;
+  const completedBreaks = breaks.filter((b) => b.break_in_at);
+  const lastBreakIn = completedBreaks.length > 0 ? completedBreaks[completedBreaks.length - 1].break_in_at : null;
+
+  const upd = await client.query(
+    `UPDATE payroll_attendance
+     SET break_out_at = $1, break_in_at = $2,
+         worked_minutes = $3, break_minutes = $4,
+         regular_hours = $5, ot_hours = $6,
+         ot_status = $7, ot_approved_hours = $8,
+         updated_at = NOW()
+     WHERE id = $9
+     RETURNING *, TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date`,
+    [firstBreakOut, lastBreakIn, workedMinutes, totalBreakMinutes, regularHours, otHours, otStatus, otApprovedHours, attendanceId]
+  );
+
+  return { ...upd.rows[0], breaks };
+}
+
 exports.getAttendance = async (req, res) => {
   const date = isValidDateStr(req.query.date) ? req.query.date : todayIST();
   const otStatus = String(req.query.ot_status || '').trim();
@@ -256,7 +328,27 @@ exports.getAttendance = async (req, res) => {
        ORDER BY a.attendance_date DESC, e.name ASC`,
       params
     );
-    res.json(result.rows);
+
+    const rows = result.rows;
+    if (rows.length > 0) {
+      const ids = rows.map((r) => r.id);
+      const brkRes = await pool.query(
+        `SELECT id, attendance_id, break_out_at, break_in_at, duration_minutes
+         FROM payroll_attendance_breaks
+         WHERE attendance_id = ANY($1::int[])
+         ORDER BY break_out_at ASC, id ASC`,
+        [ids]
+      );
+      const byAtt = {};
+      for (const b of brkRes.rows) {
+        if (!byAtt[b.attendance_id]) byAtt[b.attendance_id] = [];
+        byAtt[b.attendance_id].push(b);
+      }
+      for (const r of rows) {
+        r.breaks = byAtt[r.id] || [];
+      }
+    }
+    res.json(rows);
   } catch (err) {
     console.error('payroll getAttendance error:', err.message);
     res.status(500).json({ message: 'Could not load attendance logs' });
@@ -292,7 +384,7 @@ exports.scanAttendance = async (req, res) => {
     );
 
     const now = new Date();
-    let row = attRes.rows[0];
+    const row = attRes.rows[0];
     let appliedAction = action;
 
     if (!row) {
@@ -312,77 +404,93 @@ exports.scanAttendance = async (req, res) => {
         action: appliedAction,
         message: `${emp.name} checked in`,
         employee: emp,
-        attendance: ins.rows[0],
+        attendance: { ...ins.rows[0], breaks: [] },
       });
     }
 
+    const openBrkRes = await client.query(
+      `SELECT * FROM payroll_attendance_breaks
+       WHERE attendance_id = $1 AND break_in_at IS NULL
+       ORDER BY break_out_at DESC, id DESC
+       LIMIT 1
+       FOR UPDATE`,
+      [row.id]
+    );
+    const openBreak = openBrkRes.rows[0] || null;
+
     if (action === 'auto') {
       if (!row.check_in_at) appliedAction = 'check_in';
-      else if (!row.break_out_at) appliedAction = 'break_out';
-      else if (!row.break_in_at) appliedAction = 'break_in';
-      else if (!row.check_out_at) appliedAction = 'check_out';
+      else if (openBreak) appliedAction = 'break_in';
+      else if (!row.check_out_at) appliedAction = 'break_out';
       else {
         await client.query('ROLLBACK');
         return res.status(409).json({
-          message: `${emp.name} has already completed all punches (Check In, Break, Check Out) for ${date}.`,
+          message: `${emp.name} has already checked out for ${date}.`,
         });
       }
     }
 
-    const updated = { ...row, status: 'present' };
-    if (appliedAction === 'check_in') updated.check_in_at = now;
-    else if (appliedAction === 'break_out') updated.break_out_at = now;
-    else if (appliedAction === 'break_in') updated.break_in_at = now;
-    else if (appliedAction === 'check_out') updated.check_out_at = now;
-    else {
+    if (appliedAction === 'check_in') {
+      await client.query(
+        `UPDATE payroll_attendance SET check_in_at = $1, status = 'present', updated_at = NOW() WHERE id = $2`,
+        [now, row.id]
+      );
+    } else if (appliedAction === 'break_out') {
+      if (row.check_out_at) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ message: `${emp.name} has already checked out for ${date}.` });
+      }
+      if (openBreak) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ message: `${emp.name} is already on a break. Punch Break In first.` });
+      }
+      await client.query(
+        `INSERT INTO payroll_attendance_breaks (attendance_id, break_out_at) VALUES ($1, $2)`,
+        [row.id, now]
+      );
+    } else if (appliedAction === 'break_in') {
+      if (!openBreak) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ message: `${emp.name} has no active break to end.` });
+      }
+      const mins = Math.max(0, Math.round((now.getTime() - new Date(openBreak.break_out_at).getTime()) / 60000));
+      await client.query(
+        `UPDATE payroll_attendance_breaks SET break_in_at = $1, duration_minutes = $2 WHERE id = $3`,
+        [now, mins, openBreak.id]
+      );
+    } else if (appliedAction === 'check_out') {
+      // Auto-close any open break at checkout time so net worked hours remain accurate.
+      if (openBreak) {
+        const mins = Math.max(0, Math.round((now.getTime() - new Date(openBreak.break_out_at).getTime()) / 60000));
+        await client.query(
+          `UPDATE payroll_attendance_breaks SET break_in_at = $1, duration_minutes = $2 WHERE id = $3`,
+          [now, mins, openBreak.id]
+        );
+      }
+      await client.query(
+        `UPDATE payroll_attendance SET check_out_at = $1, status = 'present', updated_at = NOW() WHERE id = $2`,
+        [now, row.id]
+      );
+    } else {
       await client.query('ROLLBACK');
       return res.status(400).json({ message: 'Invalid punch action' });
     }
 
-    const m = computeWorkMetrics(updated, emp.working_hours_per_day);
-    let otStatus = row.ot_status;
-    let otApprovedHours = Number(row.ot_approved_hours || 0);
-    if (m.otHours > 0 && row.ot_status === 'none') {
-      otStatus = 'pending';
-    } else if (m.otHours === 0) {
-      otStatus = 'none';
-      otApprovedHours = 0;
-    }
-
-    const upd = await client.query(
-      `UPDATE payroll_attendance
-       SET check_in_at = $1, break_out_at = $2, break_in_at = $3, check_out_at = $4,
-           worked_minutes = $5, break_minutes = $6, regular_hours = $7, ot_hours = $8,
-           ot_status = $9, ot_approved_hours = $10, status = 'present', updated_at = NOW()
-       WHERE id = $11
-       RETURNING *, TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date`,
-      [
-        updated.check_in_at,
-        updated.break_out_at,
-        updated.break_in_at,
-        updated.check_out_at,
-        m.workedMinutes,
-        m.breakMinutes,
-        m.regularHours,
-        m.otHours,
-        otStatus,
-        otApprovedHours,
-        row.id,
-      ]
-    );
-
+    const finalAttendance = await recalculateAttendance(client, row.id, emp.working_hours_per_day);
     await client.query('COMMIT');
+
+    const breakCount = finalAttendance.breaks.length;
     const actionLabels = {
       check_in: 'checked in',
-      break_out: 'started break (Break Out)',
-      break_in: 'returned from break (Break In)',
+      break_out: `started break #${breakCount} (Break Out)`,
+      break_in: `returned from break #${breakCount} (Break In)`,
       check_out: 'checked out',
     };
     res.json({
       action: appliedAction,
       message: `${emp.name} ${actionLabels[appliedAction] || appliedAction}`,
       employee: emp,
-      attendance: upd.rows[0],
+      attendance: finalAttendance,
     });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -403,56 +511,66 @@ exports.upsertManualAttendance = async (req, res) => {
     return res.status(400).json({ message: 'Please select an employee' });
   }
 
+  const client = await pool.connect();
   try {
-    const empRes = await pool.query(`SELECT * FROM payroll_employees WHERE id = $1`, [employeeId]);
-    if (empRes.rows.length === 0) return res.status(404).json({ message: 'Employee not found' });
+    await client.query('BEGIN');
+    const empRes = await client.query(`SELECT * FROM payroll_employees WHERE id = $1`, [employeeId]);
+    if (empRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: 'Employee not found' });
+    }
     const emp = empRes.rows[0];
 
     const checkIn = status === 'present' ? toISTDateTime(date, req.body.check_in_time) : null;
-    const breakOut = status === 'present' ? toISTDateTime(date, req.body.break_out_time) : null;
-    const breakIn = status === 'present' ? toISTDateTime(date, req.body.break_in_time) : null;
     const checkOut = status === 'present' ? toISTDateTime(date, req.body.check_out_time) : null;
 
-    const m = status === 'present'
-      ? computeWorkMetrics(
-          { check_in_at: checkIn, break_out_at: breakOut, break_in_at: breakIn, check_out_at: checkOut },
-          emp.working_hours_per_day
-        )
-      : { workedMinutes: 0, breakMinutes: 0, regularHours: 0, otHours: 0 };
-
-    const otStatus = m.otHours > 0 ? 'pending' : 'none';
-
-    const result = await pool.query(
+    const up = await client.query(
       `INSERT INTO payroll_attendance
-         (employee_id, attendance_date, check_in_at, break_out_at, break_in_at, check_out_at,
-          worked_minutes, break_minutes, regular_hours, ot_hours, ot_status, ot_approved_hours, status, notes)
-       VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0, $12, $13)
+         (employee_id, attendance_date, check_in_at, check_out_at, status, notes)
+       VALUES ($1, $2::date, $3, $4, $5, $6)
        ON CONFLICT (employee_id, attendance_date) DO UPDATE SET
          check_in_at = EXCLUDED.check_in_at,
-         break_out_at = EXCLUDED.break_out_at,
-         break_in_at = EXCLUDED.break_in_at,
          check_out_at = EXCLUDED.check_out_at,
-         worked_minutes = EXCLUDED.worked_minutes,
-         break_minutes = EXCLUDED.break_minutes,
-         regular_hours = EXCLUDED.regular_hours,
-         ot_hours = EXCLUDED.ot_hours,
-         ot_status = CASE WHEN EXCLUDED.ot_hours > 0 THEN
-           CASE WHEN payroll_attendance.ot_status IN ('approved','rejected') THEN payroll_attendance.ot_status ELSE 'pending' END
-           ELSE 'none' END,
-         ot_approved_hours = CASE WHEN EXCLUDED.ot_hours > 0 THEN payroll_attendance.ot_approved_hours ELSE 0 END,
          status = EXCLUDED.status,
          notes = EXCLUDED.notes,
          updated_at = NOW()
-       RETURNING *, TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date`,
-      [
-        employeeId, date, checkIn, breakOut, breakIn, checkOut,
-        m.workedMinutes, m.breakMinutes, m.regularHours, m.otHours, otStatus, status, notes,
-      ]
+       RETURNING id`,
+      [employeeId, date, checkIn, checkOut, status, notes]
     );
-    res.json(result.rows[0]);
+    const attendanceId = up.rows[0].id;
+
+    // Replace breaks with submitted array (or fallback single break_out_time/break_in_time)
+    await client.query(`DELETE FROM payroll_attendance_breaks WHERE attendance_id = $1`, [attendanceId]);
+    if (status === 'present') {
+      const rawBreaks = Array.isArray(req.body.breaks)
+        ? req.body.breaks
+        : (req.body.break_out_time
+            ? [{ break_out_time: req.body.break_out_time, break_in_time: req.body.break_in_time }]
+            : []);
+      for (const b of rawBreaks) {
+        const bOut = toISTDateTime(date, b?.break_out_time);
+        const bIn = toISTDateTime(date, b?.break_in_time);
+        if (!bOut) continue;
+        const mins = bIn && new Date(bIn) > new Date(bOut)
+          ? Math.round((new Date(bIn).getTime() - new Date(bOut).getTime()) / 60000)
+          : 0;
+        await client.query(
+          `INSERT INTO payroll_attendance_breaks (attendance_id, break_out_at, break_in_at, duration_minutes)
+           VALUES ($1, $2, $3, $4)`,
+          [attendanceId, bOut, bIn, mins]
+        );
+      }
+    }
+
+    const finalAttendance = await recalculateAttendance(client, attendanceId, emp.working_hours_per_day);
+    await client.query('COMMIT');
+    res.json(finalAttendance);
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     console.error('payroll upsertManualAttendance error:', err.message);
     res.status(500).json({ message: 'Could not save attendance entry' });
+  } finally {
+    client.release();
   }
 };
 
