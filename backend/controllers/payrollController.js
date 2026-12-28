@@ -1,0 +1,693 @@
+const crypto = require('crypto');
+const pool = require('../config/db');
+
+const VALID_DEPARTMENTS = [
+  'Chef',
+  'Cooking Helper',
+  'House Keeping',
+  'Counter Staff',
+  'Supervisor',
+  'Cleaning Staff',
+  'Delivery',
+  'Store Keeper',
+  'Other',
+];
+
+const isValidDateStr = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+const isValidMonthStr = (s) => /^\d{4}-\d{2}$/.test(String(s || ''));
+
+const todayIST = () => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year').value;
+  const m = parts.find((p) => p.type === 'month').value;
+  const d = parts.find((p) => p.type === 'day').value;
+  return `${y}-${m}-${d}`;
+};
+
+const currentMonthIST = () => todayIST().slice(0, 7);
+
+function daysInMonth(monthStr) {
+  const [y, m] = monthStr.split('-').map(Number);
+  return new Date(y, m, 0).getDate();
+}
+
+function makeQrToken(empCode) {
+  const clean = String(empCode || 'EMP').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 12);
+  return `PVN-${clean}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+function computeWorkMetrics(row, standardHoursPerDay) {
+  const stdHours = Math.max(0.5, Number(standardHoursPerDay || 10));
+  const checkIn = row.check_in_at ? new Date(row.check_in_at) : null;
+  const breakOut = row.break_out_at ? new Date(row.break_out_at) : null;
+  const breakIn = row.break_in_at ? new Date(row.break_in_at) : null;
+  const checkOut = row.check_out_at ? new Date(row.check_out_at) : null;
+
+  let breakMinutes = 0;
+  if (breakOut && breakIn && breakIn > breakOut) {
+    breakMinutes = Math.round((breakIn.getTime() - breakOut.getTime()) / 60000);
+  }
+
+  let workedMinutes = 0;
+  let regularHours = 0;
+  let otHours = 0;
+
+  if (checkIn && checkOut && checkOut > checkIn) {
+    const grossMinutes = Math.round((checkOut.getTime() - checkIn.getTime()) / 60000);
+    workedMinutes = Math.max(0, grossMinutes - breakMinutes);
+    const totalHours = workedMinutes / 60;
+    regularHours = Number(Math.min(totalHours, stdHours).toFixed(2));
+    otHours = Number(Math.max(0, totalHours - stdHours).toFixed(2));
+  }
+
+  return {
+    workedMinutes,
+    breakMinutes,
+    regularHours,
+    otHours,
+  };
+}
+
+function toISTDateTime(dateStr, hhmm) {
+  if (!hhmm || !/^\d{2}:\d{2}$/.test(String(hhmm).trim())) return null;
+  return `${dateStr}T${String(hhmm).trim()}:00+05:30`;
+}
+
+// ── 1. Staff Master (Employees + QR/Barcode IDs) ────────────────────────────
+
+exports.getEmployees = async (req, res) => {
+  const includeInactive = req.query.include_inactive === 'true';
+  try {
+    const result = await pool.query(
+      `SELECT id, emp_code, name, department, phone,
+              working_hours_per_day, monthly_salary, ot_rate_per_hour,
+              qr_token, is_active, created_at, updated_at
+       FROM payroll_employees
+       ${includeInactive ? '' : 'WHERE is_active = TRUE'}
+       ORDER BY name ASC`
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('payroll getEmployees error:', err.message);
+    res.status(500).json({ message: 'Could not load employees' });
+  }
+};
+
+exports.createEmployee = async (req, res) => {
+  const name = String(req.body.name || '').trim().slice(0, 120);
+  const department = String(req.body.department || 'Other').trim().slice(0, 60) || 'Other';
+  const phone = req.body.phone ? String(req.body.phone).trim().slice(0, 20) : null;
+  const workingHours = Number(req.body.working_hours_per_day ?? 10);
+  const monthlySalary = Number(req.body.monthly_salary ?? 0);
+  const otRate = Number(req.body.ot_rate_per_hour ?? 0);
+  let empCode = String(req.body.emp_code || '').trim().toUpperCase().slice(0, 40);
+
+  if (!name) return res.status(400).json({ message: 'Employee name is required' });
+  if (!Number.isFinite(workingHours) || workingHours <= 0 || workingHours > 24) {
+    return res.status(400).json({ message: 'Working hours/day must be between 1 and 24' });
+  }
+  if (!Number.isFinite(monthlySalary) || monthlySalary < 0) {
+    return res.status(400).json({ message: 'Monthly salary must be 0 or greater' });
+  }
+  if (!Number.isFinite(otRate) || otRate < 0) {
+    return res.status(400).json({ message: 'OT amount/hr must be 0 or greater' });
+  }
+
+  try {
+    if (!empCode) {
+      const cntRes = await pool.query(`SELECT COALESCE(MAX(id), 0)::int AS max_id FROM payroll_employees`);
+      empCode = `EMP-${String(cntRes.rows[0].max_id + 1).padStart(3, '0')}`;
+    }
+    const qrToken = makeQrToken(empCode);
+    const result = await pool.query(
+      `INSERT INTO payroll_employees
+         (emp_code, name, department, phone, working_hours_per_day, monthly_salary, ot_rate_per_hour, qr_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING *`,
+      [empCode, name, department, phone, workingHours, monthlySalary, otRate, qrToken]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ message: `Employee code "${empCode}" already exists` });
+    }
+    console.error('payroll createEmployee error:', err.message);
+    res.status(500).json({ message: 'Could not create employee' });
+  }
+};
+
+exports.updateEmployee = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid employee ID' });
+
+  const name = String(req.body.name || '').trim().slice(0, 120);
+  const department = String(req.body.department || 'Other').trim().slice(0, 60) || 'Other';
+  const phone = req.body.phone ? String(req.body.phone).trim().slice(0, 20) : null;
+  const workingHours = Number(req.body.working_hours_per_day ?? 10);
+  const monthlySalary = Number(req.body.monthly_salary ?? 0);
+  const otRate = Number(req.body.ot_rate_per_hour ?? 0);
+  const isActive = req.body.is_active !== undefined ? Boolean(req.body.is_active) : true;
+
+  if (!name) return res.status(400).json({ message: 'Employee name is required' });
+  if (!Number.isFinite(workingHours) || workingHours <= 0 || workingHours > 24) {
+    return res.status(400).json({ message: 'Working hours/day must be between 1 and 24' });
+  }
+  if (!Number.isFinite(monthlySalary) || monthlySalary < 0) {
+    return res.status(400).json({ message: 'Monthly salary must be 0 or greater' });
+  }
+  if (!Number.isFinite(otRate) || otRate < 0) {
+    return res.status(400).json({ message: 'OT amount/hr must be 0 or greater' });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE payroll_employees
+       SET name = $1, department = $2, phone = $3,
+           working_hours_per_day = $4, monthly_salary = $5, ot_rate_per_hour = $6,
+           is_active = $7, updated_at = NOW()
+       WHERE id = $8
+       RETURNING *`,
+      [name, department, phone, workingHours, monthlySalary, otRate, isActive, id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ message: 'Employee not found' });
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('payroll updateEmployee error:', err.message);
+    res.status(500).json({ message: 'Could not update employee' });
+  }
+};
+
+exports.regenerateQr = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid employee ID' });
+  try {
+    const cur = await pool.query(`SELECT emp_code FROM payroll_employees WHERE id = $1`, [id]);
+    if (cur.rows.length === 0) return res.status(404).json({ message: 'Employee not found' });
+    const token = makeQrToken(cur.rows[0].emp_code);
+    const result = await pool.query(
+      `UPDATE payroll_employees SET qr_token = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
+      [token, id]
+    );
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('payroll regenerateQr error:', err.message);
+    res.status(500).json({ message: 'Could not regenerate QR code' });
+  }
+};
+
+exports.deleteEmployee = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid employee ID' });
+  try {
+    const result = await pool.query(
+      `UPDATE payroll_employees SET is_active = FALSE, updated_at = NOW() WHERE id = $1 RETURNING id`,
+      [id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ message: 'Employee not found' });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('payroll deleteEmployee error:', err.message);
+    res.status(500).json({ message: 'Could not deactivate employee' });
+  }
+};
+
+// ── 2. QR / Barcode Attendance & Break Tracking ─────────────────────────────
+
+exports.getAttendance = async (req, res) => {
+  const date = isValidDateStr(req.query.date) ? req.query.date : todayIST();
+  const otStatus = String(req.query.ot_status || '').trim();
+  const month = isValidMonthStr(req.query.month) ? req.query.month : null;
+
+  try {
+    const params = [];
+    const conditions = [];
+
+    if (otStatus && ['pending', 'approved', 'rejected'].includes(otStatus)) {
+      params.push(otStatus);
+      conditions.push(`a.ot_status = $${params.length}`);
+      if (month) {
+        params.push(month);
+        conditions.push(`TO_CHAR(a.attendance_date, 'YYYY-MM') = $${params.length}`);
+      }
+    } else if (month) {
+      params.push(month);
+      conditions.push(`TO_CHAR(a.attendance_date, 'YYYY-MM') = $${params.length}`);
+    } else {
+      params.push(date);
+      conditions.push(`a.attendance_date = $${params.length}::date`);
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const result = await pool.query(
+      `SELECT a.*,
+              TO_CHAR(a.attendance_date, 'YYYY-MM-DD') AS attendance_date,
+              e.emp_code, e.name AS employee_name, e.department,
+              e.working_hours_per_day, e.ot_rate_per_hour,
+              u.name AS approved_by_name
+       FROM payroll_attendance a
+       JOIN payroll_employees e ON e.id = a.employee_id
+       LEFT JOIN users u ON u.id = a.ot_approved_by
+       ${where}
+       ORDER BY a.attendance_date DESC, e.name ASC`,
+      params
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('payroll getAttendance error:', err.message);
+    res.status(500).json({ message: 'Could not load attendance logs' });
+  }
+};
+
+exports.scanAttendance = async (req, res) => {
+  const rawCode = String(req.body.code || req.body.qr_token || '').trim();
+  const action = String(req.body.action || 'auto').trim(); // auto | check_in | break_out | break_in | check_out
+  const date = isValidDateStr(req.body.date) ? req.body.date : todayIST();
+
+  if (!rawCode) return res.status(400).json({ message: 'Please scan or enter a valid QR / Employee Code' });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const empRes = await client.query(
+      `SELECT * FROM payroll_employees
+       WHERE (UPPER(qr_token) = UPPER($1) OR UPPER(emp_code) = UPPER($1))
+         AND is_active = TRUE
+       LIMIT 1`,
+      [rawCode]
+    );
+    if (empRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ message: `No active employee found for "${rawCode}"` });
+    }
+    const emp = empRes.rows[0];
+
+    const attRes = await client.query(
+      `SELECT * FROM payroll_attendance WHERE employee_id = $1 AND attendance_date = $2::date FOR UPDATE`,
+      [emp.id, date]
+    );
+
+    const now = new Date();
+    let row = attRes.rows[0];
+    let appliedAction = action;
+
+    if (!row) {
+      if (action !== 'auto' && action !== 'check_in') {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ message: `${emp.name} has not checked in yet today.` });
+      }
+      appliedAction = 'check_in';
+      const ins = await client.query(
+        `INSERT INTO payroll_attendance (employee_id, attendance_date, check_in_at, status)
+         VALUES ($1, $2::date, $3, 'present')
+         RETURNING *, TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date`,
+        [emp.id, date, now]
+      );
+      await client.query('COMMIT');
+      return res.status(201).json({
+        action: appliedAction,
+        message: `${emp.name} checked in`,
+        employee: emp,
+        attendance: ins.rows[0],
+      });
+    }
+
+    if (action === 'auto') {
+      if (!row.check_in_at) appliedAction = 'check_in';
+      else if (!row.break_out_at) appliedAction = 'break_out';
+      else if (!row.break_in_at) appliedAction = 'break_in';
+      else if (!row.check_out_at) appliedAction = 'check_out';
+      else {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          message: `${emp.name} has already completed all punches (Check In, Break, Check Out) for ${date}.`,
+        });
+      }
+    }
+
+    const updated = { ...row, status: 'present' };
+    if (appliedAction === 'check_in') updated.check_in_at = now;
+    else if (appliedAction === 'break_out') updated.break_out_at = now;
+    else if (appliedAction === 'break_in') updated.break_in_at = now;
+    else if (appliedAction === 'check_out') updated.check_out_at = now;
+    else {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ message: 'Invalid punch action' });
+    }
+
+    const m = computeWorkMetrics(updated, emp.working_hours_per_day);
+    let otStatus = row.ot_status;
+    let otApprovedHours = Number(row.ot_approved_hours || 0);
+    if (m.otHours > 0 && row.ot_status === 'none') {
+      otStatus = 'pending';
+    } else if (m.otHours === 0) {
+      otStatus = 'none';
+      otApprovedHours = 0;
+    }
+
+    const upd = await client.query(
+      `UPDATE payroll_attendance
+       SET check_in_at = $1, break_out_at = $2, break_in_at = $3, check_out_at = $4,
+           worked_minutes = $5, break_minutes = $6, regular_hours = $7, ot_hours = $8,
+           ot_status = $9, ot_approved_hours = $10, status = 'present', updated_at = NOW()
+       WHERE id = $11
+       RETURNING *, TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date`,
+      [
+        updated.check_in_at,
+        updated.break_out_at,
+        updated.break_in_at,
+        updated.check_out_at,
+        m.workedMinutes,
+        m.breakMinutes,
+        m.regularHours,
+        m.otHours,
+        otStatus,
+        otApprovedHours,
+        row.id,
+      ]
+    );
+
+    await client.query('COMMIT');
+    const actionLabels = {
+      check_in: 'checked in',
+      break_out: 'started break (Break Out)',
+      break_in: 'returned from break (Break In)',
+      check_out: 'checked out',
+    };
+    res.json({
+      action: appliedAction,
+      message: `${emp.name} ${actionLabels[appliedAction] || appliedAction}`,
+      employee: emp,
+      attendance: upd.rows[0],
+    });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('payroll scanAttendance error:', err.message);
+    res.status(500).json({ message: 'Could not record attendance scan' });
+  } finally {
+    client.release();
+  }
+};
+
+exports.upsertManualAttendance = async (req, res) => {
+  const employeeId = Number(req.body.employee_id);
+  const date = isValidDateStr(req.body.attendance_date) ? req.body.attendance_date : todayIST();
+  const status = req.body.status === 'absent' ? 'absent' : 'present';
+  const notes = req.body.notes ? String(req.body.notes).trim().slice(0, 400) : null;
+
+  if (!Number.isInteger(employeeId) || employeeId <= 0) {
+    return res.status(400).json({ message: 'Please select an employee' });
+  }
+
+  try {
+    const empRes = await pool.query(`SELECT * FROM payroll_employees WHERE id = $1`, [employeeId]);
+    if (empRes.rows.length === 0) return res.status(404).json({ message: 'Employee not found' });
+    const emp = empRes.rows[0];
+
+    const checkIn = status === 'present' ? toISTDateTime(date, req.body.check_in_time) : null;
+    const breakOut = status === 'present' ? toISTDateTime(date, req.body.break_out_time) : null;
+    const breakIn = status === 'present' ? toISTDateTime(date, req.body.break_in_time) : null;
+    const checkOut = status === 'present' ? toISTDateTime(date, req.body.check_out_time) : null;
+
+    const m = status === 'present'
+      ? computeWorkMetrics(
+          { check_in_at: checkIn, break_out_at: breakOut, break_in_at: breakIn, check_out_at: checkOut },
+          emp.working_hours_per_day
+        )
+      : { workedMinutes: 0, breakMinutes: 0, regularHours: 0, otHours: 0 };
+
+    const otStatus = m.otHours > 0 ? 'pending' : 'none';
+
+    const result = await pool.query(
+      `INSERT INTO payroll_attendance
+         (employee_id, attendance_date, check_in_at, break_out_at, break_in_at, check_out_at,
+          worked_minutes, break_minutes, regular_hours, ot_hours, ot_status, ot_approved_hours, status, notes)
+       VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0, $12, $13)
+       ON CONFLICT (employee_id, attendance_date) DO UPDATE SET
+         check_in_at = EXCLUDED.check_in_at,
+         break_out_at = EXCLUDED.break_out_at,
+         break_in_at = EXCLUDED.break_in_at,
+         check_out_at = EXCLUDED.check_out_at,
+         worked_minutes = EXCLUDED.worked_minutes,
+         break_minutes = EXCLUDED.break_minutes,
+         regular_hours = EXCLUDED.regular_hours,
+         ot_hours = EXCLUDED.ot_hours,
+         ot_status = CASE WHEN EXCLUDED.ot_hours > 0 THEN
+           CASE WHEN payroll_attendance.ot_status IN ('approved','rejected') THEN payroll_attendance.ot_status ELSE 'pending' END
+           ELSE 'none' END,
+         ot_approved_hours = CASE WHEN EXCLUDED.ot_hours > 0 THEN payroll_attendance.ot_approved_hours ELSE 0 END,
+         status = EXCLUDED.status,
+         notes = EXCLUDED.notes,
+         updated_at = NOW()
+       RETURNING *, TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date`,
+      [
+        employeeId, date, checkIn, breakOut, breakIn, checkOut,
+        m.workedMinutes, m.breakMinutes, m.regularHours, m.otHours, otStatus, status, notes,
+      ]
+    );
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('payroll upsertManualAttendance error:', err.message);
+    res.status(500).json({ message: 'Could not save attendance entry' });
+  }
+};
+
+// ── 3. OT Approval Workflow (Admin / Super Admin cross-verified with Supervisor)
+
+exports.reviewOvertime = async (req, res) => {
+  const id = Number(req.params.id);
+  const decision = String(req.body.decision || '').trim(); // approved | rejected
+  const note = req.body.supervisor_note ? String(req.body.supervisor_note).trim().slice(0, 400) : null;
+
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid attendance ID' });
+  if (!['approved', 'rejected'].includes(decision)) {
+    return res.status(400).json({ message: 'Decision must be approved or rejected' });
+  }
+
+  try {
+    const cur = await pool.query(`SELECT ot_hours FROM payroll_attendance WHERE id = $1`, [id]);
+    if (cur.rows.length === 0) return res.status(404).json({ message: 'Attendance record not found' });
+
+    const maxOt = Number(cur.rows[0].ot_hours || 0);
+    const reqHours = req.body.approved_hours !== undefined && req.body.approved_hours !== ''
+      ? Number(req.body.approved_hours)
+      : maxOt;
+    const approvedHours = decision === 'approved'
+      ? Math.max(0, Math.min(maxOt, Number.isFinite(reqHours) ? reqHours : maxOt))
+      : 0;
+
+    const result = await pool.query(
+      `UPDATE payroll_attendance
+       SET ot_status = $1,
+           ot_approved_hours = $2,
+           ot_supervisor_note = $3,
+           ot_approved_by = $4,
+           ot_approved_at = NOW(),
+           updated_at = NOW()
+       WHERE id = $5
+       RETURNING *, TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date`,
+      [decision, Number(approvedHours.toFixed(2)), note, req.user.id, id]
+    );
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('payroll reviewOvertime error:', err.message);
+    res.status(500).json({ message: 'Could not review overtime' });
+  }
+};
+
+// ── 4. Advances & Deductions ────────────────────────────────────────────────
+
+exports.getAdvances = async (req, res) => {
+  const month = isValidMonthStr(req.query.month) ? req.query.month : currentMonthIST();
+  try {
+    const result = await pool.query(
+      `SELECT adv.*,
+              TO_CHAR(adv.entry_date, 'YYYY-MM-DD') AS entry_date,
+              e.emp_code, e.name AS employee_name, e.department
+       FROM payroll_advances adv
+       JOIN payroll_employees e ON e.id = adv.employee_id
+       WHERE adv.entry_month = $1
+       ORDER BY adv.entry_date DESC, adv.id DESC`,
+      [month]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('payroll getAdvances error:', err.message);
+    res.status(500).json({ message: 'Could not load advances & deductions' });
+  }
+};
+
+exports.createAdvance = async (req, res) => {
+  const employeeId = Number(req.body.employee_id);
+  const entryDate = isValidDateStr(req.body.entry_date) ? req.body.entry_date : todayIST();
+  const entryMonth = isValidMonthStr(req.body.entry_month) ? req.body.entry_month : entryDate.slice(0, 7);
+  const entryType = req.body.entry_type === 'deduction' ? 'deduction' : 'advance';
+  const amount = Number(req.body.amount);
+  const reason = req.body.reason ? String(req.body.reason).trim().slice(0, 400) : null;
+
+  if (!Number.isInteger(employeeId) || employeeId <= 0) {
+    return res.status(400).json({ message: 'Please select an employee' });
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ message: 'Amount must be greater than 0' });
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO payroll_advances (employee_id, entry_date, entry_month, entry_type, amount, reason, created_by)
+       VALUES ($1, $2::date, $3, $4, $5, $6, $7)
+       RETURNING *, TO_CHAR(entry_date, 'YYYY-MM-DD') AS entry_date`,
+      [employeeId, entryDate, entryMonth, entryType, amount.toFixed(2), reason, req.user.id]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error('payroll createAdvance error:', err.message);
+    res.status(500).json({ message: 'Could not save entry' });
+  }
+};
+
+exports.deleteAdvance = async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Invalid ID' });
+  try {
+    const result = await pool.query(`DELETE FROM payroll_advances WHERE id = $1 RETURNING id`, [id]);
+    if (result.rows.length === 0) return res.status(404).json({ message: 'Entry not found' });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('payroll deleteAdvance error:', err.message);
+    res.status(500).json({ message: 'Could not delete entry' });
+  }
+};
+
+// ── 5. Monthly Payroll Calculation (Exact Calendar-Day LOP — No Paid Leave) ──
+
+exports.getMonthlySummary = async (req, res) => {
+  const month = isValidMonthStr(req.query.month) ? req.query.month : currentMonthIST();
+  const totalDaysInMonth = daysInMonth(month);
+
+  try {
+    const [empRes, attRes, advRes] = await Promise.all([
+      pool.query(
+        `SELECT * FROM payroll_employees WHERE is_active = TRUE ORDER BY department ASC, name ASC`
+      ),
+      pool.query(
+        `SELECT employee_id,
+                COUNT(*) FILTER (WHERE status = 'present')::int AS present_days,
+                COALESCE(SUM(regular_hours), 0)::numeric(10,2) AS regular_hours,
+                COALESCE(SUM(ot_hours), 0)::numeric(10,2) AS total_ot_hours,
+                COALESCE(SUM(ot_approved_hours) FILTER (WHERE ot_status = 'approved'), 0)::numeric(10,2) AS approved_ot_hours,
+                COALESCE(SUM(ot_hours) FILTER (WHERE ot_status = 'pending'), 0)::numeric(10,2) AS pending_ot_hours,
+                COUNT(*) FILTER (WHERE ot_status = 'pending')::int AS pending_ot_count
+         FROM payroll_attendance
+         WHERE TO_CHAR(attendance_date, 'YYYY-MM') = $1
+         GROUP BY employee_id`,
+        [month]
+      ),
+      pool.query(
+        `SELECT employee_id,
+                COALESCE(SUM(amount) FILTER (WHERE entry_type = 'advance'), 0)::numeric(12,2) AS advances,
+                COALESCE(SUM(amount) FILTER (WHERE entry_type = 'deduction'), 0)::numeric(12,2) AS deductions
+         FROM payroll_advances
+         WHERE entry_month = $1
+         GROUP BY employee_id`,
+        [month]
+      ),
+    ]);
+
+    const attMap = {};
+    for (const r of attRes.rows) attMap[r.employee_id] = r;
+    const advMap = {};
+    for (const r of advRes.rows) advMap[r.employee_id] = r;
+
+    let totalMonthlyBase = 0;
+    let totalLopDeduction = 0;
+    let totalOtPay = 0;
+    let totalAdvances = 0;
+    let totalDeductions = 0;
+    let totalNetPayable = 0;
+    let totalPendingOtCount = 0;
+
+    const employees = empRes.rows.map((e) => {
+      const a = attMap[e.id] || {
+        present_days: 0,
+        regular_hours: 0,
+        total_ot_hours: 0,
+        approved_ot_hours: 0,
+        pending_ot_hours: 0,
+        pending_ot_count: 0,
+      };
+      const adv = advMap[e.id] || { advances: 0, deductions: 0 };
+
+      const monthlySalary = Number(e.monthly_salary || 0);
+      const otRate = Number(e.ot_rate_per_hour || 0);
+      const perDaySalary = monthlySalary / totalDaysInMonth;
+      const presentDays = Number(a.present_days || 0);
+      const lopDays = Math.max(0, totalDaysInMonth - presentDays);
+      const lopDeduction = Number((lopDays * perDaySalary).toFixed(2));
+      const earnedBase = Number((presentDays * perDaySalary).toFixed(2));
+      const approvedOtHours = Number(a.approved_ot_hours || 0);
+      const pendingOtHours = Number(a.pending_ot_hours || 0);
+      const otPay = Number((approvedOtHours * otRate).toFixed(2));
+      const advancesAmt = Number(adv.advances || 0);
+      const deductionsAmt = Number(adv.deductions || 0);
+      const netSalary = Number(Math.max(0, earnedBase + otPay - advancesAmt - deductionsAmt).toFixed(2));
+
+      totalMonthlyBase += monthlySalary;
+      totalLopDeduction += lopDeduction;
+      totalOtPay += otPay;
+      totalAdvances += advancesAmt;
+      totalDeductions += deductionsAmt;
+      totalNetPayable += netSalary;
+      totalPendingOtCount += Number(a.pending_ot_count || 0);
+
+      return {
+        employee_id: e.id,
+        emp_code: e.emp_code,
+        name: e.name,
+        department: e.department,
+        working_hours_per_day: Number(e.working_hours_per_day),
+        monthly_salary: monthlySalary,
+        days_in_month: totalDaysInMonth,
+        per_day_salary: Number(perDaySalary.toFixed(2)),
+        present_days: presentDays,
+        lop_days: lopDays,
+        lop_deduction: lopDeduction,
+        earned_base_salary: earnedBase,
+        regular_hours: Number(a.regular_hours || 0),
+        total_ot_hours: Number(a.total_ot_hours || 0),
+        approved_ot_hours: approvedOtHours,
+        pending_ot_hours: pendingOtHours,
+        pending_ot_count: Number(a.pending_ot_count || 0),
+        ot_rate_per_hour: otRate,
+        ot_pay: otPay,
+        advances: advancesAmt,
+        deductions: deductionsAmt,
+        net_salary: netSalary,
+      };
+    });
+
+    res.json({
+      month,
+      days_in_month: totalDaysInMonth,
+      departments: VALID_DEPARTMENTS,
+      totals: {
+        staff_count: employees.length,
+        monthly_base: Number(totalMonthlyBase.toFixed(2)),
+        lop_deduction: Number(totalLopDeduction.toFixed(2)),
+        ot_pay: Number(totalOtPay.toFixed(2)),
+        advances: Number(totalAdvances.toFixed(2)),
+        deductions: Number(totalDeductions.toFixed(2)),
+        net_payable: Number(totalNetPayable.toFixed(2)),
+        pending_ot_count: totalPendingOtCount,
+      },
+      employees,
+    });
+  } catch (err) {
+    console.error('payroll getMonthlySummary error:', err.message);
+    res.status(500).json({ message: 'Could not calculate monthly payroll' });
+  }
+};

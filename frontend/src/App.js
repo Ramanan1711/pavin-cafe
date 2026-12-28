@@ -25,8 +25,8 @@ import TVDisplay from './pages/TVDisplay';
 import RoleManagement from './pages/RoleManagement';
 import SupportTickets from './pages/SupportTickets';
 import AdminTickets from './pages/AdminTickets';
-import ComingSoon from './pages/ComingSoon';
 import Inventory from './pages/Inventory';
+import Payroll from './pages/Payroll';
 import './index.css';
 
 function isTokenExpired(token) {
@@ -155,19 +155,7 @@ function App() {
         <Route path="/support" element={<PrivateRoute><SupportTickets /></PrivateRoute>} />
         <Route path="/admin-tickets" element={<AdminRoute><AdminTickets /></AdminRoute>} />
         <Route path="/inventory" element={<AdminRoute><Inventory /></AdminRoute>} />
-        <Route
-          path="/payroll"
-          element={
-            <AdminRoute>
-              <ComingSoon
-                title="Payroll Management"
-                subtitle="Staff attendance, salary processing, advances, and payslip generation will be available here soon."
-                icon="clipboard"
-                features={['Staff Attendance', 'Salary Calculation', 'Advances & Deductions', 'Monthly Payslips']}
-              />
-            </AdminRoute>
-          }
-        />
+        <Route path="/payroll" element={<AdminRoute><Payroll /></AdminRoute>} />
       </Routes>
     </BrowserRouter>
   );

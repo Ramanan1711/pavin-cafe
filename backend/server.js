@@ -28,6 +28,7 @@ const feedbackRoutes = require('./routes/feedback');
 const mealPlanRoutes = require('./routes/mealPlans');
 const ticketRoutes = require('./routes/tickets');
 const inventoryRoutes = require('./routes/inventory');
+const payrollRoutes = require('./routes/payroll');
 const { midnightReset } = require('./controllers/quantityController');
 const { checkLiveMenuTiming } = require('./controllers/preorderGroupController');
 const { cancelAbandonedOrders } = require('./controllers/orderController');
@@ -96,6 +97,7 @@ app.use('/api/tv', tvRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/meal-plans', mealPlanRoutes);
 app.use('/api/inventory', inventoryRoutes);
+app.use('/api/payroll', payrollRoutes);
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
