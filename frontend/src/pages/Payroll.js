@@ -93,6 +93,42 @@ export default function Payroll() {
     working_hours_per_day: '10', monthly_salary: '', ot_rate_per_hour: '0',
   });
   const [qrEmp, setQrEmp] = useState(null);
+  const [openMenu, setOpenMenu] = useState(null); // { emp, top, left, openUp }
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onDown = (e) => {
+      if (menuRef.current && menuRef.current.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('.pay-kebab-btn')) return;
+      setOpenMenu(null);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') setOpenMenu(null); };
+    const onScroll = () => setOpenMenu(null);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [openMenu]);
+
+  const toggleMenu = (e, emp) => {
+    if (openMenu?.emp?.id === emp.id) {
+      setOpenMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuW = 270;
+    const left = Math.max(12, Math.min(window.innerWidth - menuW - 12, rect.right - menuW));
+    const openUp = window.innerHeight - rect.bottom < 270;
+    const top = openUp ? rect.top - 6 : rect.bottom + 6;
+    setOpenMenu({ emp, top, left, openUp });
+  };
 
   const [manualModal, setManualModal] = useState(false);
   const [manualForm, setManualForm] = useState({
@@ -604,14 +640,16 @@ export default function Payroll() {
                             </button>
                           </td>
                           <td>
-                            <div className="pay-action-group">
-                              <button type="button" className="pay-mini-btn" onClick={() => openEditEmp(emp)}>
-                                <AppIcon name="edit" size={13} /> Edit
-                              </button>
-                              <button type="button" className="pay-mini-btn is-reject" onClick={() => deactivateEmp(emp)}>
-                                <AppIcon name="trash" size={13} />
-                              </button>
-                            </div>
+                            <button
+                              type="button"
+                              className={`pay-kebab-btn ${openMenu?.emp?.id === emp.id ? 'is-open' : ''}`}
+                              aria-label={`Actions for ${emp.name}`}
+                              aria-haspopup="menu"
+                              aria-expanded={openMenu?.emp?.id === emp.id}
+                              onClick={(e) => toggleMenu(e, emp)}
+                            >
+                              ⋮
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -1133,6 +1171,44 @@ export default function Payroll() {
           </form>
         </div>
       )}
+      {/* ── Three-dot Staff Action Menu ── */}
+      {openMenu && (() => {
+        const emp = openMenu.emp;
+        return (
+          <div
+            ref={menuRef}
+            role="menu"
+            className={`pay-kebab-menu ${openMenu.openUp ? 'is-up' : ''}`}
+            style={{ top: openMenu.top, left: openMenu.left }}
+          >
+            <div className="pay-kebab-header">
+              <p className="pay-kebab-title">{emp.name}</p>
+              <div className="pay-kebab-meta">
+                <strong>{emp.emp_code}</strong> · {emp.department}<br />
+                Shift: {Number(emp.working_hours_per_day)} hrs/day · Salary: {fmtCurrency(emp.monthly_salary)}<br />
+                OT Rate: {fmtCurrency(emp.ot_rate_per_hour)}/hr
+                {emp.phone ? ` · ${emp.phone}` : ''}
+              </div>
+            </div>
+            <button type="button" className="pay-kebab-item" onClick={() => { setOpenMenu(null); setQrEmp(emp); }}>
+              <AppIcon name="camera" size={15} />
+              <span>Print / View ID Card QR</span>
+            </button>
+            <button type="button" className="pay-kebab-item" onClick={() => { setOpenMenu(null); handleRegenerateQr(emp); }}>
+              <AppIcon name="refresh" size={15} />
+              <span>Regenerate QR Code</span>
+            </button>
+            <button type="button" className="pay-kebab-item" onClick={() => { setOpenMenu(null); openEditEmp(emp); }}>
+              <AppIcon name="edit" size={15} />
+              <span>Edit Employee Details</span>
+            </button>
+            <button type="button" className="pay-kebab-item is-danger" onClick={() => { setOpenMenu(null); deactivateEmp(emp); }}>
+              <AppIcon name="trash" size={15} />
+              <span>Remove Employee</span>
+            </button>
+          </div>
+        );
+      })()}
     </AdminShell>
   );
 }
