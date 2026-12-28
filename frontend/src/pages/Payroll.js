@@ -228,6 +228,7 @@ export default function Payroll() {
     setEmpForm({
       emp_code: '', name: '', department: 'Chef', phone: '',
       working_hours_per_day: '10', monthly_salary: '', ot_rate_per_hour: '0',
+      timing_mode: 'clocking', shift_start_time: '06:00', shift_end_time: '16:00', max_break_minutes: '60',
     });
     setEmpModal({ mode: 'create' });
   };
@@ -241,6 +242,10 @@ export default function Payroll() {
       working_hours_per_day: String(emp.working_hours_per_day ?? 10),
       monthly_salary: String(emp.monthly_salary ?? ''),
       ot_rate_per_hour: String(emp.ot_rate_per_hour ?? 0),
+      timing_mode: emp.timing_mode === 'shift' ? 'shift' : 'clocking',
+      shift_start_time: emp.shift_start_time ? String(emp.shift_start_time).slice(0, 5) : '06:00',
+      shift_end_time: emp.shift_end_time ? String(emp.shift_end_time).slice(0, 5) : '16:00',
+      max_break_minutes: String(emp.max_break_minutes ?? 60),
     });
     setEmpModal({ mode: 'edit', emp });
   };
@@ -257,6 +262,10 @@ export default function Payroll() {
         working_hours_per_day: Number(empForm.working_hours_per_day || 10),
         monthly_salary: Number(empForm.monthly_salary || 0),
         ot_rate_per_hour: Number(empForm.ot_rate_per_hour || 0),
+        timing_mode: empForm.timing_mode || 'clocking',
+        shift_start_time: empForm.timing_mode === 'shift' ? empForm.shift_start_time : null,
+        shift_end_time: empForm.timing_mode === 'shift' ? empForm.shift_end_time : null,
+        max_break_minutes: Number(empForm.max_break_minutes ?? 60),
       };
       if (empModal.mode === 'edit') {
         await API.put(`/payroll/employees/${empModal.emp.id}`, payload);
@@ -631,7 +640,16 @@ export default function Payroll() {
                             {emp.phone && <div style={{ fontSize: 11.5, color: '#5f8087' }}>{emp.phone}</div>}
                           </td>
                           <td><span className="pay-pill pay-pill-dept">{emp.department}</span></td>
-                          <td>{Number(emp.working_hours_per_day)} hrs/day</td>
+                          <td>
+                            <strong>
+                              {emp.timing_mode === 'shift' && emp.shift_start_time && emp.shift_end_time
+                                ? `${emp.shift_start_time} – ${emp.shift_end_time}`
+                                : `Clocking · ${Number(emp.working_hours_per_day)} hrs`}
+                            </strong>
+                            <div style={{ fontSize: 11, color: '#5f8087' }}>
+                              {emp.timing_mode === 'shift' ? 'Fixed Shift' : 'Flexible Entry'} · Break cap {emp.max_break_minutes ?? 60}m
+                            </div>
+                          </td>
                           <td><strong>{fmtCurrency(emp.monthly_salary)}</strong></td>
                           <td>{fmtCurrency(emp.ot_rate_per_hour)}/hr</td>
                           <td>
@@ -718,7 +736,14 @@ export default function Payroll() {
                               <strong>{row.employee_name}</strong>
                               <div style={{ fontSize: 11.5, color: '#5f8087' }}>{row.emp_code} · {row.department}</div>
                             </td>
-                            <td>{fmtTimeIST(row.check_in_at)}</td>
+                            <td>
+                              {fmtTimeIST(row.check_in_at)}
+                              {Number(row.late_minutes || 0) > 0 && (
+                                <div style={{ fontSize: 11, color: '#b45309', fontWeight: 700 }}>
+                                  Late: {row.late_minutes}m
+                                </div>
+                              )}
+                            </td>
                             <td style={{ whiteSpace: 'normal', minWidth: 190 }}>
                               {breaksList.length === 0 ? (
                                 <span style={{ color: '#6b8f96' }}>—</span>
@@ -733,12 +758,24 @@ export default function Payroll() {
                                 </div>
                               )}
                             </td>
-                            <td>{fmtTimeIST(row.check_out_at)}</td>
+                            <td>
+                              {fmtTimeIST(row.check_out_at)}
+                              {Number(row.early_exit_minutes || 0) > 0 && (
+                                <div style={{ fontSize: 11, color: '#b91c1c', fontWeight: 700 }}>
+                                  Early: {row.early_exit_minutes}m
+                                </div>
+                              )}
+                            </td>
                             <td>
                               <strong>{(Number(row.worked_minutes || 0) / 60).toFixed(2)} hrs</strong>
                               {row.break_minutes > 0 && (
                                 <div style={{ fontSize: 11, color: '#5f8087' }}>
-                                  Total break: {row.break_minutes}m ({breaksList.length})
+                                  Break: {row.break_minutes}m / {row.max_break_minutes ?? 60}m ({breaksList.length})
+                                </div>
+                              )}
+                              {Number(row.excess_break_minutes || 0) > 0 && (
+                                <div style={{ fontSize: 11, color: '#b91c1c', fontWeight: 700 }}>
+                                  +{row.excess_break_minutes}m over limit (deducted)
                                 </div>
                               )}
                             </td>
@@ -972,6 +1009,54 @@ export default function Payroll() {
                 <input className="pay-input" type="number" min="0" step="0.01" required value={empForm.ot_rate_per_hour} onChange={(e) => setEmpForm({ ...empForm, ot_rate_per_hour: e.target.value })} />
               </div>
             </div>
+            <div className="pay-row-2">
+              <div>
+                <label className="pay-label">Timing Mode *</label>
+                <select
+                  className="pay-select"
+                  value={empForm.timing_mode || 'clocking'}
+                  onChange={(e) => setEmpForm({ ...empForm, timing_mode: e.target.value })}
+                >
+                  <option value="clocking">Clocking Hours (Flexible — e.g. Chef)</option>
+                  <option value="shift">Fixed Shift Timing (e.g. 06:00–16:00)</option>
+                </select>
+              </div>
+              <div>
+                <label className="pay-label">Max Paid Break (mins)</label>
+                <input
+                  className="pay-input"
+                  type="number"
+                  min="0"
+                  max="240"
+                  value={empForm.max_break_minutes ?? '60'}
+                  onChange={(e) => setEmpForm({ ...empForm, max_break_minutes: e.target.value })}
+                />
+              </div>
+            </div>
+            {empForm.timing_mode === 'shift' && (
+              <div className="pay-row-2">
+                <div>
+                  <label className="pay-label">Shift Start (IST) *</label>
+                  <input
+                    className="pay-input"
+                    type="time"
+                    required
+                    value={empForm.shift_start_time || '06:00'}
+                    onChange={(e) => setEmpForm({ ...empForm, shift_start_time: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="pay-label">Shift End (IST) *</label>
+                  <input
+                    className="pay-input"
+                    type="time"
+                    required
+                    value={empForm.shift_end_time || '16:00'}
+                    onChange={(e) => setEmpForm({ ...empForm, shift_end_time: e.target.value })}
+                  />
+                </div>
+              </div>
+            )}
             <div className="pay-modal-actions">
               <button type="button" className="pay-btn pay-btn-secondary" onClick={() => setEmpModal(null)}>Cancel</button>
               <button type="submit" className="pay-btn pay-btn-primary" disabled={submitting}>{submitting ? 'Saving…' : 'Save Employee'}</button>

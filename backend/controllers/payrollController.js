@@ -86,6 +86,10 @@ exports.getEmployees = async (req, res) => {
     const result = await pool.query(
       `SELECT id, emp_code, name, department, phone,
               working_hours_per_day, monthly_salary, ot_rate_per_hour,
+              timing_mode,
+              TO_CHAR(shift_start_time, 'HH24:MI') AS shift_start_time,
+              TO_CHAR(shift_end_time, 'HH24:MI') AS shift_end_time,
+              max_break_minutes,
               qr_token, is_active, created_at, updated_at
        FROM payroll_employees
        ${includeInactive ? '' : 'WHERE is_active = TRUE'}
@@ -105,6 +109,14 @@ exports.createEmployee = async (req, res) => {
   const workingHours = Number(req.body.working_hours_per_day ?? 10);
   const monthlySalary = Number(req.body.monthly_salary ?? 0);
   const otRate = Number(req.body.ot_rate_per_hour ?? 0);
+  const timingMode = req.body.timing_mode === 'shift' ? 'shift' : 'clocking';
+  const shiftStart = timingMode === 'shift' && /^\d{2}:\d{2}/.test(String(req.body.shift_start_time || ''))
+    ? String(req.body.shift_start_time).slice(0, 5)
+    : null;
+  const shiftEnd = timingMode === 'shift' && /^\d{2}:\d{2}/.test(String(req.body.shift_end_time || ''))
+    ? String(req.body.shift_end_time).slice(0, 5)
+    : null;
+  const maxBreakMinutes = Math.max(0, Math.min(240, parseInt(req.body.max_break_minutes ?? 60, 10) || 60));
   let empCode = String(req.body.emp_code || '').trim().toUpperCase().slice(0, 40);
 
   if (!name) return res.status(400).json({ message: 'Employee name is required' });
@@ -117,6 +129,9 @@ exports.createEmployee = async (req, res) => {
   if (!Number.isFinite(otRate) || otRate < 0) {
     return res.status(400).json({ message: 'OT amount/hr must be 0 or greater' });
   }
+  if (timingMode === 'shift' && (!shiftStart || !shiftEnd)) {
+    return res.status(400).json({ message: 'Enter both Shift Start and Shift End times for Shift Timing mode' });
+  }
 
   try {
     if (!empCode) {
@@ -126,10 +141,11 @@ exports.createEmployee = async (req, res) => {
     const qrToken = makeQrToken(empCode);
     const result = await pool.query(
       `INSERT INTO payroll_employees
-         (emp_code, name, department, phone, working_hours_per_day, monthly_salary, ot_rate_per_hour, qr_token)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING *`,
-      [empCode, name, department, phone, workingHours, monthlySalary, otRate, qrToken]
+         (emp_code, name, department, phone, working_hours_per_day, monthly_salary, ot_rate_per_hour,
+          timing_mode, shift_start_time, shift_end_time, max_break_minutes, qr_token)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::time, $10::time, $11, $12)
+       RETURNING *, TO_CHAR(shift_start_time, 'HH24:MI') AS shift_start_time, TO_CHAR(shift_end_time, 'HH24:MI') AS shift_end_time`,
+      [empCode, name, department, phone, workingHours, monthlySalary, otRate, timingMode, shiftStart, shiftEnd, maxBreakMinutes, qrToken]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -151,6 +167,14 @@ exports.updateEmployee = async (req, res) => {
   const workingHours = Number(req.body.working_hours_per_day ?? 10);
   const monthlySalary = Number(req.body.monthly_salary ?? 0);
   const otRate = Number(req.body.ot_rate_per_hour ?? 0);
+  const timingMode = req.body.timing_mode === 'shift' ? 'shift' : 'clocking';
+  const shiftStart = timingMode === 'shift' && /^\d{2}:\d{2}/.test(String(req.body.shift_start_time || ''))
+    ? String(req.body.shift_start_time).slice(0, 5)
+    : null;
+  const shiftEnd = timingMode === 'shift' && /^\d{2}:\d{2}/.test(String(req.body.shift_end_time || ''))
+    ? String(req.body.shift_end_time).slice(0, 5)
+    : null;
+  const maxBreakMinutes = Math.max(0, Math.min(240, parseInt(req.body.max_break_minutes ?? 60, 10) || 60));
   const isActive = req.body.is_active !== undefined ? Boolean(req.body.is_active) : true;
 
   if (!name) return res.status(400).json({ message: 'Employee name is required' });
@@ -163,16 +187,20 @@ exports.updateEmployee = async (req, res) => {
   if (!Number.isFinite(otRate) || otRate < 0) {
     return res.status(400).json({ message: 'OT amount/hr must be 0 or greater' });
   }
+  if (timingMode === 'shift' && (!shiftStart || !shiftEnd)) {
+    return res.status(400).json({ message: 'Enter both Shift Start and Shift End times for Shift Timing mode' });
+  }
 
   try {
     const result = await pool.query(
       `UPDATE payroll_employees
        SET name = $1, department = $2, phone = $3,
            working_hours_per_day = $4, monthly_salary = $5, ot_rate_per_hour = $6,
-           is_active = $7, updated_at = NOW()
-       WHERE id = $8
-       RETURNING *`,
-      [name, department, phone, workingHours, monthlySalary, otRate, isActive, id]
+           timing_mode = $7, shift_start_time = $8::time, shift_end_time = $9::time, max_break_minutes = $10,
+           is_active = $11, updated_at = NOW()
+       WHERE id = $12
+       RETURNING *, TO_CHAR(shift_start_time, 'HH24:MI') AS shift_start_time, TO_CHAR(shift_end_time, 'HH24:MI') AS shift_end_time`,
+      [name, department, phone, workingHours, monthlySalary, otRate, timingMode, shiftStart, shiftEnd, maxBreakMinutes, isActive, id]
     );
     if (result.rows.length === 0) return res.status(404).json({ message: 'Employee not found' });
     res.json(result.rows[0]);
@@ -218,10 +246,16 @@ exports.deleteEmployee = async (req, res) => {
 
 // ── 2. QR / Barcode Attendance & Break Tracking ─────────────────────────────
 
-async function recalculateAttendance(client, attendanceId, standardHoursPerDay) {
-  const stdHours = Math.max(0.5, Number(standardHoursPerDay || 10));
+async function recalculateAttendance(client, attendanceId, emp) {
+  const stdHours = Math.max(0.5, Number(emp?.working_hours_per_day || 10));
+  const maxBreakMinutes = Math.max(0, Number(emp?.max_break_minutes ?? 60));
+  const timingMode = emp?.timing_mode === 'shift' ? 'shift' : 'clocking';
+  const shiftStartStr = emp?.shift_start_time ? String(emp.shift_start_time).slice(0, 5) : null;
+  const shiftEndStr = emp?.shift_end_time ? String(emp.shift_end_time).slice(0, 5) : null;
+
   const attRes = await client.query(
-    `SELECT * FROM payroll_attendance WHERE id = $1 FOR UPDATE`,
+    `SELECT *, TO_CHAR(attendance_date, 'YYYY-MM-DD') AS att_date_str
+     FROM payroll_attendance WHERE id = $1 FOR UPDATE`,
     [attendanceId]
   );
   const row = attRes.rows[0];
@@ -251,15 +285,36 @@ async function recalculateAttendance(client, attendanceId, standardHoursPerDay) 
     }
   }
 
+  // Up to max_break_minutes (default 60 min / 1 hr) is paid inside the shift.
+  // Only break time ABOVE the allowance is deducted as excess_break_minutes.
+  const excessBreakMinutes = Math.max(0, totalBreakMinutes - maxBreakMinutes);
+
   let workedMinutes = 0;
   let regularHours = 0;
   let otHours = 0;
   if (row.check_in_at && row.check_out_at && new Date(row.check_out_at) > new Date(row.check_in_at)) {
     const grossMinutes = Math.round((new Date(row.check_out_at).getTime() - new Date(row.check_in_at).getTime()) / 60000);
-    workedMinutes = Math.max(0, grossMinutes - totalBreakMinutes);
+    workedMinutes = Math.max(0, grossMinutes - excessBreakMinutes);
     const totalHours = workedMinutes / 60;
     regularHours = Number(Math.min(totalHours, stdHours).toFixed(2));
     otHours = Number(Math.max(0, totalHours - stdHours).toFixed(2));
+  }
+
+  // Late arrival / Early exit (only for Fixed Shift Timing mode, e.g. 06:00 - 16:00)
+  let lateMinutes = 0;
+  let earlyExitMinutes = 0;
+  if (timingMode === 'shift' && shiftStartStr && shiftEndStr && row.att_date_str) {
+    const shiftStartDt = new Date(`${row.att_date_str}T${shiftStartStr}:00+05:30`);
+    const shiftEndDt = new Date(`${row.att_date_str}T${shiftEndStr}:00+05:30`);
+    if (shiftEndDt <= shiftStartDt) {
+      shiftEndDt.setDate(shiftEndDt.getDate() + 1); // overnight shift support
+    }
+    if (row.check_in_at && new Date(row.check_in_at) > shiftStartDt) {
+      lateMinutes = Math.round((new Date(row.check_in_at).getTime() - shiftStartDt.getTime()) / 60000);
+    }
+    if (row.check_out_at && new Date(row.check_out_at) < shiftEndDt) {
+      earlyExitMinutes = Math.round((shiftEndDt.getTime() - new Date(row.check_out_at).getTime()) / 60000);
+    }
   }
 
   let otStatus = row.ot_status;
@@ -278,13 +333,20 @@ async function recalculateAttendance(client, attendanceId, standardHoursPerDay) 
   const upd = await client.query(
     `UPDATE payroll_attendance
      SET break_out_at = $1, break_in_at = $2,
-         worked_minutes = $3, break_minutes = $4,
-         regular_hours = $5, ot_hours = $6,
-         ot_status = $7, ot_approved_hours = $8,
+         worked_minutes = $3, break_minutes = $4, excess_break_minutes = $5,
+         late_minutes = $6, early_exit_minutes = $7,
+         regular_hours = $8, ot_hours = $9,
+         ot_status = $10, ot_approved_hours = $11,
          updated_at = NOW()
-     WHERE id = $9
+     WHERE id = $12
      RETURNING *, TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date`,
-    [firstBreakOut, lastBreakIn, workedMinutes, totalBreakMinutes, regularHours, otHours, otStatus, otApprovedHours, attendanceId]
+    [
+      firstBreakOut, lastBreakIn,
+      workedMinutes, totalBreakMinutes, excessBreakMinutes,
+      lateMinutes, earlyExitMinutes,
+      regularHours, otHours, otStatus, otApprovedHours,
+      attendanceId,
+    ]
   );
 
   return { ...upd.rows[0], breaks };
@@ -320,6 +382,10 @@ exports.getAttendance = async (req, res) => {
               TO_CHAR(a.attendance_date, 'YYYY-MM-DD') AS attendance_date,
               e.emp_code, e.name AS employee_name, e.department,
               e.working_hours_per_day, e.ot_rate_per_hour,
+              e.timing_mode,
+              TO_CHAR(e.shift_start_time, 'HH24:MI') AS shift_start_time,
+              TO_CHAR(e.shift_end_time, 'HH24:MI') AS shift_end_time,
+              e.max_break_minutes,
               u.name AS approved_by_name
        FROM payroll_attendance a
        JOIN payroll_employees e ON e.id = a.employee_id
@@ -476,7 +542,7 @@ exports.scanAttendance = async (req, res) => {
       return res.status(400).json({ message: 'Invalid punch action' });
     }
 
-    const finalAttendance = await recalculateAttendance(client, row.id, emp.working_hours_per_day);
+    const finalAttendance = await recalculateAttendance(client, row.id, emp);
     await client.query('COMMIT');
 
     const breakCount = finalAttendance.breaks.length;
@@ -562,7 +628,7 @@ exports.upsertManualAttendance = async (req, res) => {
       }
     }
 
-    const finalAttendance = await recalculateAttendance(client, attendanceId, emp.working_hours_per_day);
+    const finalAttendance = await recalculateAttendance(client, attendanceId, emp);
     await client.query('COMMIT');
     res.json(finalAttendance);
   } catch (err) {
