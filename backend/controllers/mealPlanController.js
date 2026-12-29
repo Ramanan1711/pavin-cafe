@@ -1297,11 +1297,24 @@ const addDaysIST = (dateStr, n) => {
 };
 const nowHHMM_IST = () =>
   new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
-const OPT_OUT_CUTOFF = '08:00';
+const normalizeCutoffHHMM = (raw) => {
+  const m = String(raw || '').trim().match(/^(\d{2}:\d{2})/);
+  return m ? m[1] : null;
+};
+
+const formatCutoff12h = (hhmm) => {
+  const clean = normalizeCutoffHHMM(hhmm);
+  if (!clean) return 'cutoff';
+  const [hStr, mStr] = clean.split(':');
+  const h = Number(hStr);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${mStr} ${suffix}`;
+};
 
 // Full IST wall-clock as a zero-padded "YYYY-MM-DDTHH:MM:SS" string - lets a
-// window spanning midnight (today 12:00 -> tomorrow 08:00) be checked with a
-// plain lexicographic compare, same trick nowHHMM_IST already relies on.
+// window spanning midnight (today 12:00 -> tomorrow <plan cutoff_time>) be
+// checked with a plain lexicographic compare, same trick nowHHMM_IST uses.
 const nowDateTimeIST = () => {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kolkata',
@@ -1312,13 +1325,14 @@ const nowDateTimeIST = () => {
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}`;
 };
 const TOMORROW_OPT_OUT_OPEN = '12:00';
-// Opt-out for `dayDate` opens at 12:00 IST the day before and closes at
-// 08:00 IST on `dayDate` itself - i.e. for tomorrow's meal, the window is
-// [today 12:00, tomorrow 08:00).
-const inTomorrowOptOutWindow = (dayDate) => {
+// Opt-out for `dayDate` opens at 12:00 IST the day before and closes at that
+// plan's own `cutoff_time` IST on `dayDate` itself (no hardcoded cutoff).
+const inTomorrowOptOutWindow = (dayDate, cutoffHHMM) => {
+  const cutoff = normalizeCutoffHHMM(cutoffHHMM);
+  if (!cutoff) return false;
   const now = nowDateTimeIST();
   const windowStart = `${addDaysIST(dayDate, -1)}T${TOMORROW_OPT_OUT_OPEN}:00`;
-  const windowEnd = `${dayDate}T${OPT_OUT_CUTOFF}:00`;
+  const windowEnd = `${dayDate}T${cutoff}:00`;
   return now >= windowStart && now < windowEnd;
 };
 
@@ -1332,6 +1346,7 @@ exports.getTodayMeal = async (req, res) => {
     const result = await pool.query(
       `SELECT d.id, d.date::text AS date, d.status, d.qr_token,
               d.subscription_id, mp.name AS plan_name, mp.meal_type,
+              mp.cutoff_time::text AS cutoff_time,
               mp.customer_price_per_day,
               COALESCE(w.balance, 0) AS wallet_balance
        FROM meal_plan_days d
@@ -1346,13 +1361,15 @@ exports.getTodayMeal = async (req, res) => {
       [userId, today, tomorrow]
     );
 
-    const beforeCutoff = nowHHMM_IST() < OPT_OUT_CUTOFF;
+    const nowHHMM = nowHHMM_IST();
     const shape = (row) => {
       if (!row) return null;
       const mealPrice = Number(row.customer_price_per_day);
       const walletBalance = Number(row.wallet_balance || 0);
       const hasSufficientBalance = walletBalance >= mealPrice;
       const allowQr = row.status === 'collected' || (row.status === 'confirmed' && hasSufficientBalance);
+      const cutoffHHMM = normalizeCutoffHHMM(row.cutoff_time);
+      const beforeCutoff = Boolean(cutoffHHMM && nowHHMM < cutoffHHMM);
       return {
         id: row.id,
         date: row.date,
@@ -1360,6 +1377,8 @@ exports.getTodayMeal = async (req, res) => {
         plan_name: row.plan_name,
         meal_type: row.meal_type || 'lunch',
         subscription_id: row.subscription_id,
+        cutoff_time: cutoffHHMM,
+        cutoff_label: formatCutoff12h(cutoffHHMM),
         meal_price: mealPrice,
         wallet_balance: walletBalance,
         insufficient_balance: !hasSufficientBalance,
@@ -1367,7 +1386,7 @@ exports.getTodayMeal = async (req, res) => {
         qr_token: allowQr ? row.qr_token : null,
         can_opt_out:
           row.status === 'pending' &&
-          (row.date === today ? beforeCutoff : row.date === tomorrow && inTomorrowOptOutWindow(row.date)),
+          (row.date === today ? beforeCutoff : row.date === tomorrow && inTomorrowOptOutWindow(row.date, cutoffHHMM)),
       };
     };
 
@@ -1395,7 +1414,8 @@ exports.optOutMealDay = async (req, res) => {
     await client.query('SELECT pg_advisory_xact_lock($1)', [userId]);
 
     const dayRes = await client.query(
-      `SELECT d.id, d.date::text AS date, d.status, mp.customer_price_per_day
+      `SELECT d.id, d.date::text AS date, d.status, mp.customer_price_per_day,
+              mp.cutoff_time::text AS cutoff_time
        FROM meal_plan_days d
        JOIN meal_plans mp ON mp.id = d.meal_plan_id
        WHERE d.id = $1 AND d.user_id = $2
@@ -1408,22 +1428,29 @@ exports.optOutMealDay = async (req, res) => {
       return res.status(404).json({ message: 'Meal day not found' });
     }
 
+    const cutoffHHMM = normalizeCutoffHHMM(day.cutoff_time);
+    const cutoffLabel = formatCutoff12h(cutoffHHMM);
     const today = todayIST();
     const tomorrow = addDaysIST(today, 1);
 
+    if (!cutoffHHMM) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ message: 'Cutoff time is not configured for this meal plan' });
+    }
+
     if (day.date === today) {
-      if (nowHHMM_IST() >= OPT_OUT_CUTOFF) {
+      if (nowHHMM_IST() >= cutoffHHMM) {
         await client.query('ROLLBACK');
-        return res.status(409).json({ message: 'Opt-out closes at 8:00 AM IST' });
+        return res.status(409).json({ message: `Opt-out closes at ${cutoffLabel} IST` });
       }
     } else if (day.date === tomorrow) {
-      if (!inTomorrowOptOutWindow(day.date)) {
+      if (!inTomorrowOptOutWindow(day.date, cutoffHHMM)) {
         await client.query('ROLLBACK');
-        return res.status(409).json({ message: "Opt-out for tomorrow's meal is open from 12:00 PM to 8:00 AM IST" });
+        return res.status(409).json({ message: `Opt-out for tomorrow's meal is open from 12:00 PM to ${cutoffLabel} IST` });
       }
     } else {
       await client.query('ROLLBACK');
-      return res.status(409).json({ message: 'You can only opt out of today\'s meal before 8:00 AM, or tomorrow\'s meal between 12:00 PM and 8:00 AM' });
+      return res.status(409).json({ message: `You can only opt out of today's meal before ${cutoffLabel} IST, or tomorrow's meal between 12:00 PM and ${cutoffLabel} IST` });
     }
     if (day.status !== 'pending') {
       await client.query('ROLLBACK');
@@ -1595,12 +1622,12 @@ exports.getTodayMealStats = async (req, res) => {
 
 // --- Cron jobs (wired up in server.js) ---
 
-// Daily 08:00 IST, right after the opt-out cutoff closes - confirms TODAY's
-// remaining pending days (not tomorrow's: the opt-out window for a day now
-// runs up to 8am on that same day, not 9pm the night before).
+// Runs every minute in server.js — dynamically confirms each plan's TODAY
+// pending days right after that plan's own `cutoff_time` (IST) has passed.
 exports.confirmTomorrowMeals = async () => {
   try {
     const today = todayIST();
+    const nowTime = `${nowHHMM_IST()}:00`;
     const result = await pool.query(
       `UPDATE meal_plan_days d
        SET status = 'confirmed'
@@ -1612,11 +1639,15 @@ exports.confirmTomorrowMeals = async () => {
          AND d.status = 'pending'
          AND s.payment_status = 'paid'
          AND s.status = 'active'
+         AND mp.cutoff_time IS NOT NULL
+         AND mp.cutoff_time <= $2::time
          AND COALESCE(w.balance, 0) >= mp.customer_price_per_day
        RETURNING d.id`,
-      [today]
+      [today, nowTime]
     );
-    console.log(`Confirmed ${result.rowCount} meals for today`);
+    if (result.rowCount > 0) {
+      console.log(`Confirmed ${result.rowCount} meals for today (cutoff <= ${nowTime} IST)`);
+    }
   } catch (err) {
     console.error('confirmTomorrowMeals error:', err.message);
   }

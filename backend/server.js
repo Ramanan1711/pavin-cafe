@@ -143,8 +143,10 @@ cron.schedule('*/15 * * * *', async () => {
 // cron string with an hour field of 30, which isn't a valid hour and would
 // fail node-cron's own validation — writing the IST time directly sidesteps
 // that conversion entirely rather than trying to get the arithmetic right.
+// Runs every minute (IST time compared per-plan against meal_plans.cutoff_time)
+// so Breakfast / Lunch / Dinner plans each confirm right after their own cutoff.
 let confirmMealsRunning = false;
-cron.schedule('0 8 * * *', async () => {
+cron.schedule('* * * * *', async () => {
   if (confirmMealsRunning) return;
   confirmMealsRunning = true;
   try {

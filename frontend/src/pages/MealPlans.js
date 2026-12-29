@@ -159,7 +159,7 @@ function MealDayPicker({ startDate, endDate, initialSelectedDays, onChange, pric
 const emptyForm = {
   name: '', meal_type: 'lunch', start_date: '', end_date: '',
   customer_price_per_day: '', employee_subsidy_per_day: '',
-  penalty_amount: '', cutoff_time: '21:00', description: '',
+  penalty_amount: '', cutoff_time: '08:00', description: '',
   subscription_start: '', subscription_end: '',
 };
 
@@ -595,7 +595,7 @@ export default function MealPlans() {
       customer_price_per_day: plan.customer_price_per_day,
       employee_subsidy_per_day: plan.employee_subsidy_per_day,
       penalty_amount: plan.penalty_amount,
-      cutoff_time: (plan.cutoff_time || '21:00:00').slice(0, 5),
+      cutoff_time: (plan.cutoff_time || '08:00:00').slice(0, 5),
       description: plan.description || '',
       subscription_start: isoToLocalIST(plan.subscription_start),
       subscription_end: isoToLocalIST(plan.subscription_end),

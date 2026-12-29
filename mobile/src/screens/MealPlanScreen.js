@@ -334,7 +334,7 @@ export default function MealPlanScreen({ navigation }) {
       return (
         <View key={m.id} style={[styles.mealSubCard, styles.mealCardPending]}>
           <Text style={[styles.mealCardHeading, { color: Colors.warning }]}>
-            {typeLabel}{whenTitle} — Opt out by 8:00 AM
+            {typeLabel}{whenTitle} — Opt out by {m.cutoff_label || m.cutoff_time || 'cutoff'}
           </Text>
           <Text style={styles.todayMealName}>{m.plan_name}</Text>
           <Text style={styles.mealCardDate}>{fmtDate(m.date)}</Text>

@@ -294,7 +294,7 @@ export default function MealPlanSubscribe() {
                     if (m.status === 'pending' && m.can_opt_out) {
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-pending">
-                          <p className="mps-meal-heading">{typeIcon}{typeText} — Opt out by 8:00 AM</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} — Opt out by {m.cutoff_label || m.cutoff_time || 'cutoff'}</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                           <p className="mps-meal-date">{fmtDate(m.date)}</p>
                           <button
@@ -397,7 +397,7 @@ export default function MealPlanSubscribe() {
                     if (m.status === 'pending' && m.can_opt_out) {
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-pending">
-                          <p className="mps-meal-heading">{typeIcon}{typeText} Tomorrow — Opt out by 8:00 AM</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} Tomorrow — Opt out by {m.cutoff_label || m.cutoff_time || 'cutoff'}</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                           <p className="mps-meal-date">{fmtDate(m.date)}</p>
                           <button
