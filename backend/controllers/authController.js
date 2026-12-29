@@ -219,6 +219,7 @@ exports.login = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        role_label: user.role_label || (user.is_super_admin ? 'Super Admin' : 'Admin'),
         is_super_admin: Boolean(user.is_super_admin),
         allowed_pages: Boolean(user.is_super_admin)
           ? ['*']

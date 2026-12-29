@@ -182,9 +182,13 @@ export default function RoleManagement() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('accounts'); // 'accounts' | 'create'
   const [users, setUsers] = useState([]);
+  const [roleOptions, setRoleOptions] = useState(['Admin', 'Manager', 'Employee', 'Chef']);
   const [loading, setLoading] = useState(true);
 
   // Create Admin form
+  const [roleLabel, setRoleLabel] = useState('Admin');
+  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [savingRole, setSavingRole] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -229,9 +233,41 @@ export default function RoleManagement() {
       .finally(() => setLoading(false));
   }, [isSuperAdmin]);
 
-  useEffect(() => { loadAdmins(); }, [loadAdmins]);
+  const loadRoles = useCallback(() => {
+    if (!isSuperAdmin) return;
+    API.get('/customers/admin-roles')
+      .then((res) => {
+        const names = (res.data || []).map((r) => r.name).filter(Boolean);
+        if (names.length > 0) setRoleOptions(names);
+      })
+      .catch(() => {});
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    loadAdmins();
+    loadRoles();
+  }, [loadAdmins, loadRoles]);
+
+  const handleSaveNewRole = async (rawName) => {
+    const clean = String(rawName || '').trim();
+    if (!clean || savingRole) return;
+    setSavingRole(true);
+    try {
+      await API.post('/customers/admin-roles', { name: clean });
+      setRoleLabel(clean);
+      setRoleMenuOpen(false);
+      toast.success(`Role "${clean}" saved to dropdown`);
+      loadRoles();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not save role');
+    } finally {
+      setSavingRole(false);
+    }
+  };
 
   const resetCreateForm = () => {
+    setRoleLabel('Admin');
+    setRoleMenuOpen(false);
     setName('');
     setEmail('');
     setPhone('');
@@ -256,12 +292,14 @@ export default function RoleManagement() {
         phone: phone.trim(),
         password,
         role: 'admin',
+        role_label: roleLabel.trim() || 'Admin',
         allowed_pages: allowedPages,
       });
-      toast.success(`Admin account created for ${name.trim()}`);
+      toast.success(`${roleLabel.trim() || 'Admin'} account created for ${name.trim()}`);
       resetCreateForm();
       setActiveTab('accounts');
       loadAdmins();
+      loadRoles();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not create account');
     } finally {
@@ -444,7 +482,7 @@ export default function RoleManagement() {
                           <div style={{ flex: 1, minWidth: 220 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                               <strong style={{ color: '#0e3b43', fontSize: '15.5px' }}>{u.name}</strong>
-                              <span style={s.roleBadge}>Admin</span>
+                              <span style={s.roleBadge}>{u.role_label || 'Admin'}</span>
                               {u.is_super_admin && (
                                 <span style={s.superTag}>
                                   <AppIcon name="star" size={12} style={{ marginRight: 4 }} />
@@ -504,8 +542,79 @@ export default function RoleManagement() {
                       <span style={s.stepNum}>1</span>
                       <div>
                         <h2 style={{ ...s.cardTitle, margin: 0 }}>Account Details</h2>
-                        <p style={s.sectionSub}>Login credentials for the new admin.</p>
+                        <p style={s.sectionSub}>Login credentials and role title.</p>
                       </div>
+                    </div>
+
+                    <label style={s.label}>Role (Type or Select) *</label>
+                    <div style={{ position: 'relative' }}>
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          style={{ ...s.input, paddingRight: '38px' }}
+                          placeholder="Type e.g. Manager, Chef, Employee..."
+                          value={roleLabel}
+                          onFocus={() => setRoleMenuOpen(true)}
+                          onBlur={() => setTimeout(() => setRoleMenuOpen(false), 180)}
+                          onChange={(e) => {
+                            setRoleLabel(e.target.value);
+                            setRoleMenuOpen(true);
+                          }}
+                          required
+                        />
+                        <button
+                          type="button"
+                          aria-label="Toggle role dropdown"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setRoleMenuOpen((prev) => !prev);
+                          }}
+                          style={s.comboCaret}
+                        >
+                          ▾
+                        </button>
+                      </div>
+                      {roleMenuOpen && (() => {
+                        const q = roleLabel.trim().toLowerCase();
+                        const exactExists = roleOptions.some((r) => r.toLowerCase() === q);
+                        const filtered = q
+                          ? roleOptions.filter((r) => r.toLowerCase().includes(q))
+                          : roleOptions;
+                        return (
+                          <div style={s.comboMenu}>
+                            {filtered.map((opt) => (
+                              <button
+                                key={opt}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setRoleLabel(opt);
+                                  setRoleMenuOpen(false);
+                                }}
+                                style={{
+                                  ...s.comboOption,
+                                  background: opt.toLowerCase() === q ? '#e6f4f5' : '#fff',
+                                  fontWeight: opt.toLowerCase() === q ? 700 : 500,
+                                }}
+                              >
+                                {opt}
+                              </button>
+                            ))}
+                            {q && !exactExists && (
+                              <button
+                                type="button"
+                                disabled={savingRole}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  handleSaveNewRole(roleLabel.trim());
+                                }}
+                                style={s.comboAddNew}
+                              >
+                                + Save &ldquo;{roleLabel.trim()}&rdquo; to dropdown
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <label style={s.label}>Full Name *</label>
@@ -925,6 +1034,10 @@ const s = {
   label: { display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#154d55', marginBottom: '6px', marginTop: '12px', textTransform: 'uppercase', letterSpacing: '0.04em' },
   input: { width: '100%', padding: '11px 13px', border: '1.5px solid #cde2e6', borderRadius: '10px', fontSize: '14px', color: '#0e3b43', boxSizing: 'border-box', background: '#fbfefe' },
   togglePwBtn: { position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#1b656e', fontWeight: 700, fontSize: '12px', cursor: 'pointer' },
+  comboCaret: { position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#154d55', fontSize: '16px', cursor: 'pointer', padding: '4px 6px' },
+  comboMenu: { position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: '#fff', border: '1.5px solid #b5dce0', borderRadius: '10px', boxShadow: '0 12px 28px rgba(11,45,51,0.14)', zIndex: 40, maxHeight: '220px', overflowY: 'auto', padding: '4px' },
+  comboOption: { width: '100%', textAlign: 'left', padding: '9px 12px', border: 'none', borderRadius: '7px', fontSize: '13.5px', color: '#0e3b43', cursor: 'pointer', display: 'block' },
+  comboAddNew: { width: '100%', textAlign: 'left', padding: '9px 12px', border: 'none', borderTop: '1px dashed #c8e2e6', marginTop: '4px', background: '#f2fafb', borderRadius: '0 0 7px 7px', fontSize: '13px', fontWeight: 700, color: '#154d55', cursor: 'pointer', display: 'block' },
   infoBox: { marginTop: '16px', padding: '11px 13px', borderRadius: '10px', background: '#f2fafb', border: '1px solid #cce3e7', fontSize: '12.5px', color: '#275960', lineHeight: 1.5 },
   formFooter: { display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '16px', padding: '14px 18px', background: '#fff', border: '1px solid #d5e8eb', borderRadius: '14px' },
   primaryBtn: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', padding: '12px', background: 'linear-gradient(135deg, #154d55 0%, #26818b 100%)', color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: 700, cursor: 'pointer' },

@@ -72,10 +72,47 @@ function sanitizeAllowedPages(pages) {
   return clean.length > 0 ? clean : ['/admin-orders'];
 }
 
+exports.getAdminRoles = async (_req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, created_at
+       FROM admin_roles
+       ORDER BY CASE WHEN LOWER(name) = 'admin' THEN 0 ELSE 1 END, LOWER(name) ASC`
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('getAdminRoles error:', err.message);
+    res.status(500).json({ message: 'Could not load roles' });
+  }
+};
+
+exports.createAdminRole = async (req, res) => {
+  const cleanName = String(req.body.name || '').trim().slice(0, 60);
+  if (!cleanName) return res.status(400).json({ message: 'Role name is required' });
+  try {
+    const existing = await pool.query(
+      `SELECT id, name, created_at FROM admin_roles WHERE LOWER(name) = LOWER($1) LIMIT 1`,
+      [cleanName]
+    );
+    if (existing.rows.length > 0) {
+      return res.json(existing.rows[0]);
+    }
+    const result = await pool.query(
+      `INSERT INTO admin_roles (name) VALUES ($1) RETURNING id, name, created_at`,
+      [cleanName]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error('createAdminRole error:', err.message);
+    res.status(500).json({ message: 'Could not save role' });
+  }
+};
+
 exports.getAdminUsers = async (_req, res) => {
   try {
     const result = await pool.query(
       `SELECT id, name, email, phone, role,
+              COALESCE(role_label, 'Admin') AS role_label,
               COALESCE(is_super_admin, FALSE) AS is_super_admin,
               COALESCE(allowed_pages, ARRAY['/admin-orders']::text[]) AS allowed_pages,
               created_at
@@ -92,18 +129,24 @@ exports.getAdminUsers = async (_req, res) => {
 
 exports.createAdminUser = async (req, res) => {
   const { name, email, phone, password, role = 'admin', allowed_pages } = req.body;
+  const rawRoleLabel = String(req.body.role_label || 'Admin').trim().slice(0, 60) || 'Admin';
   const pages = sanitizeAllowedPages(allowed_pages);
   try {
     const existing = await pool.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [email]);
     if (existing.rows.length > 0) {
       return res.status(409).json({ message: 'An account with this email already exists' });
     }
+    // Auto-save custom role title into admin_roles for future dropdown use
+    await pool.query(
+      `INSERT INTO admin_roles (name) VALUES ($1) ON CONFLICT DO NOTHING`,
+      [rawRoleLabel]
+    );
     const hashed = await bcrypt.hash(password, 10);
     const result = await pool.query(
-      `INSERT INTO users (name, email, phone, password, role, allowed_pages)
-       VALUES ($1, $2, $3, $4, $5, $6::text[])
-       RETURNING id, name, email, phone, role, COALESCE(is_super_admin, FALSE) AS is_super_admin, allowed_pages, created_at`,
-      [name, email.toLowerCase(), phone || null, hashed, role, pages]
+      `INSERT INTO users (name, email, phone, password, role, role_label, allowed_pages)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::text[])
+       RETURNING id, name, email, phone, role, role_label, COALESCE(is_super_admin, FALSE) AS is_super_admin, allowed_pages, created_at`,
+      [name, email.toLowerCase(), phone || null, hashed, role, rawRoleLabel, pages]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
