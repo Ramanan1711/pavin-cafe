@@ -198,6 +198,10 @@ export default function RoleManagement() {
   const [editPages, setEditPages] = useState(['/admin-orders']);
   const [savingPages, setSavingPages] = useState(false);
 
+  // Remove Admin confirmation modal
+  const [deleteTargetUser, setDeleteTargetUser] = useState(null);
+  const [deletingUser, setDeletingUser] = useState(false);
+
   const currentUser = (() => {
     try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; }
   })();
@@ -258,14 +262,23 @@ export default function RoleManagement() {
     }
   };
 
-  const handleDelete = async (u) => {
-    if (!window.confirm(`Remove ADMIN account "${u.name}" (${u.email})?`)) return;
+  const handleDelete = (u) => {
+    setDeleteTargetUser(u);
+  };
+
+  const confirmDeleteUser = async () => {
+    if (!deleteTargetUser || deletingUser) return;
+    const u = deleteTargetUser;
+    setDeletingUser(true);
     try {
       await API.delete(`/customers/admins/${u.id}`);
-      toast.success(`Removed ${u.name}`);
+      toast.success(`Admin account "${u.name}" removed`);
+      setDeleteTargetUser(null);
       loadAdmins();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not remove account');
+    } finally {
+      setDeletingUser(false);
     }
   };
 
@@ -577,6 +590,62 @@ export default function RoleManagement() {
                 onClick={saveEditAccess}
               >
                 {savingPages ? 'Saving...' : 'Save Permissions'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Remove Admin Confirmation Modal */}
+      {deleteTargetUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="role-delete-title"
+          style={s.modalOverlay}
+          onClick={() => { if (!deletingUser) setDeleteTargetUser(null); }}
+        >
+          <div style={{ ...s.modalCard, maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+            <div style={s.modalHeader}>
+              <div>
+                <h3 id="role-delete-title" style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#0e3b43' }}>
+                  Remove Admin Account
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: '#4c757d' }}>{deleteTargetUser.email}</p>
+              </div>
+              <button
+                type="button"
+                style={s.modalClose}
+                disabled={deletingUser}
+                onClick={() => setDeleteTargetUser(null)}
+              >
+                <AppIcon name="close" size={16} />
+              </button>
+            </div>
+            <p style={{ margin: '0 0 18px', color: '#395b62', fontSize: '14px', lineHeight: 1.55 }}>
+              Remove ADMIN account <strong>&ldquo;{deleteTargetUser.name}&rdquo;</strong>? They will immediately lose access.
+            </p>
+            <div style={s.modalActions}>
+              <button
+                type="button"
+                style={s.cancelBtn}
+                disabled={deletingUser}
+                onClick={() => setDeleteTargetUser(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingUser}
+                onClick={confirmDeleteUser}
+                style={{
+                  ...s.primaryBtn,
+                  width: 'auto',
+                  padding: '10px 20px',
+                  background: '#c62828',
+                  opacity: deletingUser ? 0.7 : 1,
+                }}
+              >
+                {deletingUser ? 'Removing...' : 'Remove Admin'}
               </button>
             </div>
           </div>
