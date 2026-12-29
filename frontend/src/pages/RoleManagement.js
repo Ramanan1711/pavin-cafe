@@ -49,7 +49,10 @@ function PageChecklist({ selected, onChange, maxHeight }) {
     const subKeys = (page.subPages || []).map((sp) => `${page.path}:${sp.id}`);
     const withoutThis = selected.filter((p) => p !== page.path && !subKeys.includes(p));
     if (isParentChecked(page)) {
-      if (withoutThis.length === 0) return;
+      if (withoutThis.length === 0) {
+        toast.error('At least one page must remain selected');
+        return;
+      }
       onChange(withoutThis);
     } else {
       onChange([...withoutThis, page.path]);
@@ -74,7 +77,10 @@ function PageChecklist({ selected, onChange, maxHeight }) {
         ? [...added.filter((k) => !allSubKeys.includes(k)), page.path]
         : added;
     }
-    if (next.length === 0) return;
+    if (next.length === 0) {
+      toast.error('At least one page must remain selected');
+      return;
+    }
     onChange(next);
   };
 
@@ -104,7 +110,7 @@ function PageChecklist({ selected, onChange, maxHeight }) {
               const checked = isParentChecked(item);
               const partial = isParentPartial(item);
               const hasSubs = Boolean(item.subPages && item.subPages.length > 0);
-              const isOpen = hasSubs && (expanded[item.path] || partial);
+              const isOpen = hasSubs && (expanded[item.path] !== undefined ? expanded[item.path] : partial);
               const subCount = hasSubs
                 ? item.subPages.filter((sp) => isSubChecked(item, sp.id)).length
                 : 0;
@@ -266,6 +272,19 @@ export default function RoleManagement() {
     loadAdmins();
     loadRoles();
   }, [loadAdmins, loadRoles]);
+
+  // Close open modals on Escape key (unless a save/delete request is in flight).
+  useEffect(() => {
+    if (!editUser && !passwordTargetUser && !deleteTargetUser) return;
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (editUser && !savingPages) setEditUser(null);
+      else if (passwordTargetUser && !savingPassword) setPasswordTargetUser(null);
+      else if (deleteTargetUser && !deletingUser) setDeleteTargetUser(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editUser, savingPages, passwordTargetUser, savingPassword, deleteTargetUser, deletingUser]);
 
   const handleSaveNewRole = async (rawName) => {
     const clean = String(rawName || '').trim();
