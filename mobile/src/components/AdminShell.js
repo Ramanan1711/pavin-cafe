@@ -48,7 +48,7 @@ const NAV_SECTIONS = [
       { route: 'AdminTickets', label: 'Support Tickets', icon: 'chatbubbles-outline' },
       { route: 'RoleManagement', label: 'Role Management', icon: 'shield-checkmark-outline' },
       { route: 'Inventory', label: 'Inventory', icon: 'clipboard-outline' },
-      { route: 'Payroll', label: 'Payroll', icon: 'clipboard-outline' },
+      { route: 'Payroll', label: 'Payroll', icon: 'wallet-outline' },
     ],
   },
 ];
