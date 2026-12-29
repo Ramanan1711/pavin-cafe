@@ -540,6 +540,11 @@ export default function Payroll() {
             <span className="pay-kpi-sub">Base: {fmtCurrency(totals.monthly_base)}</span>
           </div>
           <div className="pay-kpi-card">
+            <span className="pay-kpi-label"><AppIcon name="wallet" size={13} />Actual to Pay</span>
+            <span className="pay-kpi-value">{fmtCurrency((totals.monthly_base || 0) + (totals.ot_pay || 0))}</span>
+            <span className="pay-kpi-sub">Base + OT (before LOP &amp; Adv)</span>
+          </div>
+          <div className="pay-kpi-card">
             <span className="pay-kpi-label"><AppIcon name="clock" size={13} />Approved OT Pay</span>
             <span className="pay-kpi-value pay-text-good">{fmtCurrency(totals.ot_pay)}</span>
             <span className="pay-kpi-sub">{pendingOt.length} OT awaiting approval</span>

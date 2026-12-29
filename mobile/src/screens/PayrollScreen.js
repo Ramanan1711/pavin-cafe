@@ -576,11 +576,16 @@ export default function PayrollScreen({ navigation }) {
 
   const totals = summary?.totals || {
     staff_count: employees.length,
+    monthly_base: 0,
     net_payable: 0,
     pending_ot_count: 0,
     ot_pay: 0,
     lop_deduction: 0,
+    advances: 0,
+    deductions: 0,
   };
+  const actualToPay = Number(((totals.monthly_base || 0) + (totals.ot_pay || 0)).toFixed(2));
+  const totalLopAdv = Number(((totals.lop_deduction || 0) + (totals.advances || 0) + (totals.deductions || 0)).toFixed(2));
   const daysInSelectedMonth = summary?.days_in_month || 30;
 
   return (
@@ -593,26 +598,29 @@ export default function PayrollScreen({ navigation }) {
         {/* ── KPI Strip ── */}
         <View style={styles.kpiGrid}>
           <View style={styles.kpiCard}>
-            <Text style={styles.kpiLabel}>Active Staff</Text>
-            <Text style={styles.kpiValue}>{totals.staff_count}</Text>
-            <Text style={styles.kpiSub}>ID QR enabled</Text>
-          </View>
-          <View style={styles.kpiCard}>
-            <Text style={styles.kpiLabel}>Pending OT</Text>
-            <Text style={[styles.kpiValue, totals.pending_ot_count > 0 && { color: '#b45309' }]}>
-              {totals.pending_ot_count}
-            </Text>
-            <Text style={styles.kpiSub}>Needs review</Text>
-          </View>
-          <View style={styles.kpiCard}>
             <Text style={styles.kpiLabel}>Net Payable ({month})</Text>
             <Text style={[styles.kpiValue, { fontSize: 17 }]}>{fmtCurrency(totals.net_payable)}</Text>
-            <Text style={styles.kpiSub}>After LOP & advances</Text>
+            <Text style={styles.kpiSub}>{daysInSelectedMonth} days · After LOP & adv</Text>
           </View>
           <View style={styles.kpiCard}>
-            <Text style={styles.kpiLabel}>Month Days</Text>
-            <Text style={styles.kpiValue}>{daysInSelectedMonth}</Text>
-            <Text style={styles.kpiSub}>Exact LOP divisor</Text>
+            <Text style={styles.kpiLabel}>Active Staff</Text>
+            <Text style={styles.kpiValue}>{totals.staff_count}</Text>
+            <Text style={styles.kpiSub}>Base {fmtCurrency(totals.monthly_base)}</Text>
+          </View>
+          <View style={styles.kpiCard}>
+            <Text style={styles.kpiLabel}>Actual to Pay</Text>
+            <Text style={[styles.kpiValue, { fontSize: 17 }]}>{fmtCurrency(actualToPay)}</Text>
+            <Text style={styles.kpiSub}>Base + OT (before LOP/Adv)</Text>
+          </View>
+          <View style={styles.kpiCard}>
+            <Text style={styles.kpiLabel}>Approved OT Pay</Text>
+            <Text style={[styles.kpiValue, { fontSize: 17, color: '#15803d' }]}>{fmtCurrency(totals.ot_pay)}</Text>
+            <Text style={styles.kpiSub}>{totals.pending_ot_count} OT awaiting review</Text>
+          </View>
+          <View style={[styles.kpiCard, { width: '100%' }]}>
+            <Text style={styles.kpiLabel}>LOP & Advances</Text>
+            <Text style={[styles.kpiValue, { fontSize: 17, color: '#b91c1c' }]}>{fmtCurrency(totalLopAdv)}</Text>
+            <Text style={styles.kpiSub}>LOP {fmtCurrency(totals.lop_deduction)} · Adv {fmtCurrency(totals.advances)}</Text>
           </View>
         </View>
 
