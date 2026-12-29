@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../api';
 import toast from 'react-hot-toast';
@@ -45,43 +45,79 @@ export default function Menu() {
   const user = JSON.parse(localStorage.getItem('user') || '{}');
   const isGuest = !localStorage.getItem('token') && localStorage.getItem('guestMode') === 'true';
 
-  useEffect(() => {
-    API.get('/menu').then(res => {
-      setMenuItems(res.data.filter(item => item.is_available));
-      setLoading(false);
-    });
-    fetchMealStatus();
-    if (localStorage.getItem('token') && user.role === 'customer') {
-      API.get('/meal-plans/my-wallet')
-        .then(res => setWalletAvailable(Number(res.data.available_balance || 0)))
-        .catch(() => {});
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const lastRefreshRef = useRef(0);
+
+  const fetchMenu = useCallback(() => {
+    API.get('/menu')
+      .then(res => {
+        setMenuItems(res.data.filter(item => item.is_available));
+        setLoading(false);
+      })
+      .catch(() => {
+        setLoading(false);
+      });
   }, []);
 
   // GET /slots/:meal_type matches meal_type exactly against what's stored in
   // meal_slots ("Breakfast"/"Lunch"/"Dinner", capitalized) - no case-folding
   // on the backend - so this must be called with the meal name as-is, not
   // lowercased, or it silently returns zero slots for every meal.
-  const fetchSlotsForMeal = (meal) => {
+  const fetchSlotsForMeal = useCallback((meal) => {
     if (isGuest) return;
     API.get(`/slots/${meal}`)
       .then(res => setSlots(res.data.filter(s => s.is_active)))
       .catch(() => setSlots([]));
-  };
+  }, [isGuest]);
 
-  const fetchMealStatus = async () => {
+  const fetchMealStatus = useCallback(async (autoSelectMeal = true) => {
     try {
       const res = await API.get('/menu/meal-status');
       setMealStatus(res.data);
-      let meal = 'Lunch';
-      if (res.data.breakfast?.is_live) meal = 'Breakfast';
-      else if (res.data.lunch?.is_live) meal = 'Lunch';
-      else if (res.data.dinner?.is_live) meal = 'Dinner';
-      setActiveMeal(meal);
-      fetchSlotsForMeal(meal);
+      if (autoSelectMeal) {
+        let meal = 'Lunch';
+        if (res.data.breakfast?.is_live) meal = 'Breakfast';
+        else if (res.data.lunch?.is_live) meal = 'Lunch';
+        else if (res.data.dinner?.is_live) meal = 'Dinner';
+        setActiveMeal(meal);
+        fetchSlotsForMeal(meal);
+      }
     } catch {}
-  };
+  }, [fetchSlotsForMeal]);
+
+  const fetchWallet = useCallback(() => {
+    if (localStorage.getItem('token') && user.role === 'customer') {
+      API.get('/meal-plans/my-wallet')
+        .then(res => setWalletAvailable(Number(res.data.available_balance || 0)))
+        .catch(() => {});
+    }
+  }, [user.role]);
+
+  useEffect(() => {
+    lastRefreshRef.current = Date.now();
+    fetchMenu();
+    fetchMealStatus(true);
+    fetchWallet();
+  }, [fetchMenu, fetchMealStatus, fetchWallet]);
+
+  // Refresh availability & live status whenever the customer returns to this
+  // tab/window (throttled to avoid duplicate bursts from focus + visibilitychange).
+  useEffect(() => {
+    const refreshOnReturn = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastRefreshRef.current < 5000) return;
+      lastRefreshRef.current = now;
+      fetchMenu();
+      fetchMealStatus(false);
+      fetchWallet();
+    };
+    window.addEventListener('focus', refreshOnReturn);
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    return () => {
+      window.removeEventListener('focus', refreshOnReturn);
+      document.removeEventListener('visibilitychange', refreshOnReturn);
+    };
+  }, [fetchMenu, fetchMealStatus, fetchWallet]);
 
   const addToCart = (item) => {
     if (isGuest) { setShowLoginPrompt(true); return; }

@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, Modal, StatusBar, Alert, KeyboardAvoidingView, Platform
+  StyleSheet, Modal, StatusBar, Alert, KeyboardAvoidingView, Platform, AppState
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { openRazorpayCheckout } from '../razorpay';
 import { getUser, clearSession } from '../session';
@@ -34,24 +35,20 @@ export default function MenuScreen({ navigation, route }) {
   const [activeMeal, setActiveMeal] = useState('Lunch');
   const [mealStatus, setMealStatus] = useState({});
 
-  useEffect(() => {
-    if (!isGuest) loadUser();
-    fetchMenu();
-    fetchMealStatus();
-  }, []);
+  const lastRefreshRef = useRef(0);
 
-  const fetchWallet = async () => {
+  const fetchWallet = useCallback(async () => {
     try {
       const res = await API.get('/meal-plans/my-wallet');
       setWalletAvailable(Number(res.data?.available_balance || 0));
     } catch {}
-  };
+  }, []);
 
-  const loadUser = async () => {
+  const loadUser = useCallback(async () => {
     const u = await getUser();
     setUser(u);
     if (u?.role === 'customer') fetchWallet();
-  };
+  }, [fetchWallet]);
 
   // Guests can look at the menu but every account action bounces them to login.
   const requireLogin = () => {
@@ -65,32 +62,70 @@ export default function MenuScreen({ navigation, route }) {
     );
   };
 
-  const fetchMenu = async () => {
-    const res = await API.get('/menu');
-    setMenuItems(isGuest ? res.data : res.data.filter(i => i.is_available));
-  };
+  const fetchMenu = useCallback(async () => {
+    try {
+      const res = await API.get('/menu');
+      setMenuItems(isGuest ? res.data : res.data.filter(i => i.is_available));
+    } catch {}
+  }, [isGuest]);
 
-  const fetchSlotsForMeal = async (meal) => {
+  const fetchSlotsForMeal = useCallback(async (meal) => {
     if (isGuest) return;
     try {
       const res = await API.get(`/slots/${meal}`);
       setSlots(res.data.filter(s => s.is_active));
       setSelectedSlot(null);
     } catch {}
-  };
+  }, [isGuest]);
 
-  const fetchMealStatus = async () => {
+  const fetchMealStatus = useCallback(async (autoSelectMeal = true) => {
     try {
       const res = await API.get('/menu/meal-status');
       setMealStatus(res.data);
-      let meal = 'Lunch';
-      if (res.data.breakfast?.is_live) meal = 'Breakfast';
-      else if (res.data.lunch?.is_live) meal = 'Lunch';
-      else if (res.data.dinner?.is_live) meal = 'Dinner';
-      setActiveMeal(meal);
-      await fetchSlotsForMeal(meal);
+      if (autoSelectMeal) {
+        let meal = 'Lunch';
+        if (res.data.breakfast?.is_live) meal = 'Breakfast';
+        else if (res.data.lunch?.is_live) meal = 'Lunch';
+        else if (res.data.dinner?.is_live) meal = 'Dinner';
+        setActiveMeal(meal);
+        await fetchSlotsForMeal(meal);
+      }
     } catch {}
-  };
+  }, [fetchSlotsForMeal]);
+
+  useEffect(() => {
+    lastRefreshRef.current = Date.now();
+    if (!isGuest) loadUser();
+    fetchMenu();
+    fetchMealStatus(true);
+  }, [isGuest, loadUser, fetchMenu, fetchMealStatus]);
+
+  // Refresh availability & live status when navigating back to Menu or
+  // returning the app from background (throttled to avoid duplicate bursts).
+  useFocusEffect(
+    useCallback(() => {
+      const now = Date.now();
+      if (now - lastRefreshRef.current >= 5000) {
+        lastRefreshRef.current = now;
+        fetchMenu();
+        fetchMealStatus(false);
+        if (!isGuest) fetchWallet();
+      }
+    }, [fetchMenu, fetchMealStatus, fetchWallet, isGuest])
+  );
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') return;
+      const now = Date.now();
+      if (now - lastRefreshRef.current < 5000) return;
+      lastRefreshRef.current = now;
+      fetchMenu();
+      fetchMealStatus(false);
+      if (!isGuest) fetchWallet();
+    });
+    return () => sub.remove();
+  }, [fetchMenu, fetchMealStatus, fetchWallet, isGuest]);
 
   const addToCart = (item) => {
     if (isGuest) return requireLogin();
