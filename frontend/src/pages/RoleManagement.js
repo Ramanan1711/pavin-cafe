@@ -202,6 +202,13 @@ export default function RoleManagement() {
   const [deleteTargetUser, setDeleteTargetUser] = useState(null);
   const [deletingUser, setDeletingUser] = useState(false);
 
+  // Change Password modal (Super Admin can change self & any admin password without OTP)
+  const [passwordTargetUser, setPasswordTargetUser] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+
   const currentUser = (() => {
     try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; }
   })();
@@ -279,6 +286,38 @@ export default function RoleManagement() {
       toast.error(err.response?.data?.message || 'Could not remove account');
     } finally {
       setDeletingUser(false);
+    }
+  };
+
+  const openChangePassword = (u) => {
+    setPasswordTargetUser(u);
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowNewPassword(false);
+  };
+
+  const handleSavePassword = async (e) => {
+    e.preventDefault();
+    if (!passwordTargetUser || savingPassword) return;
+    if (newPassword.length < 6) {
+      return toast.error('Password must be at least 6 characters');
+    }
+    if (newPassword !== confirmPassword) {
+      return toast.error('Passwords do not match');
+    }
+    setSavingPassword(true);
+    try {
+      await API.patch(`/customers/admins/${passwordTargetUser.id}/password`, {
+        new_password: newPassword,
+      });
+      toast.success(`Password updated for "${passwordTargetUser.name}"`);
+      setPasswordTargetUser(null);
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update password');
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -429,18 +468,24 @@ export default function RoleManagement() {
                               )}
                             </div>
                           </div>
-                          {!isSelf && !u.is_super_admin && (
-                            <div style={s.rowActions}>
-                              <button type="button" style={s.editBtn} onClick={() => openEditAccess(u)}>
-                                <AppIcon name="edit" size={13} style={{ marginRight: 5 }} />
-                                Edit Access
-                              </button>
-                              <button type="button" style={s.removeBtn} onClick={() => handleDelete(u)}>
-                                <AppIcon name="trash" size={13} style={{ marginRight: 5 }} />
-                                Remove
-                              </button>
-                            </div>
-                          )}
+                          <div style={s.rowActions}>
+                            <button type="button" style={s.pwBtn} onClick={() => openChangePassword(u)}>
+                              <AppIcon name="key" size={13} style={{ marginRight: 5 }} />
+                              Change Password
+                            </button>
+                            {!isSelf && !u.is_super_admin && (
+                              <>
+                                <button type="button" style={s.editBtn} onClick={() => openEditAccess(u)}>
+                                  <AppIcon name="edit" size={13} style={{ marginRight: 5 }} />
+                                  Edit Access
+                                </button>
+                                <button type="button" style={s.removeBtn} onClick={() => handleDelete(u)}>
+                                  <AppIcon name="trash" size={13} style={{ marginRight: 5 }} />
+                                  Remove
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </div>
                       );
                     })}
@@ -595,6 +640,96 @@ export default function RoleManagement() {
           </div>
         </div>
       )}
+      {/* Change Password Modal (No OTP — Super Admin only) */}
+      {passwordTargetUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="role-pw-title"
+          style={s.modalOverlay}
+          onClick={() => { if (!savingPassword) setPasswordTargetUser(null); }}
+        >
+          <form
+            style={{ ...s.modalCard, maxWidth: '440px' }}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSavePassword}
+          >
+            <div style={s.modalHeader}>
+              <div>
+                <h3 id="role-pw-title" style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#0e3b43' }}>
+                  Change Password — {passwordTargetUser.name}
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: '#4c757d' }}>
+                  {passwordTargetUser.email}{passwordTargetUser.is_super_admin ? ' · Super Admin' : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                style={s.modalClose}
+                disabled={savingPassword}
+                onClick={() => setPasswordTargetUser(null)}
+              >
+                <AppIcon name="close" size={16} />
+              </button>
+            </div>
+
+            <label style={{ ...s.label, marginTop: 4 }}>New Password *</label>
+            <div style={{ position: 'relative' }}>
+              <input
+                type={showNewPassword ? 'text' : 'password'}
+                style={{ ...s.input, paddingRight: '64px' }}
+                placeholder="Minimum 6 characters"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                minLength={6}
+                required
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPassword((v) => !v)}
+                style={s.togglePwBtn}
+              >
+                {showNewPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+
+            <label style={s.label}>Confirm New Password *</label>
+            <input
+              type={showNewPassword ? 'text' : 'password'}
+              style={s.input}
+              placeholder="Re-enter new password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              minLength={6}
+              required
+            />
+
+            <p style={{ margin: '10px 0 0', fontSize: '12px', color: '#4c757d' }}>
+              No OTP required. The new password works immediately on the next login.
+            </p>
+
+            <div style={s.modalActions}>
+              <button
+                type="button"
+                style={s.cancelBtn}
+                disabled={savingPassword}
+                onClick={() => setPasswordTargetUser(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingPassword}
+                style={{ ...s.primaryBtn, width: 'auto', padding: '10px 20px', opacity: savingPassword ? 0.7 : 1 }}
+              >
+                {savingPassword ? 'Updating...' : 'Update Password'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Remove Admin Confirmation Modal */}
       {deleteTargetUser && (
         <div
@@ -767,7 +902,8 @@ const s = {
   superTag: { display: 'inline-flex', alignItems: 'center', padding: '2px 9px', borderRadius: '999px', background: '#fef3c7', color: '#92400e', border: '1px solid #f59e0b', fontSize: '11px', fontWeight: 700 },
   pageChipWrap: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '9px' },
   pageChip: { padding: '3px 10px', borderRadius: '999px', background: '#e6f4f5', color: '#154d55', border: '1px solid #c3e1e5', fontSize: '11.5px', fontWeight: 600 },
-  rowActions: { display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 },
+  rowActions: { display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, flexWrap: 'wrap' },
+  pwBtn: { display: 'inline-flex', alignItems: 'center', padding: '8px 13px', background: '#fef9e7', color: '#8a5a00', border: '1px solid #f0d08a', borderRadius: '9px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer' },
   editBtn: { display: 'inline-flex', alignItems: 'center', padding: '8px 13px', background: '#e6f4f5', color: '#154d55', border: '1px solid #9ccfd5', borderRadius: '9px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer' },
   removeBtn: { display: 'inline-flex', alignItems: 'center', padding: '8px 13px', background: '#fff5f5', color: '#c62828', border: '1px solid #ffcdd2', borderRadius: '9px', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer' },
 

@@ -277,6 +277,12 @@ module.exports = {
       allowed_pages: z.array(z.string().trim().min(1).max(80)).max(30),
     }),
   },
+  resetAdminPassword: {
+    params: idParam,
+    body: z.object({
+      new_password: z.string().min(6).max(128),
+    }),
+  },
   verifyMealPlanPayment: {
     params: idParam,
     body: z.object({

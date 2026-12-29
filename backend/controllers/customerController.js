@@ -137,6 +137,28 @@ exports.updateAdminPermissions = async (req, res) => {
   }
 };
 
+exports.resetAdminPassword = async (req, res) => {
+  const { id } = req.params;
+  const { new_password } = req.body;
+  try {
+    const hashed = await bcrypt.hash(new_password, 10);
+    const result = await pool.query(
+      `UPDATE users
+       SET password = $1
+       WHERE id = $2 AND role = 'admin'
+       RETURNING id, name, email`,
+      [hashed, id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Admin account not found' });
+    }
+    res.json({ success: true, user: result.rows[0] });
+  } catch (err) {
+    console.error('resetAdminPassword error:', err.message);
+    res.status(500).json({ message: 'Could not update password' });
+  }
+};
+
 exports.deleteAdminUser = async (req, res) => {
   const { id } = req.params;
   if (Number(id) === req.user.id) {
