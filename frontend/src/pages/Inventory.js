@@ -4,7 +4,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import API from '../api';
-import AdminShell from '../components/AdminShell';
+import AdminShell, { canAccessSubPage, firstAllowedSubPage, getStoredAdminUser } from '../components/AdminShell';
 import AppIcon from '../components/AppIcon';
 import './Inventory.css';
 
@@ -63,7 +63,9 @@ const stockStatus = (item) => {
 };
 
 export default function Inventory() {
-  const [tab, setTab] = useState('stock');
+  const currentAdmin = getStoredAdminUser();
+  const canTab = (id) => canAccessSubPage(currentAdmin, '/inventory', id);
+  const [tab, setTab] = useState(() => firstAllowedSubPage(currentAdmin, '/inventory', 'stock'));
   const [items, setItems] = useState([]);
   const [purchases, setPurchases] = useState([]);
   const [usageLogs, setUsageLogs] = useState([]);
@@ -675,34 +677,48 @@ export default function Inventory() {
         {/* ── Tabs & Quick Actions ── */}
         <div className="inv-toolbar">
           <div className="inv-tabs" role="tablist">
-            <button type="button" className={`inv-tab ${tab === 'stock' ? 'is-active' : ''}`} onClick={() => setTab('stock')}>
-              <AppIcon name="layers" size={15} />
-              Stock Remaining
-            </button>
-            <button type="button" className={`inv-tab ${tab === 'purchases' ? 'is-active' : ''}`} onClick={() => setTab('purchases')}>
-              <AppIcon name="receipt" size={15} />
-              Weekly Purchases
-            </button>
-            <button type="button" className={`inv-tab ${tab === 'usage' ? 'is-active' : ''}`} onClick={() => setTab('usage')}>
-              <AppIcon name="utensils" size={15} />
-              Food Preparing
-            </button>
-            <button type="button" className={`inv-tab ${tab === 'recipes' ? 'is-active' : ''}`} onClick={() => setTab('recipes')}>
-              <AppIcon name="clipboard" size={15} />
-              Recipes
-            </button>
-            <button type="button" className={`inv-tab ${tab === 'links' ? 'is-active' : ''}`} onClick={() => setTab('links')}>
-              <AppIcon name="refresh" size={15} />
-              Menu Links
-            </button>
-            <button type="button" className={`inv-tab ${tab === 'summary' ? 'is-active' : ''}`} onClick={() => setTab('summary')}>
-              <AppIcon name="bar-chart" size={15} />
-              Expense Summary
-            </button>
-            <button type="button" className={`inv-tab ${tab === 'insights' ? 'is-active' : ''}`} onClick={() => setTab('insights')}>
-              <AppIcon name="shield" size={15} />
-              Profit &amp; Loss
-            </button>
+            {canTab('stock') && (
+              <button type="button" className={`inv-tab ${tab === 'stock' ? 'is-active' : ''}`} onClick={() => setTab('stock')}>
+                <AppIcon name="layers" size={15} />
+                Stock Remaining
+              </button>
+            )}
+            {canTab('purchases') && (
+              <button type="button" className={`inv-tab ${tab === 'purchases' ? 'is-active' : ''}`} onClick={() => setTab('purchases')}>
+                <AppIcon name="receipt" size={15} />
+                Weekly Purchases
+              </button>
+            )}
+            {canTab('usage') && (
+              <button type="button" className={`inv-tab ${tab === 'usage' ? 'is-active' : ''}`} onClick={() => setTab('usage')}>
+                <AppIcon name="utensils" size={15} />
+                Food Preparing
+              </button>
+            )}
+            {canTab('recipes') && (
+              <button type="button" className={`inv-tab ${tab === 'recipes' ? 'is-active' : ''}`} onClick={() => setTab('recipes')}>
+                <AppIcon name="clipboard" size={15} />
+                Recipes
+              </button>
+            )}
+            {canTab('links') && (
+              <button type="button" className={`inv-tab ${tab === 'links' ? 'is-active' : ''}`} onClick={() => setTab('links')}>
+                <AppIcon name="refresh" size={15} />
+                Menu Links
+              </button>
+            )}
+            {canTab('summary') && (
+              <button type="button" className={`inv-tab ${tab === 'summary' ? 'is-active' : ''}`} onClick={() => setTab('summary')}>
+                <AppIcon name="bar-chart" size={15} />
+                Expense Summary
+              </button>
+            )}
+            {canTab('insights') && (
+              <button type="button" className={`inv-tab ${tab === 'insights' ? 'is-active' : ''}`} onClick={() => setTab('insights')}>
+                <AppIcon name="shield" size={15} />
+                Profit &amp; Loss
+              </button>
+            )}
           </div>
 
           <div className="inv-quick-actions">

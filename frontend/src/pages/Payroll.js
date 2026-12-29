@@ -6,7 +6,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import API from '../api';
-import AdminShell from '../components/AdminShell';
+import AdminShell, { canAccessSubPage, firstAllowedSubPage, getStoredAdminUser } from '../components/AdminShell';
 import AppIcon from '../components/AppIcon';
 import './Payroll.css';
 
@@ -68,7 +68,9 @@ const toHHMM = (val) => {
 };
 
 export default function Payroll() {
-  const [tab, setTab] = useState('employees');
+  const currentAdmin = getStoredAdminUser();
+  const canTab = (id) => canAccessSubPage(currentAdmin, '/payroll', id);
+  const [tab, setTab] = useState(() => firstAllowedSubPage(currentAdmin, '/payroll', 'employees'));
   const [month, setMonth] = useState(currentMonthIST());
   const [attDate, setAttDate] = useState(todayIST());
   const [loading, setLoading] = useState(true);
@@ -559,22 +561,32 @@ export default function Payroll() {
         {/* Tabs Toolbar */}
         <div className="pay-toolbar">
           <div className="pay-tabs">
-            <button type="button" className={`pay-tab ${tab === 'employees' ? 'is-active' : ''}`} onClick={() => setTab('employees')}>
-              <AppIcon name="users" size={15} /> Staff &amp; ID QR
-            </button>
-            <button type="button" className={`pay-tab ${tab === 'attendance' ? 'is-active' : ''}`} onClick={() => setTab('attendance')}>
-              <AppIcon name="camera" size={15} /> Attendance &amp; Scanner
-            </button>
-            <button type="button" className={`pay-tab ${tab === 'ot' ? 'is-active' : ''}`} onClick={() => setTab('ot')}>
-              <AppIcon name="clock" size={15} /> OT Approvals
-              {pendingOt.length > 0 && <span className="pay-badge-count">{pendingOt.length}</span>}
-            </button>
-            <button type="button" className={`pay-tab ${tab === 'advances' ? 'is-active' : ''}`} onClick={() => setTab('advances')}>
-              <AppIcon name="receipt" size={15} /> Advances
-            </button>
-            <button type="button" className={`pay-tab ${tab === 'salary' ? 'is-active' : ''}`} onClick={() => setTab('salary')}>
-              <AppIcon name="bar-chart" size={15} /> Salary &amp; Payslips
-            </button>
+            {canTab('employees') && (
+              <button type="button" className={`pay-tab ${tab === 'employees' ? 'is-active' : ''}`} onClick={() => setTab('employees')}>
+                <AppIcon name="users" size={15} /> Staff &amp; ID QR
+              </button>
+            )}
+            {canTab('attendance') && (
+              <button type="button" className={`pay-tab ${tab === 'attendance' ? 'is-active' : ''}`} onClick={() => setTab('attendance')}>
+                <AppIcon name="camera" size={15} /> Attendance &amp; Scanner
+              </button>
+            )}
+            {canTab('ot') && (
+              <button type="button" className={`pay-tab ${tab === 'ot' ? 'is-active' : ''}`} onClick={() => setTab('ot')}>
+                <AppIcon name="clock" size={15} /> OT Approvals
+                {pendingOt.length > 0 && <span className="pay-badge-count">{pendingOt.length}</span>}
+              </button>
+            )}
+            {canTab('advances') && (
+              <button type="button" className={`pay-tab ${tab === 'advances' ? 'is-active' : ''}`} onClick={() => setTab('advances')}>
+                <AppIcon name="receipt" size={15} /> Advances
+              </button>
+            )}
+            {canTab('salary') && (
+              <button type="button" className={`pay-tab ${tab === 'salary' ? 'is-active' : ''}`} onClick={() => setTab('salary')}>
+                <AppIcon name="bar-chart" size={15} /> Salary &amp; Payslips
+              </button>
+            )}
           </div>
 
           <div className="pay-action-group">

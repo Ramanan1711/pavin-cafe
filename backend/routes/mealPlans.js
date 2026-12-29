@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
-const { requireAdmin, requireRole } = require('../middleware/auth');
+const { requirePageAccess, requireRole } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const mealPlanController = require('../controllers/mealPlanController');
@@ -24,13 +24,13 @@ router.get('/floors', mealPlanController.getActiveFloors);
 router.use(auth);
 
 // --- Admin: Meal Plan Floors ---
-router.get('/floors/all', requireAdmin, mealPlanController.getAllFloors);
-router.post('/floors', requireAdmin, validate(schemas.createMealPlanFloor), mealPlanController.createFloor);
-router.put('/floors/:id', requireAdmin, validate(schemas.updateMealPlanFloor), mealPlanController.updateFloor);
-router.delete('/floors/:id', requireAdmin, validate(schemas.idParam), mealPlanController.deleteFloor);
+router.get('/floors/all', requirePageAccess('/meal-plans:floors'), mealPlanController.getAllFloors);
+router.post('/floors', requirePageAccess('/meal-plans:floors'), validate(schemas.createMealPlanFloor), mealPlanController.createFloor);
+router.put('/floors/:id', requirePageAccess('/meal-plans:floors'), validate(schemas.updateMealPlanFloor), mealPlanController.updateFloor);
+router.delete('/floors/:id', requirePageAccess('/meal-plans:floors'), validate(schemas.idParam), mealPlanController.deleteFloor);
 
 // --- Admin: Manual Add Subscriber ---
-router.get('/users/lookup', requireAdmin, validate(schemas.lookupUserByEmail), mealPlanController.lookupUserByEmail);
+router.get('/users/lookup', requirePageAccess('/meal-plans:subscribers'), validate(schemas.lookupUserByEmail), mealPlanController.lookupUserByEmail);
 
 // --- Customer (Phase 2) ---
 router.get('/available', mealPlanController.getAvailablePlans);
@@ -56,28 +56,28 @@ router.post('/scan/:token', requireRole('kitchen', 'admin'), validate(schemas.sc
 router.get('/today-stats', requireRole('kitchen', 'admin'), mealPlanController.getTodayMealStats);
 
 // --- Admin (Phase 1) ---
-router.get('/admin/wallet-overview', requireAdmin, mealPlanController.getWalletOverview);
-router.post('/admin/wallet-adjust', requireAdmin, mealPlanController.adjustUserWallet);
-router.get('/admin/subscriptions/:subId/days', requireAdmin, mealPlanController.getSubscriptionDaysAdmin);
-router.patch('/admin/days/:dayId/status', requireAdmin, mealPlanController.overrideMealDayStatus);
-router.post('/', requireAdmin, validate(schemas.mealPlan), mealPlanController.createMealPlan);
-router.get('/', requireAdmin, mealPlanController.getAllMealPlans);
-router.get('/:id', requireAdmin, validate(schemas.idParam), mealPlanController.getMealPlan);
-router.put('/:id', requireAdmin, validate(schemas.updateMealPlan), mealPlanController.updateMealPlan);
-router.patch('/:id/toggle', requireAdmin, validate(schemas.idParam), mealPlanController.toggleMealPlan);
-router.delete('/:id', requireAdmin, validate(schemas.idParam), mealPlanController.deleteMealPlan);
-router.get('/:id/subscriptions', requireAdmin, validate(schemas.idParam), mealPlanController.getPlanSubscriptions);
+router.get('/admin/wallet-overview', requirePageAccess('/meal-plans:wallet'), mealPlanController.getWalletOverview);
+router.post('/admin/wallet-adjust', requirePageAccess('/meal-plans:wallet'), mealPlanController.adjustUserWallet);
+router.get('/admin/subscriptions/:subId/days', requirePageAccess('/meal-plans:subscribers'), mealPlanController.getSubscriptionDaysAdmin);
+router.patch('/admin/days/:dayId/status', requirePageAccess('/meal-plans:subscribers'), mealPlanController.overrideMealDayStatus);
+router.post('/', requirePageAccess('/meal-plans:create'), validate(schemas.mealPlan), mealPlanController.createMealPlan);
+router.get('/', requirePageAccess('/meal-plans'), mealPlanController.getAllMealPlans);
+router.get('/:id', requirePageAccess('/meal-plans'), validate(schemas.idParam), mealPlanController.getMealPlan);
+router.put('/:id', requirePageAccess('/meal-plans:active'), validate(schemas.updateMealPlan), mealPlanController.updateMealPlan);
+router.patch('/:id/toggle', requirePageAccess('/meal-plans:active'), validate(schemas.idParam), mealPlanController.toggleMealPlan);
+router.delete('/:id', requirePageAccess('/meal-plans:active'), validate(schemas.idParam), mealPlanController.deleteMealPlan);
+router.get('/:id/subscriptions', requirePageAccess('/meal-plans:subscribers'), validate(schemas.idParam), mealPlanController.getPlanSubscriptions);
 router.post(
   '/:planId/manual-subscribe',
-  requireAdmin,
+  requirePageAccess('/meal-plans:subscribers'),
   validate(schemas.manualAddSubscriber),
   mealPlanController.manualAddSubscriber
 );
-router.get('/reports/all/summary', requireAdmin, mealPlanController.getReportSummaryAll);
-router.get('/reports/all/employee-wise', requireAdmin, mealPlanController.getReportEmployeeWiseAll);
-router.get('/reports/all/day-wise', requireAdmin, mealPlanController.getReportDayWiseAll);
-router.get('/:id/report/summary', requireAdmin, validate(schemas.idParam), mealPlanController.getReportSummary);
-router.get('/:id/report/employee-wise', requireAdmin, validate(schemas.idParam), mealPlanController.getReportEmployeeWise);
-router.get('/:id/report/day-wise', requireAdmin, validate(schemas.idParam), mealPlanController.getReportDayWise);
+router.get('/reports/all/summary', requirePageAccess('/meal-plans:reports'), mealPlanController.getReportSummaryAll);
+router.get('/reports/all/employee-wise', requirePageAccess('/meal-plans:reports'), mealPlanController.getReportEmployeeWiseAll);
+router.get('/reports/all/day-wise', requirePageAccess('/meal-plans:reports'), mealPlanController.getReportDayWiseAll);
+router.get('/:id/report/summary', requirePageAccess('/meal-plans:reports'), validate(schemas.idParam), mealPlanController.getReportSummary);
+router.get('/:id/report/employee-wise', requirePageAccess('/meal-plans:reports'), validate(schemas.idParam), mealPlanController.getReportEmployeeWise);
+router.get('/:id/report/day-wise', requirePageAccess('/meal-plans:reports'), validate(schemas.idParam), mealPlanController.getReportDayWise);
 
 module.exports = router;

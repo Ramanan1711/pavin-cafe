@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
-const { requireStaff, requireRole, requireAdmin, requireSuperAdmin } = require('../middleware/auth');
+const { requireStaff, requireRole, requirePageAccess, requireSuperAdmin } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const orderController = require('../controllers/orderController');
@@ -19,14 +19,14 @@ router.patch('/:id/status', auth, requireStaff, validate(schemas.orderStatus), o
 router.get('/scan/:token', auth, requireStaff, validate(schemas.scanToken), orderController.scanOrder);
 router.patch('/:id/deliver', auth, requireStaff, validate(schemas.idParam), orderController.markDelivered);
 
-router.get('/reports/daily', auth, requireAdmin, validate(schemas.dailyReport), reportController.dailyReport);
-router.get('/reports/weekly', auth, requireAdmin, validate(schemas.weeklyReport), reportController.weeklyReport);
-router.get('/reports/monthly', auth, requireAdmin, validate(schemas.monthlyReport), reportController.monthlyReport);
-router.get('/reports/items', auth, requireAdmin, validate(schemas.itemsReport), reportController.itemsReport);
-router.get('/reports/meal-plans', auth, requireAdmin, validate(schemas.mealPlanReport), reportController.getMealPlanReport);
+router.get('/reports/daily', auth, requirePageAccess('/admin:reports'), validate(schemas.dailyReport), reportController.dailyReport);
+router.get('/reports/weekly', auth, requirePageAccess('/admin:reports'), validate(schemas.weeklyReport), reportController.weeklyReport);
+router.get('/reports/monthly', auth, requirePageAccess('/admin:reports'), validate(schemas.monthlyReport), reportController.monthlyReport);
+router.get('/reports/items', auth, requirePageAccess('/admin:reports'), validate(schemas.itemsReport), reportController.itemsReport);
+router.get('/reports/meal-plans', auth, requirePageAccess('/admin:reports', '/meal-plans:reports'), validate(schemas.mealPlanReport), reportController.getMealPlanReport);
 
-router.post('/admin-orders', auth, requireAdmin, validate(schemas.createAdminOrder), adminOrderController.createAdminOrder);
-router.get('/admin-orders', auth, requireAdmin, adminOrderController.listAdminOrders);
+router.post('/admin-orders', auth, requirePageAccess('/admin-orders'), validate(schemas.createAdminOrder), adminOrderController.createAdminOrder);
+router.get('/admin-orders', auth, requirePageAccess('/admin-orders'), adminOrderController.listAdminOrders);
 router.get('/admin-orders/scan/:token', auth, requireStaff, validate(schemas.scanToken), adminOrderController.scanAdminOrder);
 router.patch('/admin-orders/:id/status', auth, requireStaff, validate(schemas.orderStatus), adminOrderController.updateAdminOrderStatus);
 router.post('/admin-orders/:id/collect', auth, requireStaff, validate(schemas.idParam), adminOrderController.collectAdminOrder);

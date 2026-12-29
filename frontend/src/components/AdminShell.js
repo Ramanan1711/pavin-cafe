@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import API from '../api';
 import AppIcon from './AppIcon';
 import './AdminShell.css';
 
@@ -11,6 +12,143 @@ function getStoredUser() {
   } catch {
     return {};
   }
+}
+
+export const ADMIN_PAGE_SECTIONS = [
+  {
+    title: 'Overview',
+    items: [
+      {
+        path: '/admin',
+        label: 'Admin Dashboard',
+        icon: 'grid',
+        subPages: [
+          { id: 'menu', label: 'Menu' },
+          { id: 'orders', label: 'Orders' },
+          { id: 'add', label: 'Add Item' },
+          { id: 'reports', label: 'Reports' },
+          { id: 'feedback', label: 'Feedback' },
+        ],
+      },
+      { path: '/admin-orders', label: 'Admin Orders', icon: 'briefcase' },
+      { path: '/billing', label: 'Counter Billing', icon: 'receipt' },
+    ],
+  },
+  {
+    title: 'Subsidy & Pre-orders',
+    items: [
+      {
+        path: '/meal-plans',
+        label: 'Meal Plans',
+        icon: 'utensils',
+        subPages: [
+          { id: 'active', label: 'Active Plans' },
+          { id: 'create', label: 'Create Plan' },
+          { id: 'subscribers', label: 'Subscribers' },
+          { id: 'wallet', label: 'Wallet Overview' },
+          { id: 'floors', label: 'Floors' },
+          { id: 'reports', label: 'Reports' },
+        ],
+      },
+      { path: '/preorder-groups', label: 'Pre-order Groups', icon: 'box' },
+      { path: '/slots', label: 'Pickup Slots', icon: 'clock' },
+    ],
+  },
+  {
+    title: 'Operations',
+    items: [
+      { path: '/kitchen', label: 'Kitchen Display', icon: 'flame' },
+      { path: '/meal-plan-kitchen', label: 'Meal Plan Scan', icon: 'qr' },
+      { path: '/tv', label: 'TV Status Board', icon: 'tv' },
+    ],
+  },
+  {
+    title: 'Catalog & Users',
+    items: [
+      { path: '/quantity-control', label: 'Quantity Control', icon: 'layers' },
+      {
+        path: '/inventory',
+        label: 'Inventory',
+        icon: 'clipboard',
+        subPages: [
+          { id: 'stock', label: 'Stock Remaining' },
+          { id: 'purchases', label: 'Weekly Purchases' },
+          { id: 'usage', label: 'Food Preparing' },
+          { id: 'recipes', label: 'Recipes' },
+          { id: 'links', label: 'Menu Links' },
+          { id: 'summary', label: 'Expense Summary' },
+          { id: 'insights', label: 'Profit & Loss' },
+        ],
+      },
+      {
+        path: '/payroll',
+        label: 'Payroll',
+        icon: 'wallet',
+        subPages: [
+          { id: 'employees', label: 'Staff & ID QR' },
+          { id: 'attendance', label: 'Attendance & Scanner' },
+          { id: 'ot', label: 'OT Approvals' },
+          { id: 'advances', label: 'Advances' },
+          { id: 'salary', label: 'Salary & Payslips' },
+        ],
+      },
+      { path: '/customers', label: 'Customers', icon: 'users' },
+      { path: '/roles', label: 'Role Management', icon: 'shield', superAdminOnly: true },
+      { path: '/admin-tickets', label: 'Support Tickets', icon: 'message' },
+    ],
+  },
+];
+
+export const ASSIGNABLE_ADMIN_SECTIONS = ADMIN_PAGE_SECTIONS.map((sec) => ({
+  ...sec,
+  items: sec.items.filter((it) => !it.superAdminOnly),
+}));
+
+export const ASSIGNABLE_ADMIN_PAGES = ASSIGNABLE_ADMIN_SECTIONS.flatMap((sec) => sec.items);
+
+export function getAllowedPages(user) {
+  if (isSuperAdminUser(user)) return ['*'];
+  if (Array.isArray(user?.allowed_pages) && user.allowed_pages.length > 0) {
+    return user.allowed_pages;
+  }
+  return ['/admin-orders'];
+}
+
+export function canAccessAdminPage(user, path) {
+  if (user?.role !== 'admin') return false;
+  if (isSuperAdminUser(user)) return true;
+  if (path === '/roles') return false;
+  const pages = getAllowedPages(user);
+  if (pages.includes('*') || pages.includes(path)) return true;
+  const prefix = `${path}:`;
+  return pages.some((p) => String(p).startsWith(prefix));
+}
+
+export function canAccessSubPage(user, path, subId) {
+  if (user?.role !== 'admin') return false;
+  if (isSuperAdminUser(user)) return true;
+  const pages = getAllowedPages(user);
+  return pages.includes('*') || pages.includes(path) || pages.includes(`${path}:${subId}`);
+}
+
+export function firstAllowedSubPage(user, path, defaultTab) {
+  const def = ASSIGNABLE_ADMIN_PAGES.find((p) => p.path === path);
+  if (!def?.subPages || def.subPages.length === 0) return defaultTab;
+  if (canAccessSubPage(user, path, defaultTab)) return defaultTab;
+  const first = def.subPages.find((sp) => canAccessSubPage(user, path, sp.id));
+  return first ? first.id : defaultTab;
+}
+
+export function getStoredAdminUser() {
+  return getStoredUser();
+}
+
+export function firstAllowedAdminPath(user) {
+  if (isSuperAdminUser(user)) return '/admin';
+  const pages = getAllowedPages(user);
+  if (pages.includes('*')) return '/admin';
+  const first = pages[0] || '/admin-orders';
+  return String(first).split(':')[0] || '/admin-orders';
 }
 
 export function isSuperAdminUser(user) {
@@ -34,11 +172,38 @@ export default function AdminShell({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const user = getStoredUser();
+  const [user, setUser] = useState(() => getStoredUser());
   const isSuperAdmin = isSuperAdminUser(user);
+  const lastMeSyncRef = useRef(0);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Live permission sync so granted/revoked pages take effect immediately without re-login.
+  useEffect(() => {
+    const syncPermissions = () => {
+      if (!localStorage.getItem('token')) return;
+      const now = Date.now();
+      if (now - lastMeSyncRef.current < 15000) return;
+      lastMeSyncRef.current = now;
+      API.get('/auth/me')
+        .then((res) => {
+          const fresh = res.data;
+          if (!fresh || !fresh.id) return;
+          localStorage.setItem('user', JSON.stringify(fresh));
+          setUser(fresh);
+          if (fresh.role === 'admin' && !isSuperAdminUser(fresh)) {
+            if (!canAccessAdminPage(fresh, location.pathname)) {
+              navigate(firstAllowedAdminPath(fresh), { replace: true });
+            }
+          }
+        })
+        .catch(() => {});
+    };
+    syncPermissions();
+    window.addEventListener('focus', syncPermissions);
+    return () => window.removeEventListener('focus', syncPermissions);
+  }, [location.pathname, navigate]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -54,49 +219,13 @@ export default function AdminShell({
   }, [mobileOpen]);
 
   const sections = isSuperAdmin
-    ? [
-        {
-          title: 'Overview',
-          items: [
-            { path: '/admin', label: 'Admin Dashboard', icon: 'grid' },
-            { path: '/admin-orders', label: 'Admin Orders', icon: 'briefcase' },
-            { path: '/billing', label: 'Counter Billing', icon: 'receipt' },
-          ],
-        },
-        {
-          title: 'Subsidy & Pre-orders',
-          items: [
-            { path: '/meal-plans', label: 'Meal Plans', icon: 'utensils' },
-            { path: '/preorder-groups', label: 'Pre-order Groups', icon: 'box' },
-            { path: '/slots', label: 'Pickup Slots', icon: 'clock' },
-          ],
-        },
-        {
-          title: 'Operations',
-          items: [
-            { path: '/kitchen', label: 'Kitchen Display', icon: 'flame' },
-            { path: '/meal-plan-kitchen', label: 'Meal Plan Scan', icon: 'qr' },
-            { path: '/tv', label: 'TV Status Board', icon: 'tv' },
-          ],
-        },
-        {
-          title: 'Catalog & Users',
-          items: [
-            { path: '/quantity-control', label: 'Quantity Control', icon: 'layers' },
-            { path: '/inventory', label: 'Inventory', icon: 'clipboard' },
-            { path: '/payroll', label: 'Payroll', icon: 'wallet' },
-            { path: '/customers', label: 'Customers', icon: 'users' },
-            { path: '/roles', label: 'Role Management', icon: 'shield' },
-            { path: '/admin-tickets', label: 'Support Tickets', icon: 'message' },
-          ],
-        },
-      ]
-    : [
-        {
-          title: 'Orders',
-          items: [{ path: '/admin-orders', label: 'Admin Orders', icon: 'briefcase' }],
-        },
-      ];
+    ? ADMIN_PAGE_SECTIONS
+    : ADMIN_PAGE_SECTIONS
+        .map((sec) => ({
+          ...sec,
+          items: sec.items.filter((it) => !it.superAdminOnly && canAccessAdminPage(user, it.path)),
+        }))
+        .filter((sec) => sec.items.length > 0);
 
   const handleMenuToggle = () => {
     if (window.innerWidth <= 960) setMobileOpen((prev) => !prev);

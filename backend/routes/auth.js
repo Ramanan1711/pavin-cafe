@@ -13,6 +13,9 @@ router.post('/login', authLimiter, validate(schemas.login), authController.login
 router.post('/send-reset-otp', resetOtpLimiter, validate(schemas.sendResetOtp), authController.sendPasswordResetOTP);
 router.post('/reset-password', authLimiter, validate(schemas.resetPassword), authController.resetPassword);
 
+// Live profile / permission sync (allows revoked pages to apply without re-login).
+router.get('/me', auth, authController.getMe);
+
 // Account deletion (App Store / Play Store requirement).
 router.delete('/account', auth, authController.deleteAccount);
 // phone/OTP login lives under /api/otp (send + verify).

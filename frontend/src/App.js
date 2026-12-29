@@ -27,6 +27,11 @@ import SupportTickets from './pages/SupportTickets';
 import AdminTickets from './pages/AdminTickets';
 import Inventory from './pages/Inventory';
 import Payroll from './pages/Payroll';
+import {
+  isSuperAdminUser,
+  canAccessAdminPage,
+  firstAllowedAdminPath,
+} from './components/AdminShell';
 import './index.css';
 
 function isTokenExpired(token) {
@@ -54,18 +59,10 @@ function getStoredAuth() {
   }
 }
 
-const isSuperAdminUser = (user) => Boolean(
-  user?.role === 'admin' && (
-    user?.is_super_admin === true ||
-    Number(user?.id) === 24 ||
-    String(user?.email || '').toLowerCase() === 'admin@pavincafeteria.com'
-  )
-);
-
 const isRegularAdminUser = (user) => user?.role === 'admin' && !isSuperAdminUser(user);
 
 function roleHomePath(user) {
-  if (user?.role === 'admin') return isSuperAdminUser(user) ? '/admin' : '/admin-orders';
+  if (user?.role === 'admin') return firstAllowedAdminPath(user);
   if (user?.role === 'kitchen') return '/kitchen';
   if (user?.role === 'tv') return '/tv';
   return '/menu';
@@ -81,10 +78,13 @@ const LoginRoute = () => {
   return token ? <Navigate to={roleHomePath(user)} replace /> : <Login />;
 };
 
-const PrivateRoute = ({ children }) => {
+const PrivateRoute = ({ children, path }) => {
   const { token, user } = getStoredAuth();
   if (!token) return <Navigate to="/login" replace />;
-  if (isRegularAdminUser(user)) return <Navigate to="/admin-orders" replace />;
+  if (isRegularAdminUser(user)) {
+    if (path && canAccessAdminPage(user, path)) return children;
+    return <Navigate to={firstAllowedAdminPath(user)} replace />;
+  }
   return children;
 };
 
@@ -92,34 +92,39 @@ const MenuRoute = ({ children }) => {
   const { token, user } = getStoredAuth();
   const isGuest = !token && localStorage.getItem('guestMode') === 'true';
   if (!token && !isGuest) return <Navigate to="/login" replace />;
-  if (token && isRegularAdminUser(user)) return <Navigate to="/admin-orders" replace />;
+  if (token && isRegularAdminUser(user)) return <Navigate to={firstAllowedAdminPath(user)} replace />;
   return children;
 };
 
 const AdminOrderRoute = ({ children }) => {
   const { token, user } = getStoredAuth();
   if (!token) return <Navigate to="/login" replace />;
-  return user.role === 'admin' ? children : <Navigate to="/menu" replace />;
+  if (user.role !== 'admin') return <Navigate to="/menu" replace />;
+  return canAccessAdminPage(user, '/admin-orders') ? children : <Navigate to={firstAllowedAdminPath(user)} replace />;
 };
 
-const AdminRoute = ({ children }) => {
+const AdminRoute = ({ children, path }) => {
   const { token, user } = getStoredAuth();
   if (!token) return <Navigate to="/login" replace />;
   if (user.role !== 'admin') return <Navigate to="/menu" replace />;
-  return isSuperAdminUser(user) ? children : <Navigate to="/admin-orders" replace />;
+  if (isSuperAdminUser(user)) return children;
+  if (path && canAccessAdminPage(user, path)) return children;
+  return <Navigate to={firstAllowedAdminPath(user)} replace />;
 };
 
 const SuperAdminRoute = ({ children }) => {
   const { token, user } = getStoredAuth();
   if (!token) return <Navigate to="/login" replace />;
   if (user.role !== 'admin') return <Navigate to="/menu" replace />;
-  return isSuperAdminUser(user) ? children : <Navigate to="/admin-orders" replace />;
+  return isSuperAdminUser(user) ? children : <Navigate to={firstAllowedAdminPath(user)} replace />;
 };
 
 const TvRoute = ({ children }) => {
   const { token, user } = getStoredAuth();
   if (!token) return <Navigate to="/login" replace />;
-  if (isRegularAdminUser(user)) return <Navigate to="/admin-orders" replace />;
+  if (isRegularAdminUser(user)) {
+    return canAccessAdminPage(user, '/tv') ? children : <Navigate to={firstAllowedAdminPath(user)} replace />;
+  }
   return ['tv', 'kitchen', 'admin'].includes(user.role) ? children : <Navigate to="/menu" replace />;
 };
 
@@ -133,19 +138,19 @@ function App() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/menu" element={<MenuRoute><Menu /></MenuRoute>} />
         <Route path="/orders" element={<PrivateRoute><Orders /></PrivateRoute>} />
-        <Route path="/kitchen" element={<PrivateRoute><Kitchen /></PrivateRoute>} />
-        <Route path="/admin" element={<AdminRoute><Admin /></AdminRoute>} />
+        <Route path="/kitchen" element={<PrivateRoute path="/kitchen"><Kitchen /></PrivateRoute>} />
+        <Route path="/admin" element={<AdminRoute path="/admin"><Admin /></AdminRoute>} />
         <Route path="/admin-orders" element={<AdminOrderRoute><AdminOrders /></AdminOrderRoute>} />
-        <Route path="/billing" element={<AdminRoute><Billing /></AdminRoute>} />
-        <Route path="/preorder-admin" element={<AdminRoute><PreorderAdmin /></AdminRoute>} />
-        <Route path="/customers" element={<AdminRoute><Customers /></AdminRoute>} />
-        <Route path="/preorder-groups" element={<AdminRoute><PreorderGroups /></AdminRoute>} />
-        <Route path="/quantity-control" element={<AdminRoute><QuantityControl /></AdminRoute>} />
+        <Route path="/billing" element={<AdminRoute path="/billing"><Billing /></AdminRoute>} />
+        <Route path="/preorder-admin" element={<AdminRoute path="/preorder-groups"><PreorderAdmin /></AdminRoute>} />
+        <Route path="/customers" element={<AdminRoute path="/customers"><Customers /></AdminRoute>} />
+        <Route path="/preorder-groups" element={<AdminRoute path="/preorder-groups"><PreorderGroups /></AdminRoute>} />
+        <Route path="/quantity-control" element={<AdminRoute path="/quantity-control"><QuantityControl /></AdminRoute>} />
         <Route path="/preorder" element={<PrivateRoute><Preorder /></PrivateRoute>} />
-        <Route path="/slots" element={<AdminRoute><SlotManagement /></AdminRoute>} />
+        <Route path="/slots" element={<AdminRoute path="/slots"><SlotManagement /></AdminRoute>} />
         <Route path="/meal-plan-subscribe" element={<PrivateRoute><MealPlanSubscribe /></PrivateRoute>} />
-        <Route path="/meal-plans" element={<AdminRoute><MealPlans /></AdminRoute>} />
-        <Route path="/meal-plan-kitchen" element={<PrivateRoute><MealPlanKitchen /></PrivateRoute>} />
+        <Route path="/meal-plans" element={<AdminRoute path="/meal-plans"><MealPlans /></AdminRoute>} />
+        <Route path="/meal-plan-kitchen" element={<PrivateRoute path="/meal-plan-kitchen"><MealPlanKitchen /></PrivateRoute>} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
         <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
@@ -153,9 +158,9 @@ function App() {
         <Route path="/tv-display" element={<TvRoute><TVDisplay /></TvRoute>} />
         <Route path="/roles" element={<SuperAdminRoute><RoleManagement /></SuperAdminRoute>} />
         <Route path="/support" element={<PrivateRoute><SupportTickets /></PrivateRoute>} />
-        <Route path="/admin-tickets" element={<AdminRoute><AdminTickets /></AdminRoute>} />
-        <Route path="/inventory" element={<AdminRoute><Inventory /></AdminRoute>} />
-        <Route path="/payroll" element={<AdminRoute><Payroll /></AdminRoute>} />
+        <Route path="/admin-tickets" element={<AdminRoute path="/admin-tickets"><AdminTickets /></AdminRoute>} />
+        <Route path="/inventory" element={<AdminRoute path="/inventory"><Inventory /></AdminRoute>} />
+        <Route path="/payroll" element={<AdminRoute path="/payroll"><Payroll /></AdminRoute>} />
       </Routes>
     </BrowserRouter>
   );

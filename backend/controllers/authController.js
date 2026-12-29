@@ -201,7 +201,7 @@ exports.resetPassword = async (req, res) => {
 exports.login = async (req, res) => {
   const { email, password } = req.body;
   try {
-    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    const result = await pool.query('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [email]);
     const user = result.rows[0];
 
     // Always run a bcrypt compare to keep timing uniform for unknown emails.
@@ -219,12 +219,52 @@ exports.login = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        role_label: user.role_label || (user.is_super_admin ? 'Super Admin' : 'Admin'),
         is_super_admin: Boolean(user.is_super_admin),
+        allowed_pages: Boolean(user.is_super_admin)
+          ? ['*']
+          : (Array.isArray(user.allowed_pages) && user.allowed_pages.length > 0
+              ? user.allowed_pages
+              : ['/admin-orders']),
       },
     });
   } catch (err) {
     console.error('login error:', err.message);
     res.status(500).json({ message: 'Login failed' });
+  }
+};
+
+exports.getMe = async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, email, role,
+              COALESCE(role_label, CASE WHEN COALESCE(is_super_admin, FALSE) THEN 'Super Admin' ELSE 'Admin' END) AS role_label,
+              COALESCE(is_super_admin, FALSE) AS is_super_admin,
+              COALESCE(allowed_pages, ARRAY['/admin-orders']::text[]) AS allowed_pages,
+              COALESCE(is_active, TRUE) AS is_active
+       FROM users WHERE id = $1`,
+      [req.user.id]
+    );
+    const user = result.rows[0];
+    if (!user || user.is_active === false) {
+      return res.status(401).json({ message: 'Account not found or inactive' });
+    }
+    res.json({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      role_label: user.role_label,
+      is_super_admin: Boolean(user.is_super_admin),
+      allowed_pages: Boolean(user.is_super_admin)
+        ? ['*']
+        : (Array.isArray(user.allowed_pages) && user.allowed_pages.length > 0
+            ? user.allowed_pages
+            : ['/admin-orders']),
+    });
+  } catch (err) {
+    console.error('getMe error:', err.message);
+    res.status(500).json({ message: 'Could not load current profile' });
   }
 };
 
