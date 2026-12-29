@@ -178,6 +178,10 @@ export default function MealPlans() {
   const [editSelectedDays, setEditSelectedDays] = useState([]);
   const [saving, setSaving] = useState(false);
 
+  // Delete confirmation modal
+  const [deleteTargetPlan, setDeleteTargetPlan] = useState(null);
+  const [deletingPlan, setDeletingPlan] = useState(false);
+
   // Three-dot action menu (Active Plans & Floors tables)
   const [openPlanMenu, setOpenPlanMenu] = useState(null); // { plan, floor, kind, top, left, openUp }
   const planMenuRef = useRef(null);
@@ -642,15 +646,27 @@ export default function MealPlans() {
     }
   };
 
-  const deletePlan = async (plan) => {
-    if (plan.subscriber_count > 0) return;
-    if (!window.confirm(`Delete "${plan.name}"? This cannot be undone.`)) return;
+  const deletePlan = (plan) => {
+    if (plan.subscriber_count > 0) {
+      toast.error('Cannot delete a plan with active subscribers');
+      return;
+    }
+    setDeleteTargetPlan(plan);
+  };
+
+  const confirmDeletePlan = async () => {
+    if (!deleteTargetPlan || deletingPlan) return;
+    const plan = deleteTargetPlan;
+    setDeletingPlan(true);
     try {
       await API.delete(`/meal-plans/${plan.id}`);
-      setPlans(plans.filter((p) => p.id !== plan.id));
-      toast.success('Plan deleted');
+      setPlans((prev) => prev.filter((p) => p.id !== plan.id));
+      toast.success(`Meal plan "${plan.name}" deleted`);
+      setDeleteTargetPlan(null);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not delete plan');
+    } finally {
+      setDeletingPlan(false);
     }
   };
 
@@ -1753,6 +1769,95 @@ export default function MealPlans() {
           </div>
         );
       })()}
+
+      {deleteTargetPlan && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mp-delete-title"
+          style={{ ...s.modal, zIndex: 1200 }}
+          onClick={() => { if (!deletingPlan) setDeleteTargetPlan(null); }}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '18px',
+              padding: '24px',
+              width: '100%',
+              maxWidth: '420px',
+              boxShadow: '0 24px 60px rgba(9,36,41,0.28)',
+              border: '1px solid #d5e8eb',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 id="mp-delete-title" style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#0e3b43' }}>
+                Delete Meal Plan
+              </h3>
+              <button
+                type="button"
+                aria-label="Close"
+                disabled={deletingPlan}
+                onClick={() => setDeleteTargetPlan(null)}
+                style={{
+                  background: '#f1f7f8',
+                  border: '1px solid #d5e8eb',
+                  borderRadius: '8px',
+                  width: '32px',
+                  height: '32px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  color: '#395b62',
+                }}
+              >
+                <AppIcon name="close" size={16} />
+              </button>
+            </div>
+            <p style={{ margin: '0 0 20px', color: '#395b62', fontSize: '14px', lineHeight: 1.55 }}>
+              Delete <strong>&ldquo;{deleteTargetPlan.name}&rdquo;</strong>? This cannot be undone.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                disabled={deletingPlan}
+                onClick={() => setDeleteTargetPlan(null)}
+                style={{
+                  padding: '9px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid #c6dfe3',
+                  background: '#ffffff',
+                  color: '#154d55',
+                  fontSize: '13.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingPlan}
+                onClick={confirmDeletePlan}
+                style={{
+                  padding: '9px 18px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: '#c62828',
+                  color: '#ffffff',
+                  fontSize: '13.5px',
+                  fontWeight: 700,
+                  cursor: deletingPlan ? 'default' : 'pointer',
+                  opacity: deletingPlan ? 0.7 : 1,
+                }}
+              >
+                {deletingPlan ? 'Deleting...' : 'Delete Plan'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {openPlanMenu && openPlanMenu.kind === 'floor' && (() => {
         const f = openPlanMenu.floor;

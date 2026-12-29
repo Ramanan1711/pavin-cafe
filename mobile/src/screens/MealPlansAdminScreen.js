@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
+import Toast from 'react-native-toast-message';
 import API from '../api';
 import { Colors } from '../colors';
 import { shareExcelSheets } from '../utils/excel';
@@ -296,7 +297,15 @@ export default function MealPlansAdminScreen({ navigation }) {
   };
 
   const deletePlan = (plan) => {
-    Alert.alert('Delete Plan', `Delete "${plan.name}"?`, [
+    if (Number(plan.subscriber_count || 0) > 0) {
+      Toast.show({
+        type: 'error',
+        text1: 'Cannot Delete Plan',
+        text2: 'This plan has active subscribers.',
+      });
+      return;
+    }
+    Alert.alert('Delete Plan', `Delete "${plan.name}"? This cannot be undone.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -305,8 +314,17 @@ export default function MealPlansAdminScreen({ navigation }) {
           try {
             await API.delete(`/meal-plans/${plan.id}`);
             loadPlans();
+            Toast.show({
+              type: 'success',
+              text1: 'Meal Plan Deleted',
+              text2: `"${plan.name}" has been deleted.`,
+            });
           } catch (err) {
-            Alert.alert('Error', err.response?.data?.message || 'Could not delete plan');
+            Toast.show({
+              type: 'error',
+              text1: 'Delete Failed',
+              text2: err.response?.data?.message || 'Could not delete plan',
+            });
           }
         },
       },
