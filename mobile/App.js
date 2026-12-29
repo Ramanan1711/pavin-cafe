@@ -34,8 +34,8 @@ import TVDisplayScreen from './src/screens/TVDisplayScreen';
 import SupportTicketsScreen from './src/screens/SupportTicketsScreen';
 import AdminTicketsScreen from './src/screens/AdminTicketsScreen';
 import RoleManagementScreen from './src/screens/RoleManagementScreen';
-import ComingSoonScreen from './src/screens/ComingSoonScreen';
 import InventoryScreen from './src/screens/InventoryScreen';
+import PayrollScreen from './src/screens/PayrollScreen';
 import PrivacyPolicyScreen from './src/screens/PrivacyPolicyScreen';
 import { Colors } from './src/colors';
 import withRoleGate from './src/roleGate';
@@ -164,17 +164,7 @@ export default function App() {
             <Stack.Screen name="AdminTickets" component={SuperAdminOnly(AdminTicketsScreen)} />
             <Stack.Screen name="RoleManagement" component={SuperAdminOnly(RoleManagementScreen)} />
             <Stack.Screen name="Inventory" component={SuperAdminOnly(InventoryScreen)} />
-            <Stack.Screen
-              name="Payroll"
-              component={SuperAdminOnly(ComingSoonScreen)}
-              initialParams={{
-                activeRoute: 'Payroll',
-                title: 'Payroll Management',
-                subtitle: 'Staff attendance, salary processing, advances, and payslip generation will be available here soon.',
-                icon: 'clipboard-outline',
-                features: ['Staff Attendance', 'Salary Calculation', 'Advances & Deductions', 'Monthly Payslips'],
-              }}
-            />
+            <Stack.Screen name="Payroll" component={SuperAdminOnly(PayrollScreen)} />
             <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
           </Stack.Navigator>
         </NavigationContainer>
