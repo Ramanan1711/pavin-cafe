@@ -220,6 +220,11 @@ exports.login = async (req, res) => {
         email: user.email,
         role: user.role,
         is_super_admin: Boolean(user.is_super_admin),
+        allowed_pages: Boolean(user.is_super_admin)
+          ? ['*']
+          : (Array.isArray(user.allowed_pages) && user.allowed_pages.length > 0
+              ? user.allowed_pages
+              : ['/admin-orders']),
       },
     });
   } catch (err) {

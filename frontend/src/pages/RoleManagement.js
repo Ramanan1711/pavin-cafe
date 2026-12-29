@@ -2,7 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import API from '../api';
-import AdminShell from '../components/AdminShell';
+import AdminShell, {
+  ASSIGNABLE_ADMIN_SECTIONS,
+  ASSIGNABLE_ADMIN_PAGES,
+} from '../components/AdminShell';
 import AppIcon from '../components/AppIcon';
 
 const ROLE_COLORS = {
@@ -10,6 +13,70 @@ const ROLE_COLORS = {
   kitchen: '#e65100',
   tv: '#1b656e',
 };
+
+const PAGE_LABEL_MAP = Object.fromEntries(
+  ASSIGNABLE_ADMIN_PAGES.map((p) => [p.path, p.label])
+);
+
+const ALL_PAGE_PATHS = ASSIGNABLE_ADMIN_PAGES.map((p) => p.path);
+
+function PageChecklist({ selected, onChange }) {
+  const toggle = (path) => {
+    if (selected.includes(path)) {
+      if (selected.length === 1) return; // keep at least 1 page selected
+      onChange(selected.filter((p) => p !== path));
+    } else {
+      onChange([...selected, path]);
+    }
+  };
+
+  return (
+    <div style={s.permWrap}>
+      <div style={s.permToolbar}>
+        <span style={s.permCount}>{selected.length} of {ALL_PAGE_PATHS.length} pages selected</span>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button type="button" style={s.linkBtn} onClick={() => onChange([...ALL_PAGE_PATHS])}>
+            Select All
+          </button>
+          <button type="button" style={s.linkBtn} onClick={() => onChange(['/admin-orders'])}>
+            Only Admin Orders
+          </button>
+        </div>
+      </div>
+      {ASSIGNABLE_ADMIN_SECTIONS.map((sec) => (
+        <div key={sec.title} style={s.permSection}>
+          <div style={s.permSectionTitle}>{sec.title}</div>
+          <div style={s.permGrid}>
+            {sec.items.map((item) => {
+              const checked = selected.includes(item.path);
+              return (
+                <label
+                  key={item.path}
+                  style={{
+                    ...s.permItem,
+                    background: checked ? '#e6f4f5' : '#ffffff',
+                    borderColor: checked ? '#1b656e' : '#d5e8eb',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggle(item.path)}
+                    style={{ accentColor: '#154d55', width: 15, height: 15, cursor: 'pointer' }}
+                  />
+                  <AppIcon name={item.icon} size={14} style={{ color: '#154d55', flexShrink: 0 }} />
+                  <span style={{ fontSize: '12.5px', fontWeight: checked ? 700 : 500, color: '#0e3b43' }}>
+                    {item.label}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function RoleManagement() {
   const navigate = useNavigate();
@@ -21,7 +88,13 @@ export default function RoleManagement() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState('admin');
+  const [allowedPages, setAllowedPages] = useState(['/admin-orders']);
   const [submitting, setSubmitting] = useState(false);
+
+  // Edit Page Permissions modal
+  const [editUser, setEditUser] = useState(null);
+  const [editPages, setEditPages] = useState(['/admin-orders']);
+  const [savingPages, setSavingPages] = useState(false);
 
   const currentUser = (() => {
     try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; }
@@ -61,6 +134,7 @@ export default function RoleManagement() {
         phone: phone.trim(),
         password,
         role,
+        allowed_pages: allowedPages,
       });
       toast.success(`${role.toUpperCase()} account created for ${name.trim()}`);
       setName('');
@@ -68,6 +142,7 @@ export default function RoleManagement() {
       setPhone('');
       setPassword('');
       setRole('admin');
+      setAllowedPages(['/admin-orders']);
       loadAdmins();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not create account');
@@ -84,6 +159,30 @@ export default function RoleManagement() {
       loadAdmins();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not remove account');
+    }
+  };
+
+  const openEditAccess = (u) => {
+    const pages = Array.isArray(u.allowed_pages) && u.allowed_pages.length > 0
+      ? u.allowed_pages
+      : ['/admin-orders'];
+    setEditPages(pages);
+    setEditUser(u);
+  };
+
+  const saveEditAccess = async () => {
+    if (!editUser || savingPages) return;
+    if (editPages.length === 0) return toast.error('Select at least one page');
+    setSavingPages(true);
+    try {
+      await API.patch(`/customers/admins/${editUser.id}/pages`, { allowed_pages: editPages });
+      toast.success(`Updated page access for ${editUser.name}`);
+      setEditUser(null);
+      loadAdmins();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not update permissions');
+    } finally {
+      setSavingPages(false);
     }
   };
 
@@ -163,6 +262,9 @@ export default function RoleManagement() {
               </button>
             </div>
 
+            <label style={s.label}>Allowed Pages *</label>
+            <PageChecklist selected={allowedPages} onChange={setAllowedPages} />
+
             <button
               type="submit"
               disabled={submitting}
@@ -182,9 +284,12 @@ export default function RoleManagement() {
               <div style={s.list}>
                 {users.map((u) => {
                   const isSelf = Number(u.id) === Number(currentUser.id);
+                  const userPages = Array.isArray(u.allowed_pages) && u.allowed_pages.length > 0
+                    ? u.allowed_pages
+                    : ['/admin-orders'];
                   return (
                     <div key={u.id} style={s.userRow}>
-                      <div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                           <strong style={{ color: '#0e3b43', fontSize: '15px' }}>{u.name}</strong>
                           <span style={{ ...s.badge, background: ROLE_COLORS[u.role] || '#154d55' }}>
@@ -194,11 +299,29 @@ export default function RoleManagement() {
                           {isSelf && <span style={s.youTag}>You</span>}
                         </div>
                         <div style={s.userMeta}>{u.email}{u.phone ? ` · ${u.phone}` : ''}</div>
+                        <div style={s.pageChipWrap}>
+                          {u.is_super_admin ? (
+                            <span style={{ ...s.pageChip, background: '#fef3c7', color: '#92400e', borderColor: '#f59e0b' }}>
+                              All Pages (Full Access)
+                            </span>
+                          ) : (
+                            userPages.map((p) => (
+                              <span key={p} style={s.pageChip}>
+                                {PAGE_LABEL_MAP[p] || p}
+                              </span>
+                            ))
+                          )}
+                        </div>
                       </div>
                       {!isSelf && !u.is_super_admin && (
-                        <button type="button" style={s.removeBtn} onClick={() => handleDelete(u)}>
-                          Remove
-                        </button>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flexShrink: 0 }}>
+                          <button type="button" style={s.editBtn} onClick={() => openEditAccess(u)}>
+                            Edit Access
+                          </button>
+                          <button type="button" style={s.removeBtn} onClick={() => handleDelete(u)}>
+                            Remove
+                          </button>
+                        </div>
                       )}
                     </div>
                   );
@@ -209,6 +332,46 @@ export default function RoleManagement() {
         </div>
         )}
       </div>
+
+      {editUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          style={s.modalOverlay}
+          onClick={() => { if (!savingPages) setEditUser(null); }}
+        >
+          <div style={s.modalCard} onClick={(e) => e.stopPropagation()}>
+            <div style={s.modalHeader}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#0e3b43' }}>
+                  Edit Page Access — {editUser.name}
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: '#4c757d' }}>{editUser.email}</p>
+              </div>
+              <button
+                type="button"
+                style={s.modalClose}
+                disabled={savingPages}
+                onClick={() => setEditUser(null)}
+              >
+                <AppIcon name="close" size={16} />
+              </button>
+            </div>
+            <PageChecklist selected={editPages} onChange={setEditPages} />
+            <p style={{ margin: '10px 0 0', fontSize: '12px', color: '#4c757d' }}>
+              Changes take effect the next time this admin signs in.
+            </p>
+            <div style={s.modalActions}>
+              <button type="button" style={s.cancelBtn} disabled={savingPages} onClick={() => setEditUser(null)}>
+                Cancel
+              </button>
+              <button type="button" style={{ ...s.primaryBtn, width: 'auto', padding: '10px 20px' }} disabled={savingPages} onClick={saveEditAccess}>
+                {savingPages ? 'Saving...' : 'Save Permissions'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AdminShell>
   );
 }
@@ -245,5 +408,22 @@ const s = {
   youTag: { padding: '2px 8px', borderRadius: '999px', background: '#d6ecf4', color: '#0e3b43', fontSize: '11px', fontWeight: '700' },
   superTag: { padding: '2px 9px', borderRadius: '999px', background: '#fef3c7', color: '#92400e', border: '1px solid #f59e0b', fontSize: '11px', fontWeight: '700' },
   removeBtn: { padding: '6px 12px', background: '#fff5f5', color: '#c62828', border: '1px solid #ffcdd2', borderRadius: '8px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' },
+  editBtn: { padding: '6px 12px', background: '#e6f4f5', color: '#154d55', border: '1px solid #9ccfd5', borderRadius: '8px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' },
   muted: { color: '#4c757d', fontSize: '14px' },
+  permWrap: { background: '#f8fbfc', border: '1px solid #d5e8eb', borderRadius: '12px', padding: '12px', marginTop: '4px', maxHeight: '340px', overflowY: 'auto' },
+  permToolbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px', paddingBottom: '8px', borderBottom: '1px solid #dcecef' },
+  permCount: { fontSize: '12px', fontWeight: '700', color: '#154d55' },
+  linkBtn: { background: 'none', border: 'none', color: '#1b656e', fontSize: '12px', fontWeight: '700', cursor: 'pointer', padding: '2px 4px', textDecoration: 'underline' },
+  permSection: { marginBottom: '10px' },
+  permSectionTitle: { fontSize: '10.5px', fontWeight: '800', letterSpacing: '0.07em', textTransform: 'uppercase', color: '#5f8087', marginBottom: '6px' },
+  permGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '6px' },
+  permItem: { display: 'flex', alignItems: 'center', gap: '7px', padding: '7px 9px', borderRadius: '8px', border: '1px solid #d5e8eb', cursor: 'pointer', userSelect: 'none' },
+  pageChipWrap: { display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '7px' },
+  pageChip: { padding: '2px 8px', borderRadius: '999px', background: '#e6f4f5', color: '#154d55', border: '1px solid #c3e1e5', fontSize: '11px', fontWeight: '600' },
+  modalOverlay: { position: 'fixed', inset: 0, background: 'rgba(9,36,41,0.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '18px' },
+  modalCard: { background: '#ffffff', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '580px', boxShadow: '0 24px 60px rgba(9,36,41,0.28)', border: '1px solid #d5e8eb' },
+  modalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '14px' },
+  modalClose: { background: '#f1f7f8', border: '1px solid #d5e8eb', borderRadius: '8px', width: '32px', height: '32px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#395b62' },
+  modalActions: { display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' },
+  cancelBtn: { padding: '10px 18px', borderRadius: '10px', border: '1px solid #c6dfe3', background: '#fff', color: '#154d55', fontSize: '13.5px', fontWeight: '700', cursor: 'pointer' },
 };

@@ -268,6 +268,13 @@ module.exports = {
       phone: z.string().trim().max(20).optional().or(z.literal('')).default(''),
       password: z.string().min(6).max(128),
       role: z.enum(['admin']).optional().default('admin'),
+      allowed_pages: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
+    }),
+  },
+  updateAdminPages: {
+    params: idParam,
+    body: z.object({
+      allowed_pages: z.array(z.string().trim().min(1).max(80)).max(30),
     }),
   },
   verifyMealPlanPayment: {

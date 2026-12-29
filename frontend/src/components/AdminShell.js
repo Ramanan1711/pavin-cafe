@@ -13,6 +13,74 @@ function getStoredUser() {
   }
 }
 
+export const ADMIN_PAGE_SECTIONS = [
+  {
+    title: 'Overview',
+    items: [
+      { path: '/admin', label: 'Admin Dashboard', icon: 'grid' },
+      { path: '/admin-orders', label: 'Admin Orders', icon: 'briefcase' },
+      { path: '/billing', label: 'Counter Billing', icon: 'receipt' },
+    ],
+  },
+  {
+    title: 'Subsidy & Pre-orders',
+    items: [
+      { path: '/meal-plans', label: 'Meal Plans', icon: 'utensils' },
+      { path: '/preorder-groups', label: 'Pre-order Groups', icon: 'box' },
+      { path: '/slots', label: 'Pickup Slots', icon: 'clock' },
+    ],
+  },
+  {
+    title: 'Operations',
+    items: [
+      { path: '/kitchen', label: 'Kitchen Display', icon: 'flame' },
+      { path: '/meal-plan-kitchen', label: 'Meal Plan Scan', icon: 'qr' },
+      { path: '/tv', label: 'TV Status Board', icon: 'tv' },
+    ],
+  },
+  {
+    title: 'Catalog & Users',
+    items: [
+      { path: '/quantity-control', label: 'Quantity Control', icon: 'layers' },
+      { path: '/inventory', label: 'Inventory', icon: 'clipboard' },
+      { path: '/payroll', label: 'Payroll', icon: 'wallet' },
+      { path: '/customers', label: 'Customers', icon: 'users' },
+      { path: '/roles', label: 'Role Management', icon: 'shield', superAdminOnly: true },
+      { path: '/admin-tickets', label: 'Support Tickets', icon: 'message' },
+    ],
+  },
+];
+
+export const ASSIGNABLE_ADMIN_SECTIONS = ADMIN_PAGE_SECTIONS.map((sec) => ({
+  ...sec,
+  items: sec.items.filter((it) => !it.superAdminOnly),
+}));
+
+export const ASSIGNABLE_ADMIN_PAGES = ASSIGNABLE_ADMIN_SECTIONS.flatMap((sec) => sec.items);
+
+export function getAllowedPages(user) {
+  if (isSuperAdminUser(user)) return ['*'];
+  if (Array.isArray(user?.allowed_pages) && user.allowed_pages.length > 0) {
+    return user.allowed_pages;
+  }
+  return ['/admin-orders'];
+}
+
+export function canAccessAdminPage(user, path) {
+  if (user?.role !== 'admin') return false;
+  if (isSuperAdminUser(user)) return true;
+  if (path === '/roles') return false;
+  const pages = getAllowedPages(user);
+  return pages.includes('*') || pages.includes(path);
+}
+
+export function firstAllowedAdminPath(user) {
+  if (isSuperAdminUser(user)) return '/admin';
+  const pages = getAllowedPages(user);
+  if (pages.includes('*')) return '/admin';
+  return pages[0] || '/admin-orders';
+}
+
 export function isSuperAdminUser(user) {
   return Boolean(
     user?.role === 'admin' && (
@@ -53,50 +121,15 @@ export default function AdminShell({
     return () => window.removeEventListener('keydown', onKey);
   }, [mobileOpen]);
 
+  const allowedSet = new Set(getAllowedPages(user));
   const sections = isSuperAdmin
-    ? [
-        {
-          title: 'Overview',
-          items: [
-            { path: '/admin', label: 'Admin Dashboard', icon: 'grid' },
-            { path: '/admin-orders', label: 'Admin Orders', icon: 'briefcase' },
-            { path: '/billing', label: 'Counter Billing', icon: 'receipt' },
-          ],
-        },
-        {
-          title: 'Subsidy & Pre-orders',
-          items: [
-            { path: '/meal-plans', label: 'Meal Plans', icon: 'utensils' },
-            { path: '/preorder-groups', label: 'Pre-order Groups', icon: 'box' },
-            { path: '/slots', label: 'Pickup Slots', icon: 'clock' },
-          ],
-        },
-        {
-          title: 'Operations',
-          items: [
-            { path: '/kitchen', label: 'Kitchen Display', icon: 'flame' },
-            { path: '/meal-plan-kitchen', label: 'Meal Plan Scan', icon: 'qr' },
-            { path: '/tv', label: 'TV Status Board', icon: 'tv' },
-          ],
-        },
-        {
-          title: 'Catalog & Users',
-          items: [
-            { path: '/quantity-control', label: 'Quantity Control', icon: 'layers' },
-            { path: '/inventory', label: 'Inventory', icon: 'clipboard' },
-            { path: '/payroll', label: 'Payroll', icon: 'wallet' },
-            { path: '/customers', label: 'Customers', icon: 'users' },
-            { path: '/roles', label: 'Role Management', icon: 'shield' },
-            { path: '/admin-tickets', label: 'Support Tickets', icon: 'message' },
-          ],
-        },
-      ]
-    : [
-        {
-          title: 'Orders',
-          items: [{ path: '/admin-orders', label: 'Admin Orders', icon: 'briefcase' }],
-        },
-      ];
+    ? ADMIN_PAGE_SECTIONS
+    : ADMIN_PAGE_SECTIONS
+        .map((sec) => ({
+          ...sec,
+          items: sec.items.filter((it) => !it.superAdminOnly && (allowedSet.has('*') || allowedSet.has(it.path))),
+        }))
+        .filter((sec) => sec.items.length > 0);
 
   const handleMenuToggle = () => {
     if (window.innerWidth <= 960) setMobileOpen((prev) => !prev);
