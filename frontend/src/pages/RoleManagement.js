@@ -14,26 +14,86 @@ const ROLE_COLORS = {
   tv: '#1b656e',
 };
 
-const PAGE_LABEL_MAP = Object.fromEntries(
-  ASSIGNABLE_ADMIN_PAGES.map((p) => [p.path, p.label])
-);
-
 const ALL_PAGE_PATHS = ASSIGNABLE_ADMIN_PAGES.map((p) => p.path);
 
+// Formats a user's stored allowed_pages array (which may contain parent paths
+// like '/admin' or sub-page entries like '/admin:menu') into readable chips.
+function formatPermissionChips(allowedPages) {
+  const list = Array.isArray(allowedPages) && allowedPages.length > 0 ? allowedPages : ['/admin-orders'];
+  const chips = [];
+  for (const page of ASSIGNABLE_ADMIN_PAGES) {
+    if (list.includes(page.path)) {
+      chips.push(page.subPages ? `${page.label} (All)` : page.label);
+    } else if (page.subPages) {
+      const granted = page.subPages.filter((sp) => list.includes(`${page.path}:${sp.id}`));
+      if (granted.length > 0) {
+        chips.push(`${page.label}: ${granted.map((sp) => sp.label).join(', ')}`);
+      }
+    }
+  }
+  return chips;
+}
+
 function PageChecklist({ selected, onChange }) {
-  const toggle = (path) => {
-    if (selected.includes(path)) {
-      if (selected.length === 1) return; // keep at least 1 page selected
-      onChange(selected.filter((p) => p !== path));
+  const [expanded, setExpanded] = useState({});
+
+  const isParentChecked = (page) => {
+    if (selected.includes(page.path)) return true;
+    if (!page.subPages) return false;
+    return page.subPages.every((sp) => selected.includes(`${page.path}:${sp.id}`));
+  };
+
+  const isParentPartial = (page) => {
+    if (!page.subPages || selected.includes(page.path)) return false;
+    const count = page.subPages.filter((sp) => selected.includes(`${page.path}:${sp.id}`)).length;
+    return count > 0 && count < page.subPages.length;
+  };
+
+  const isSubChecked = (page, subId) =>
+    selected.includes(page.path) || selected.includes(`${page.path}:${subId}`);
+
+  const toggleParent = (page) => {
+    const subKeys = (page.subPages || []).map((sp) => `${page.path}:${sp.id}`);
+    const withoutThis = selected.filter((p) => p !== page.path && !subKeys.includes(p));
+    if (isParentChecked(page)) {
+      if (withoutThis.length === 0) return; // keep at least 1 entry
+      onChange(withoutThis);
     } else {
-      onChange([...selected, path]);
+      onChange([...withoutThis, page.path]);
     }
   };
+
+  const toggleSub = (page, subId) => {
+    const subKey = `${page.path}:${subId}`;
+    const allSubKeys = page.subPages.map((sp) => `${page.path}:${sp.id}`);
+    // If whole parent was checked, expand into all sub-pages minus the unchecked one.
+    let next;
+    if (selected.includes(page.path)) {
+      next = [
+        ...selected.filter((p) => p !== page.path),
+        ...allSubKeys.filter((k) => k !== subKey),
+      ];
+    } else if (selected.includes(subKey)) {
+      next = selected.filter((p) => p !== subKey);
+    } else {
+      const added = [...selected, subKey];
+      const allNowChecked = allSubKeys.every((k) => added.includes(k));
+      next = allNowChecked
+        ? [...added.filter((k) => !allSubKeys.includes(k)), page.path]
+        : added;
+    }
+    if (next.length === 0) return; // keep at least 1 entry
+    onChange(next);
+  };
+
+  const selectedCount = ASSIGNABLE_ADMIN_PAGES.filter(
+    (p) => selected.includes(p.path) || (p.subPages && p.subPages.some((sp) => selected.includes(`${p.path}:${sp.id}`)))
+  ).length;
 
   return (
     <div style={s.permWrap}>
       <div style={s.permToolbar}>
-        <span style={s.permCount}>{selected.length} of {ALL_PAGE_PATHS.length} pages selected</span>
+        <span style={s.permCount}>{selectedCount} of {ALL_PAGE_PATHS.length} pages active</span>
         <div style={{ display: 'flex', gap: '8px' }}>
           <button type="button" style={s.linkBtn} onClick={() => onChange([...ALL_PAGE_PATHS])}>
             Select All
@@ -46,29 +106,76 @@ function PageChecklist({ selected, onChange }) {
       {ASSIGNABLE_ADMIN_SECTIONS.map((sec) => (
         <div key={sec.title} style={s.permSection}>
           <div style={s.permSectionTitle}>{sec.title}</div>
-          <div style={s.permGrid}>
+          <div style={s.permList}>
             {sec.items.map((item) => {
-              const checked = selected.includes(item.path);
+              const checked = isParentChecked(item);
+              const partial = isParentPartial(item);
+              const hasSubs = Boolean(item.subPages && item.subPages.length > 0);
+              const isOpen = hasSubs && (expanded[item.path] || partial);
+              const subCount = hasSubs
+                ? item.subPages.filter((sp) => isSubChecked(item, sp.id)).length
+                : 0;
               return (
-                <label
+                <div
                   key={item.path}
                   style={{
-                    ...s.permItem,
-                    background: checked ? '#e6f4f5' : '#ffffff',
-                    borderColor: checked ? '#1b656e' : '#d5e8eb',
+                    ...s.permCard,
+                    borderColor: checked || partial ? '#1b656e' : '#d5e8eb',
+                    background: checked || partial ? '#f2fafb' : '#ffffff',
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggle(item.path)}
-                    style={{ accentColor: '#154d55', width: 15, height: 15, cursor: 'pointer' }}
-                  />
-                  <AppIcon name={item.icon} size={14} style={{ color: '#154d55', flexShrink: 0 }} />
-                  <span style={{ fontSize: '12.5px', fontWeight: checked ? 700 : 500, color: '#0e3b43' }}>
-                    {item.label}
-                  </span>
-                </label>
+                  <div style={s.permCardHead}>
+                    <label style={s.permParentLabel}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        ref={(el) => { if (el) el.indeterminate = partial; }}
+                        onChange={() => toggleParent(item)}
+                        style={{ accentColor: '#154d55', width: 15, height: 15, cursor: 'pointer' }}
+                      />
+                      <AppIcon name={item.icon} size={14} style={{ color: '#154d55', flexShrink: 0 }} />
+                      <span style={{ fontSize: '13px', fontWeight: checked || partial ? 700 : 500, color: '#0e3b43' }}>
+                        {item.label}
+                      </span>
+                    </label>
+                    {hasSubs && (
+                      <button
+                        type="button"
+                        style={s.subToggleBtn}
+                        onClick={() => setExpanded((prev) => ({ ...prev, [item.path]: !isOpen }))}
+                      >
+                        {subCount}/{item.subPages.length} sub-pages {isOpen ? '▴' : '▾'}
+                      </button>
+                    )}
+                  </div>
+                  {hasSubs && isOpen && (
+                    <div style={s.subGrid}>
+                      {item.subPages.map((sp) => {
+                        const spChecked = isSubChecked(item, sp.id);
+                        return (
+                          <label
+                            key={sp.id}
+                            style={{
+                              ...s.subItem,
+                              background: spChecked ? '#dff1f3' : '#ffffff',
+                              borderColor: spChecked ? '#1b656e' : '#d5e8eb',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={spChecked}
+                              onChange={() => toggleSub(item, sp.id)}
+                              style={{ accentColor: '#154d55', width: 14, height: 14, cursor: 'pointer' }}
+                            />
+                            <span style={{ fontSize: '12px', fontWeight: spChecked ? 700 : 500, color: '#0e3b43' }}>
+                              {sp.label}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -305,9 +412,9 @@ export default function RoleManagement() {
                               All Pages (Full Access)
                             </span>
                           ) : (
-                            userPages.map((p) => (
-                              <span key={p} style={s.pageChip}>
-                                {PAGE_LABEL_MAP[p] || p}
+                            formatPermissionChips(userPages).map((label) => (
+                              <span key={label} style={s.pageChip}>
+                                {label}
                               </span>
                             ))
                           )}
@@ -417,6 +524,13 @@ const s = {
   permSection: { marginBottom: '10px' },
   permSectionTitle: { fontSize: '10.5px', fontWeight: '800', letterSpacing: '0.07em', textTransform: 'uppercase', color: '#5f8087', marginBottom: '6px' },
   permGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '6px' },
+  permList: { display: 'flex', flexDirection: 'column', gap: '6px' },
+  permCard: { border: '1px solid #d5e8eb', borderRadius: '10px', padding: '7px 10px' },
+  permCardHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
+  permParentLabel: { display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer', userSelect: 'none' },
+  subToggleBtn: { background: '#e6f4f5', border: '1px solid #c3e1e5', borderRadius: '6px', color: '#154d55', fontSize: '11px', fontWeight: '700', padding: '3px 8px', cursor: 'pointer' },
+  subGrid: { display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed #c8e2e6' },
+  subItem: { display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 8px', borderRadius: '7px', border: '1px solid #d5e8eb', cursor: 'pointer', userSelect: 'none' },
   permItem: { display: 'flex', alignItems: 'center', gap: '7px', padding: '7px 9px', borderRadius: '8px', border: '1px solid #d5e8eb', cursor: 'pointer', userSelect: 'none' },
   pageChipWrap: { display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '7px' },
   pageChip: { padding: '2px 8px', borderRadius: '999px', background: '#e6f4f5', color: '#154d55', border: '1px solid #c3e1e5', fontSize: '11px', fontWeight: '600' },

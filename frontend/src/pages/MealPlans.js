@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import API from '../api';
-import AdminShell from '../components/AdminShell';
+import AdminShell, { canAccessSubPage, firstAllowedSubPage, getStoredAdminUser } from '../components/AdminShell';
 import AppIcon from '../components/AppIcon';
 import toast from 'react-hot-toast';
 
@@ -164,7 +164,9 @@ const emptyForm = {
 };
 
 export default function MealPlans() {
-  const [tab, setTab] = useState('active');
+  const currentAdmin = getStoredAdminUser();
+  const canTab = (id) => canAccessSubPage(currentAdmin, '/meal-plans', id);
+  const [tab, setTab] = useState(() => firstAllowedSubPage(currentAdmin, '/meal-plans', 'active'));
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -851,12 +853,12 @@ export default function MealPlans() {
       flush
     >
       <div style={s.tabs}>
-        <button style={tab === 'active' ? s.tabActive : s.tab} onClick={() => setTab('active')}>Active Plans</button>
-        <button style={tab === 'create' ? s.tabActive : s.tab} onClick={() => setTab('create')}>Create Plan</button>
-        <button style={tab === 'subscribers' ? s.tabActive : s.tab} onClick={() => setTab('subscribers')}>Subscribers</button>
-        <button style={tab === 'wallet' ? s.tabActive : s.tab} onClick={() => setTab('wallet')}>Wallet Overview</button>
-        <button style={tab === 'floors' ? s.tabActive : s.tab} onClick={() => setTab('floors')}>Floors</button>
-        <button style={tab === 'reports' ? s.tabActive : s.tab} onClick={() => setTab('reports')}>Reports</button>
+        {canTab('active') && <button style={tab === 'active' ? s.tabActive : s.tab} onClick={() => setTab('active')}>Active Plans</button>}
+        {canTab('create') && <button style={tab === 'create' ? s.tabActive : s.tab} onClick={() => setTab('create')}>Create Plan</button>}
+        {canTab('subscribers') && <button style={tab === 'subscribers' ? s.tabActive : s.tab} onClick={() => setTab('subscribers')}>Subscribers</button>}
+        {canTab('wallet') && <button style={tab === 'wallet' ? s.tabActive : s.tab} onClick={() => setTab('wallet')}>Wallet Overview</button>}
+        {canTab('floors') && <button style={tab === 'floors' ? s.tabActive : s.tab} onClick={() => setTab('floors')}>Floors</button>}
+        {canTab('reports') && <button style={tab === 'reports' ? s.tabActive : s.tab} onClick={() => setTab('reports')}>Reports</button>}
       </div>
 
       <div style={s.body}>

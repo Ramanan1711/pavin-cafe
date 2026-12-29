@@ -3,14 +3,16 @@ import API from '../api';
 import toast from 'react-hot-toast';
 import AdminReports from '../components/AdminReports';
 import AdminFeedback from '../components/AdminFeedback';
-import AdminShell from '../components/AdminShell';
+import AdminShell, { canAccessSubPage, firstAllowedSubPage, getStoredAdminUser } from '../components/AdminShell';
 import AppIcon from '../components/AppIcon';
 import './Admin.css';
 
 export default function Admin() {
   const [menuItems, setMenuItems] = useState([]);
   const [orders, setOrders] = useState([]);
-  const [tab, setTab] = useState('menu');
+  const currentAdmin = getStoredAdminUser();
+  const canTab = (id) => canAccessSubPage(currentAdmin, '/admin', id);
+  const [tab, setTab] = useState(() => firstAllowedSubPage(currentAdmin, '/admin', 'menu'));
   const [newItem, setNewItem] = useState({ name: '', description: '', price: '', category: '' });
   const [editItem, setEditItem] = useState(null);
   const [editForm, setEditForm] = useState({ name: '', description: '', price: '', category: '' });
@@ -164,11 +166,11 @@ export default function Admin() {
 
         <div className="admin-toolbar-card">
           <div className="admin-tabs" role="tablist">
-            <button type="button" className={`admin-tab ${tab === 'menu' ? 'is-active' : ''}`} onClick={() => setTab('menu')}>Menu</button>
-            <button type="button" className={`admin-tab ${tab === 'orders' ? 'is-active' : ''}`} onClick={() => setTab('orders')}>Orders</button>
-            <button type="button" className={`admin-tab ${tab === 'add' ? 'is-active' : ''}`} onClick={() => setTab('add')}>Add Item</button>
-            <button type="button" className={`admin-tab ${tab === 'reports' ? 'is-active' : ''}`} onClick={() => setTab('reports')}>Reports</button>
-            <button type="button" className={`admin-tab ${tab === 'feedback' ? 'is-active' : ''}`} onClick={() => setTab('feedback')}>Feedback</button>
+            {canTab('menu') && <button type="button" className={`admin-tab ${tab === 'menu' ? 'is-active' : ''}`} onClick={() => setTab('menu')}>Menu</button>}
+            {canTab('orders') && <button type="button" className={`admin-tab ${tab === 'orders' ? 'is-active' : ''}`} onClick={() => setTab('orders')}>Orders</button>}
+            {canTab('add') && <button type="button" className={`admin-tab ${tab === 'add' ? 'is-active' : ''}`} onClick={() => setTab('add')}>Add Item</button>}
+            {canTab('reports') && <button type="button" className={`admin-tab ${tab === 'reports' ? 'is-active' : ''}`} onClick={() => setTab('reports')}>Reports</button>}
+            {canTab('feedback') && <button type="button" className={`admin-tab ${tab === 'feedback' ? 'is-active' : ''}`} onClick={() => setTab('feedback')}>Feedback</button>}
           </div>
 
           <div className="admin-bulk-controls">

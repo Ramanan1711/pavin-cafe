@@ -17,7 +17,18 @@ export const ADMIN_PAGE_SECTIONS = [
   {
     title: 'Overview',
     items: [
-      { path: '/admin', label: 'Admin Dashboard', icon: 'grid' },
+      {
+        path: '/admin',
+        label: 'Admin Dashboard',
+        icon: 'grid',
+        subPages: [
+          { id: 'menu', label: 'Menu' },
+          { id: 'orders', label: 'Orders' },
+          { id: 'add', label: 'Add Item' },
+          { id: 'reports', label: 'Reports' },
+          { id: 'feedback', label: 'Feedback' },
+        ],
+      },
       { path: '/admin-orders', label: 'Admin Orders', icon: 'briefcase' },
       { path: '/billing', label: 'Counter Billing', icon: 'receipt' },
     ],
@@ -25,7 +36,19 @@ export const ADMIN_PAGE_SECTIONS = [
   {
     title: 'Subsidy & Pre-orders',
     items: [
-      { path: '/meal-plans', label: 'Meal Plans', icon: 'utensils' },
+      {
+        path: '/meal-plans',
+        label: 'Meal Plans',
+        icon: 'utensils',
+        subPages: [
+          { id: 'active', label: 'Active Plans' },
+          { id: 'create', label: 'Create Plan' },
+          { id: 'subscribers', label: 'Subscribers' },
+          { id: 'wallet', label: 'Wallet Overview' },
+          { id: 'floors', label: 'Floors' },
+          { id: 'reports', label: 'Reports' },
+        ],
+      },
       { path: '/preorder-groups', label: 'Pre-order Groups', icon: 'box' },
       { path: '/slots', label: 'Pickup Slots', icon: 'clock' },
     ],
@@ -42,8 +65,32 @@ export const ADMIN_PAGE_SECTIONS = [
     title: 'Catalog & Users',
     items: [
       { path: '/quantity-control', label: 'Quantity Control', icon: 'layers' },
-      { path: '/inventory', label: 'Inventory', icon: 'clipboard' },
-      { path: '/payroll', label: 'Payroll', icon: 'wallet' },
+      {
+        path: '/inventory',
+        label: 'Inventory',
+        icon: 'clipboard',
+        subPages: [
+          { id: 'stock', label: 'Stock Remaining' },
+          { id: 'purchases', label: 'Weekly Purchases' },
+          { id: 'usage', label: 'Food Preparing' },
+          { id: 'recipes', label: 'Recipes' },
+          { id: 'links', label: 'Menu Links' },
+          { id: 'summary', label: 'Expense Summary' },
+          { id: 'insights', label: 'Profit & Loss' },
+        ],
+      },
+      {
+        path: '/payroll',
+        label: 'Payroll',
+        icon: 'wallet',
+        subPages: [
+          { id: 'employees', label: 'Staff & ID QR' },
+          { id: 'attendance', label: 'Attendance & Scanner' },
+          { id: 'ot', label: 'OT Approvals' },
+          { id: 'advances', label: 'Advances' },
+          { id: 'salary', label: 'Salary & Payslips' },
+        ],
+      },
       { path: '/customers', label: 'Customers', icon: 'users' },
       { path: '/roles', label: 'Role Management', icon: 'shield', superAdminOnly: true },
       { path: '/admin-tickets', label: 'Support Tickets', icon: 'message' },
@@ -71,14 +118,36 @@ export function canAccessAdminPage(user, path) {
   if (isSuperAdminUser(user)) return true;
   if (path === '/roles') return false;
   const pages = getAllowedPages(user);
-  return pages.includes('*') || pages.includes(path);
+  if (pages.includes('*') || pages.includes(path)) return true;
+  const prefix = `${path}:`;
+  return pages.some((p) => String(p).startsWith(prefix));
+}
+
+export function canAccessSubPage(user, path, subId) {
+  if (user?.role !== 'admin') return false;
+  if (isSuperAdminUser(user)) return true;
+  const pages = getAllowedPages(user);
+  return pages.includes('*') || pages.includes(path) || pages.includes(`${path}:${subId}`);
+}
+
+export function firstAllowedSubPage(user, path, defaultTab) {
+  const def = ASSIGNABLE_ADMIN_PAGES.find((p) => p.path === path);
+  if (!def?.subPages || def.subPages.length === 0) return defaultTab;
+  if (canAccessSubPage(user, path, defaultTab)) return defaultTab;
+  const first = def.subPages.find((sp) => canAccessSubPage(user, path, sp.id));
+  return first ? first.id : defaultTab;
+}
+
+export function getStoredAdminUser() {
+  return getStoredUser();
 }
 
 export function firstAllowedAdminPath(user) {
   if (isSuperAdminUser(user)) return '/admin';
   const pages = getAllowedPages(user);
   if (pages.includes('*')) return '/admin';
-  return pages[0] || '/admin-orders';
+  const first = pages[0] || '/admin-orders';
+  return String(first).split(':')[0] || '/admin-orders';
 }
 
 export function isSuperAdminUser(user) {
@@ -121,13 +190,12 @@ export default function AdminShell({
     return () => window.removeEventListener('keydown', onKey);
   }, [mobileOpen]);
 
-  const allowedSet = new Set(getAllowedPages(user));
   const sections = isSuperAdmin
     ? ADMIN_PAGE_SECTIONS
     : ADMIN_PAGE_SECTIONS
         .map((sec) => ({
           ...sec,
-          items: sec.items.filter((it) => !it.superAdminOnly && (allowedSet.has('*') || allowedSet.has(it.path))),
+          items: sec.items.filter((it) => !it.superAdminOnly && canAccessAdminPage(user, it.path)),
         }))
         .filter((sec) => sec.items.length > 0);
 
