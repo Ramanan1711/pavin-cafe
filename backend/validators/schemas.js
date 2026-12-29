@@ -269,7 +269,7 @@ module.exports = {
       password: z.string().min(6).max(128),
       role: z.enum(['admin']).optional().default('admin'),
       role_label: z.string().trim().min(1).max(60).optional().default('Admin'),
-      allowed_pages: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
+      allowed_pages: z.array(z.string().trim().min(1).max(80)).max(60).optional(),
     }),
   },
   createAdminRole: {
@@ -280,7 +280,8 @@ module.exports = {
   updateAdminPages: {
     params: idParam,
     body: z.object({
-      allowed_pages: z.array(z.string().trim().min(1).max(80)).max(30),
+      allowed_pages: z.array(z.string().trim().min(1).max(80)).max(60),
+      role_label: z.string().trim().min(1).max(60).optional(),
     }),
   },
   resetAdminPassword: {

@@ -8,6 +8,7 @@ const {
   getAllCustomers,
   getAdminRoles,
   createAdminRole,
+  deleteAdminRole,
   getAdminUsers,
   createAdminUser,
   updateAdminPermissions,
@@ -18,6 +19,7 @@ const {
 router.get('/', auth, requirePageAccess('/customers'), getAllCustomers);
 router.get('/admin-roles', auth, requireSuperAdmin, getAdminRoles);
 router.post('/admin-roles', auth, requireSuperAdmin, validate(schemas.createAdminRole), createAdminRole);
+router.delete('/admin-roles/:id', auth, requireSuperAdmin, validate(schemas.idParam), deleteAdminRole);
 router.get('/admins', auth, requireSuperAdmin, getAdminUsers);
 router.post('/admins', auth, requireSuperAdmin, validate(schemas.createAdminUser), createAdminUser);
 router.patch('/admins/:id/pages', auth, requireSuperAdmin, validate(schemas.updateAdminPages), updateAdminPermissions);

@@ -182,7 +182,13 @@ export default function RoleManagement() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('accounts'); // 'accounts' | 'create'
   const [users, setUsers] = useState([]);
-  const [roleOptions, setRoleOptions] = useState(['Admin', 'Manager', 'Employee', 'Chef']);
+  const [roleRows, setRoleRows] = useState([
+    { id: null, name: 'Admin' },
+    { id: null, name: 'Manager' },
+    { id: null, name: 'Employee' },
+    { id: null, name: 'Chef' },
+  ]);
+  const roleOptions = roleRows.map((r) => r.name);
   const [loading, setLoading] = useState(true);
 
   // Create Admin form
@@ -199,6 +205,7 @@ export default function RoleManagement() {
 
   // Edit Access modal
   const [editUser, setEditUser] = useState(null);
+  const [editRoleLabel, setEditRoleLabel] = useState('Admin');
   const [editPages, setEditPages] = useState(['/admin-orders']);
   const [savingPages, setSavingPages] = useState(false);
 
@@ -237,11 +244,23 @@ export default function RoleManagement() {
     if (!isSuperAdmin) return;
     API.get('/customers/admin-roles')
       .then((res) => {
-        const names = (res.data || []).map((r) => r.name).filter(Boolean);
-        if (names.length > 0) setRoleOptions(names);
+        const rows = Array.isArray(res.data) ? res.data.filter((r) => r && r.name) : [];
+        if (rows.length > 0) setRoleRows(rows);
       })
       .catch(() => {});
   }, [isSuperAdmin]);
+
+  const handleDeleteRole = async (roleObj) => {
+    if (!roleObj?.id || String(roleObj.name).toLowerCase() === 'admin') return;
+    try {
+      await API.delete(`/customers/admin-roles/${roleObj.id}`);
+      toast.success(`Removed role "${roleObj.name}" from dropdown`);
+      if (roleLabel.toLowerCase() === roleObj.name.toLowerCase()) setRoleLabel('Admin');
+      loadRoles();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not delete role');
+    }
+  };
 
   useEffect(() => {
     loadAdmins();
@@ -363,6 +382,7 @@ export default function RoleManagement() {
     const pages = Array.isArray(u.allowed_pages) && u.allowed_pages.length > 0
       ? u.allowed_pages
       : ['/admin-orders'];
+    setEditRoleLabel(u.role_label || 'Admin');
     setEditPages(pages);
     setEditUser(u);
   };
@@ -372,10 +392,14 @@ export default function RoleManagement() {
     if (editPages.length === 0) return toast.error('Select at least one page');
     setSavingPages(true);
     try {
-      await API.patch(`/customers/admins/${editUser.id}/pages`, { allowed_pages: editPages });
-      toast.success(`Updated page access for ${editUser.name}`);
+      await API.patch(`/customers/admins/${editUser.id}/pages`, {
+        allowed_pages: editPages,
+        role_label: editRoleLabel.trim() || 'Admin',
+      });
+      toast.success(`Updated role & page access for ${editUser.name}`);
       setEditUser(null);
       loadAdmins();
+      loadRoles();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not update permissions');
     } finally {
@@ -577,27 +601,59 @@ export default function RoleManagement() {
                         const q = roleLabel.trim().toLowerCase();
                         const exactExists = roleOptions.some((r) => r.toLowerCase() === q);
                         const filtered = q
-                          ? roleOptions.filter((r) => r.toLowerCase().includes(q))
-                          : roleOptions;
+                          ? roleRows.filter((r) => r.name.toLowerCase().includes(q))
+                          : roleRows;
                         return (
                           <div style={s.comboMenu}>
                             {filtered.map((opt) => (
-                              <button
-                                key={opt}
-                                type="button"
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  setRoleLabel(opt);
-                                  setRoleMenuOpen(false);
-                                }}
+                              <div
+                                key={opt.id || opt.name}
                                 style={{
-                                  ...s.comboOption,
-                                  background: opt.toLowerCase() === q ? '#e6f4f5' : '#fff',
-                                  fontWeight: opt.toLowerCase() === q ? 700 : 500,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  borderRadius: '7px',
+                                  background: opt.name.toLowerCase() === q ? '#e6f4f5' : '#fff',
                                 }}
                               >
-                                {opt}
-                              </button>
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    setRoleLabel(opt.name);
+                                    setRoleMenuOpen(false);
+                                  }}
+                                  style={{
+                                    ...s.comboOption,
+                                    flex: 1,
+                                    background: 'transparent',
+                                    fontWeight: opt.name.toLowerCase() === q ? 700 : 500,
+                                  }}
+                                >
+                                  {opt.name}
+                                </button>
+                                {opt.id && opt.name.toLowerCase() !== 'admin' && (
+                                  <button
+                                    type="button"
+                                    title={`Delete "${opt.name}" from dropdown`}
+                                    onMouseDown={(e) => {
+                                      e.preventDefault();
+                                      handleDeleteRole(opt);
+                                    }}
+                                    style={{
+                                      background: 'none',
+                                      border: 'none',
+                                      color: '#b91c1c',
+                                      cursor: 'pointer',
+                                      padding: '6px 10px',
+                                      fontSize: '13px',
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </div>
                             ))}
                             {q && !exactExists && (
                               <button
@@ -729,9 +785,20 @@ export default function RoleManagement() {
                 <AppIcon name="close" size={16} />
               </button>
             </div>
-            <PageChecklist selected={editPages} onChange={setEditPages} maxHeight="420px" />
+            <label style={{ ...s.label, marginTop: 0 }}>Role Title</label>
+            <input
+              list="edit-role-options"
+              style={{ ...s.input, marginBottom: '12px' }}
+              value={editRoleLabel}
+              onChange={(e) => setEditRoleLabel(e.target.value)}
+              placeholder="e.g. Manager, Employee, Chef..."
+            />
+            <datalist id="edit-role-options">
+              {roleOptions.map((r) => <option key={r} value={r} />)}
+            </datalist>
+            <PageChecklist selected={editPages} onChange={setEditPages} maxHeight="380px" />
             <p style={{ margin: '10px 0 0', fontSize: '12px', color: '#4c757d' }}>
-              Changes take effect the next time this admin signs in.
+              Changes take effect immediately on the backend and auto-sync on the admin&apos;s next page load or focus.
             </p>
             <div style={s.modalActions}>
               <button type="button" style={s.cancelBtn} disabled={savingPages} onClick={() => setEditUser(null)}>

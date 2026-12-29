@@ -234,6 +234,40 @@ exports.login = async (req, res) => {
   }
 };
 
+exports.getMe = async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, email, role,
+              COALESCE(role_label, CASE WHEN COALESCE(is_super_admin, FALSE) THEN 'Super Admin' ELSE 'Admin' END) AS role_label,
+              COALESCE(is_super_admin, FALSE) AS is_super_admin,
+              COALESCE(allowed_pages, ARRAY['/admin-orders']::text[]) AS allowed_pages,
+              COALESCE(is_active, TRUE) AS is_active
+       FROM users WHERE id = $1`,
+      [req.user.id]
+    );
+    const user = result.rows[0];
+    if (!user || user.is_active === false) {
+      return res.status(401).json({ message: 'Account not found or inactive' });
+    }
+    res.json({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      role_label: user.role_label,
+      is_super_admin: Boolean(user.is_super_admin),
+      allowed_pages: Boolean(user.is_super_admin)
+        ? ['*']
+        : (Array.isArray(user.allowed_pages) && user.allowed_pages.length > 0
+            ? user.allowed_pages
+            : ['/admin-orders']),
+    });
+  } catch (err) {
+    console.error('getMe error:', err.message);
+    res.status(500).json({ message: 'Could not load current profile' });
+  }
+};
+
 // App Store / Play Store compliance: users who create an account must be able
 // to delete it from inside the app. Soft delete - the row is kept (so past
 // orders stay linked for accounting) but every piece of personal data is

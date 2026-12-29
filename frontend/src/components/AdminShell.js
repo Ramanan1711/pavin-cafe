@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import API from '../api';
 import AppIcon from './AppIcon';
 import './AdminShell.css';
 
@@ -171,11 +172,38 @@ export default function AdminShell({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const user = getStoredUser();
+  const [user, setUser] = useState(() => getStoredUser());
   const isSuperAdmin = isSuperAdminUser(user);
+  const lastMeSyncRef = useRef(0);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Live permission sync so granted/revoked pages take effect immediately without re-login.
+  useEffect(() => {
+    const syncPermissions = () => {
+      if (!localStorage.getItem('token')) return;
+      const now = Date.now();
+      if (now - lastMeSyncRef.current < 15000) return;
+      lastMeSyncRef.current = now;
+      API.get('/auth/me')
+        .then((res) => {
+          const fresh = res.data;
+          if (!fresh || !fresh.id) return;
+          localStorage.setItem('user', JSON.stringify(fresh));
+          setUser(fresh);
+          if (fresh.role === 'admin' && !isSuperAdminUser(fresh)) {
+            if (!canAccessAdminPage(fresh, location.pathname)) {
+              navigate(firstAllowedAdminPath(fresh), { replace: true });
+            }
+          }
+        })
+        .catch(() => {});
+    };
+    syncPermissions();
+    window.addEventListener('focus', syncPermissions);
+    return () => window.removeEventListener('focus', syncPermissions);
+  }, [location.pathname, navigate]);
 
   useEffect(() => {
     setMobileOpen(false);

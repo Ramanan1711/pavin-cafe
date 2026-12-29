@@ -108,6 +108,24 @@ exports.createAdminRole = async (req, res) => {
   }
 };
 
+exports.deleteAdminRole = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const cur = await pool.query('SELECT id, name FROM admin_roles WHERE id = $1', [id]);
+    if (cur.rows.length === 0) {
+      return res.status(404).json({ message: 'Role not found' });
+    }
+    if (String(cur.rows[0].name).toLowerCase() === 'admin') {
+      return res.status(400).json({ message: 'The default "Admin" role cannot be deleted' });
+    }
+    await pool.query('DELETE FROM admin_roles WHERE id = $1', [id]);
+    res.json({ success: true, deleted: cur.rows[0] });
+  } catch (err) {
+    console.error('deleteAdminRole error:', err.message);
+    res.status(500).json({ message: 'Could not delete role' });
+  }
+};
+
 exports.getAdminUsers = async (_req, res) => {
   try {
     const result = await pool.query(
@@ -157,18 +175,31 @@ exports.createAdminUser = async (req, res) => {
 
 exports.updateAdminPermissions = async (req, res) => {
   const { id } = req.params;
-  const { allowed_pages } = req.body;
+  const { allowed_pages, role_label } = req.body;
   if (!Array.isArray(allowed_pages) || allowed_pages.filter((p) => ASSIGNABLE_ADMIN_PAGES.has(String(p || '').trim())).length === 0) {
     return res.status(400).json({ message: 'Select at least one valid page for this admin' });
   }
   const pages = sanitizeAllowedPages(allowed_pages);
+  const cleanRoleLabel = role_label !== undefined
+    ? (String(role_label || '').trim().slice(0, 60) || 'Admin')
+    : null;
   try {
+    if (cleanRoleLabel) {
+      await pool.query(
+        `INSERT INTO admin_roles (name) VALUES ($1) ON CONFLICT DO NOTHING`,
+        [cleanRoleLabel]
+      );
+    }
     const result = await pool.query(
       `UPDATE users
-       SET allowed_pages = $1::text[]
-       WHERE id = $2 AND role = 'admin' AND COALESCE(is_super_admin, FALSE) = FALSE
-       RETURNING id, name, email, phone, role, COALESCE(is_super_admin, FALSE) AS is_super_admin, allowed_pages, created_at`,
-      [pages, id]
+       SET allowed_pages = $1::text[],
+           role_label = COALESCE($2, role_label)
+       WHERE id = $3 AND role = 'admin' AND COALESCE(is_super_admin, FALSE) = FALSE
+       RETURNING id, name, email, phone, role,
+                 COALESCE(role_label, 'Admin') AS role_label,
+                 COALESCE(is_super_admin, FALSE) AS is_super_admin,
+                 allowed_pages, created_at`,
+      [pages, cleanRoleLabel, id]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ message: 'Admin user not found or is a Super Admin' });
