@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
-const { requireAdmin } = require('../middleware/auth');
+const { requirePageAccess } = require('../middleware/auth');
 const payroll = require('../controllers/payrollController');
 
-// All payroll routes require admin authentication
-router.use(auth, requireAdmin);
+// All payroll routes require admin authentication + /payroll permission
+router.use(auth, requirePageAccess('/payroll'));
 
 // Staff master & printable ID card QR/barcode tokens
 router.get('/employees', payroll.getEmployees);

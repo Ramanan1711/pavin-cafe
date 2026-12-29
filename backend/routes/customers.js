@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
-const { requireAdmin, requireSuperAdmin } = require('../middleware/auth');
+const { requirePageAccess, requireSuperAdmin } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
 const {
@@ -15,7 +15,7 @@ const {
   deleteAdminUser,
 } = require('../controllers/customerController');
 
-router.get('/', auth, requireAdmin, getAllCustomers);
+router.get('/', auth, requirePageAccess('/customers'), getAllCustomers);
 router.get('/admin-roles', auth, requireSuperAdmin, getAdminRoles);
 router.post('/admin-roles', auth, requireSuperAdmin, validate(schemas.createAdminRole), createAdminRole);
 router.get('/admins', auth, requireSuperAdmin, getAdminUsers);
