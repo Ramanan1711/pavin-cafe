@@ -177,7 +177,7 @@ export default function PreorderScreen({ navigation }) {
           razorpay_signature: result.razorpay_signature,
           order_id: order.id,
         });
-        Alert.alert('Pre-order Placed! 🎉', `Bill Number: ${order.bill_number}`);
+        Alert.alert('Pre-order Placed', `Bill Number: ${order.bill_number}`);
         resetCart();
         navigation.navigate('Orders');
       } catch (err) {
@@ -189,7 +189,7 @@ export default function PreorderScreen({ navigation }) {
         try {
           const check = await API.get(`/orders/${order.id}/details`);
           if (check.data?.order?.payment_status === 'paid') {
-            Alert.alert('Pre-order Placed! 🎉', `Bill Number: ${order.bill_number}`);
+            Alert.alert('Pre-order Placed', `Bill Number: ${order.bill_number}`);
             resetCart();
             navigation.navigate('Orders');
             return;
@@ -206,7 +206,7 @@ export default function PreorderScreen({ navigation }) {
     }
   };
 
-  const emoji = { Breakfast: '🌅', Lunch: '🍱', Snacks: '🍔', Beverages: '🥤', Desserts: '🍰' };
+  const catIcon = { Breakfast: 'sunny-outline', Lunch: 'restaurant-outline', Snacks: 'fast-food-outline', Beverages: 'cafe-outline', Desserts: 'ice-cream-outline' };
 
   if (loading) return (
     <View style={styles.container}>
@@ -257,7 +257,7 @@ export default function PreorderScreen({ navigation }) {
               </View>
               {Array.isArray(group.items) && group.items.map(item => (
                 <View key={item.id} style={styles.card}>
-                  <Text style={styles.cardEmoji}>{emoji[item.category] || '🍽️'}</Text>
+                  <Ionicons name={catIcon[item.category] || 'restaurant-outline'} size={24} color={Colors.primary} />
                   <View style={styles.cardInfo}>
                     <Text style={styles.itemName}>{item.name}</Text>
                     <Text style={styles.itemDesc}>{item.description}</Text>
@@ -301,17 +301,26 @@ export default function PreorderScreen({ navigation }) {
       <Modal visible={showCart} animationType="slide">
         <View style={[styles.modal, { paddingBottom: insets.bottom }]}>
           <View style={[styles.modalHeader, { paddingTop: insets.top + 16 }]}>
-            <Text style={styles.modalTitle}>📦 Pre-order Cart</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <Ionicons name="cube-outline" size={19} color={Colors.primary} />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>Pre-order Cart</Text>
+            </View>
             <TouchableOpacity onPress={() => setShowCart(false)}>
-              <Text style={styles.closeBtn}>✕</Text>
+              <Ionicons name="close" size={22} color={Colors.subtext} />
             </TouchableOpacity>
           </View>
 
           <ScrollView style={styles.modalBody}>
             {!!selectedGroup && (
               <View style={styles.pickupBox}>
-                <Text style={styles.pickupBoxText}>📦 {selectedGroup.name}</Text>
-                <Text style={styles.pickupBoxText}>📅 Pickup: {selectedGroup.pickup_date}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="cube-outline" size={15} color={Colors.primary} />
+                  <Text style={styles.pickupBoxText}>{selectedGroup.name}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                  <Ionicons name="calendar-outline" size={15} color={Colors.primary} />
+                  <Text style={styles.pickupBoxText}>Pickup: {selectedGroup.pickup_date}</Text>
+                </View>
               </View>
             )}
 
@@ -338,7 +347,10 @@ export default function PreorderScreen({ navigation }) {
               <Text style={styles.cartTotalAmount}>₹{total.toFixed(0)}</Text>
             </View>
 
-            <Text style={styles.slotTitle}>🕐 Select Pickup Slot</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <Ionicons name="time-outline" size={16} color={Colors.primary} />
+              <Text style={[styles.slotTitle, { marginBottom: 0 }]}>Select Pickup Slot</Text>
+            </View>
             {slots.length === 0 ? (
               <Text style={styles.noSlots}>No slots available for this meal</Text>
             ) : (

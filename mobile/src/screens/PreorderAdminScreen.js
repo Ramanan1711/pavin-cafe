@@ -301,7 +301,7 @@ export default function PreorderAdminScreen({ navigation }) {
       });
       setEditItemWindow(null);
       fetchMenuItems();
-      Alert.alert('Saved ✅', 'Preorder window updated!');
+      Alert.alert('Saved', 'Preorder window updated!');
     } catch {
       Alert.alert('Error', 'Failed to save preorder window');
     }
@@ -377,7 +377,7 @@ export default function PreorderAdminScreen({ navigation }) {
           </View>
           {filteredGroups.length === 0 ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyIcon}>📦</Text>
+              <Ionicons name="cube-outline" size={44} color={Colors.light} style={{ marginBottom: 10 }} />
               <Text style={styles.emptyText}>No matching groups</Text>
               <Text style={styles.emptySub}>Tap + New to create a group</Text>
             </View>
@@ -432,8 +432,16 @@ export default function PreorderAdminScreen({ navigation }) {
                 </View>
               </View>
               <Text style={styles.groupInfo}>{order.customer_name}</Text>
-              {!!order.slot_name && <Text style={styles.pickupInfo}>🕐 {order.slot_name}</Text>}
-              <Text style={styles.pickupInfo}>📅 {fmtWallClock(order.pickup_date)}</Text>
+              {!!order.slot_name && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Ionicons name="time-outline" size={13} color={Colors.subtext} />
+                  <Text style={styles.pickupInfo}>{order.slot_name}</Text>
+                </View>
+              )}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Ionicons name="calendar-outline" size={13} color={Colors.subtext} />
+                <Text style={styles.pickupInfo}>{fmtWallClock(order.pickup_date)}</Text>
+              </View>
               <View style={styles.cardBottom}>
                 <Text style={styles.orderTotal}>₹{order.total_amount}</Text>
                 <Text style={styles.orderDate}>{new Date(order.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</Text>
@@ -450,7 +458,7 @@ export default function PreorderAdminScreen({ navigation }) {
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>{editGroup ? 'Edit Group' : 'New Group'}</Text>
             <TouchableOpacity onPress={() => { setShowForm(false); setEditGroup(null); }}>
-              <Text style={styles.closeBtn}>✕</Text>
+              <Ionicons name="close" size={20} color={Colors.subtext} />
             </TouchableOpacity>
           </View>
           <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
@@ -487,40 +495,46 @@ export default function PreorderAdminScreen({ navigation }) {
             </View>
 
             <View style={styles.sectionBox}>
-              <Text style={styles.sectionBoxTitle}>📦 Pre-order Settings</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <Ionicons name="cube-outline" size={16} color={Colors.primary} />
+                <Text style={[styles.sectionBoxTitle, { marginBottom: 0 }]}>Pre-order Settings</Text>
+              </View>
 
               <Text style={styles.label}>Pre-order Window Start</Text>
               <TouchableOpacity style={styles.dateBtn} onPress={() => openPicker('preorder_start', 'datetime')}>
                 <Text style={styles.dateBtnText}>{formatDateTime(form.preorder_start)}</Text>
-                <Text>📅</Text>
+                <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
               </TouchableOpacity>
 
               <Text style={styles.label}>Pre-order Window End</Text>
               <TouchableOpacity style={styles.dateBtn} onPress={() => openPicker('preorder_end', 'datetime')}>
                 <Text style={styles.dateBtnText}>{formatDateTime(form.preorder_end)}</Text>
-                <Text>📅</Text>
+                <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
               </TouchableOpacity>
 
               <Text style={styles.label}>Pickup Date</Text>
               <TouchableOpacity style={styles.dateBtn} onPress={() => openPicker('pickup_date', 'date')}>
                 <Text style={styles.dateBtnText}>{formatDate(form.pickup_date)}</Text>
-                <Text>📅</Text>
+                <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
               </TouchableOpacity>
             </View>
 
             <View style={styles.sectionBox}>
-              <Text style={styles.sectionBoxTitle}>🟢 Live Counter Menu Timing</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <Ionicons name="radio-button-on-outline" size={16} color={Colors.success} />
+                <Text style={[styles.sectionBoxTitle, { marginBottom: 0 }]}>Live Counter Menu Timing</Text>
+              </View>
 
               <Text style={styles.label}>Live Menu Start</Text>
               <TouchableOpacity style={styles.dateBtn} onPress={() => openPicker('live_start', 'datetime')}>
                 <Text style={styles.dateBtnText}>{formatDateTime(form.live_start)}</Text>
-                <Text>📅</Text>
+                <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
               </TouchableOpacity>
 
               <Text style={styles.label}>Live Menu End</Text>
               <TouchableOpacity style={styles.dateBtn} onPress={() => openPicker('live_end', 'datetime')}>
                 <Text style={styles.dateBtnText}>{formatDateTime(form.live_end)}</Text>
-                <Text>📅</Text>
+                <Ionicons name="calendar-outline" size={16} color={Colors.primary} />
               </TouchableOpacity>
               <Text style={styles.hint}>Items turn ON/OFF automatically based on this timing</Text>
             </View>
@@ -575,9 +589,12 @@ export default function PreorderAdminScreen({ navigation }) {
       <Modal visible={!!showItems} animationType="slide">
         <View style={[styles.modal, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>📝 {showItems?.name}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+              <Ionicons name="create-outline" size={18} color={Colors.primary} />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>{showItems?.name}</Text>
+            </View>
             <TouchableOpacity onPress={() => setShowItems(null)}>
-              <Text style={styles.closeBtn}>✕</Text>
+              <Ionicons name="close" size={20} color={Colors.subtext} />
             </TouchableOpacity>
           </View>
           <ScrollView style={styles.modalBody}>
@@ -626,11 +643,17 @@ export default function PreorderAdminScreen({ navigation }) {
                 </View>
               </View>
               {item.pickup_date ? (
-                <Text style={styles.pickupInfo}>📅 Pickup: {fmtWallClock(item.pickup_date)} · {item.pickup_slot || '-'}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Ionicons name="calendar-outline" size={13} color={Colors.subtext} />
+                  <Text style={styles.pickupInfo}>Pickup: {fmtWallClock(item.pickup_date)} · {item.pickup_slot || '-'}</Text>
+                </View>
               ) : null}
               <View style={styles.cardActions}>
                 <TouchableOpacity style={styles.actionBtn} onPress={() => openItemWindow(item)}>
-                  <Text style={styles.actionBtnText}>⏱️ Window</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Ionicons name="timer-outline" size={14} color={Colors.white} />
+                    <Text style={styles.actionBtnText}>Window</Text>
+                  </View>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.actionBtn, { backgroundColor: item.preorder_available ? '#e53935' : '#4caf50' }]}
@@ -648,7 +671,10 @@ export default function PreorderAdminScreen({ navigation }) {
       <Modal visible={!!editItemWindow} animationType="slide" transparent onRequestClose={() => setEditItemWindow(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(11,45,51,0.55)', justifyContent: 'flex-end' }}>
           <View style={{ backgroundColor: Colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: insets.bottom + 16 }}>
-            <Text style={styles.modalTitle}>⏱️ {editItemWindow?.name}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="timer-outline" size={18} color={Colors.primary} />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>{editItemWindow?.name}</Text>
+            </View>
             <Text style={styles.groupInfo}>Preorder Start (YYYY-MM-DD HH:MM)</Text>
             <TextInput
               style={[styles.searchInput, { marginTop: 4 }]}

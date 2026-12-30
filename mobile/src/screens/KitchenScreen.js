@@ -179,7 +179,7 @@ export default function KitchenScreen({ navigation }) {
   const collectAdminOrder = async (order) => {
     try {
       await API.post(`/orders/admin-orders/${order.id}/collect`);
-      Alert.alert('Collected ✅', `${order.client_name} (${order.member_name}) — #${order.bill_number}`);
+      Alert.alert('Collected', `${order.client_name} (${order.member_name}) — #${order.bill_number}`);
       setScannedAdminOrder(null);
     } catch (err) {
       Alert.alert('Error', err.response?.data?.message || 'Failed to collect admin order');
@@ -334,7 +334,10 @@ export default function KitchenScreen({ navigation }) {
       <StatusBar barStyle="light-content" backgroundColor={Colors.dark} />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <View style={styles.headerLeft}>
-          <Text style={styles.headerTitle}>🍳 Kitchen</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+            <Ionicons name="flame-outline" size={20} color={Colors.white} />
+            <Text style={styles.headerTitle}>Kitchen</Text>
+          </View>
           {tab === 'live' && (
             <View style={styles.countBadge}>
               <Text style={styles.countText}>{orders.length} orders</Text>
@@ -402,7 +405,7 @@ export default function KitchenScreen({ navigation }) {
               style={[styles.hidPill, hidFocused ? styles.hidPillReady : styles.hidPillIdle]}
               onPress={() => hidInputRef.current?.focus()}>
               <Text style={[styles.hidPillText, { color: hidFocused ? '#4caf50' : '#ff9800' }]}>
-                {hidFocused ? '🔍 USB / BT Ready' : '⌨️ Arm Scanner'}
+                {hidFocused ? 'USB / BT Ready' : 'Arm Scanner'}
               </Text>
               <TextInput
                 ref={hidInputRef}
@@ -467,7 +470,10 @@ export default function KitchenScreen({ navigation }) {
                 <View style={styles.kotActions}>
                   {order.status === 'pending' && (
                     <TouchableOpacity style={styles.preparingBtn} onPress={() => updateStatus(order.id, 'preparing')}>
-                      <Text style={styles.actionBtnText}>👨‍🍳 Preparing</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Ionicons name="restaurant-outline" size={14} color={Colors.white} />
+                        <Text style={styles.actionBtnText}>Preparing</Text>
+                      </View>
                     </TouchableOpacity>
                   )}
                   {order.status === 'preparing' && (
@@ -478,7 +484,10 @@ export default function KitchenScreen({ navigation }) {
                   )}
                   {order.status === 'ready' && (
                     <TouchableOpacity style={styles.deliverBtn} onPress={() => markDelivered(order)}>
-                      <Text style={styles.actionBtnText}>🚀 Delivered</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Ionicons name="checkmark-done-outline" size={14} color={Colors.white} />
+                        <Text style={styles.actionBtnText}>Delivered</Text>
+                      </View>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -585,9 +594,15 @@ export default function KitchenScreen({ navigation }) {
       <Modal visible={showScanner} animationType="slide">
         <View style={[styles.scannerContainer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={styles.scannerHeader}>
-            <Text style={styles.scannerTitle}>📷 Scan Customer QR</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <Ionicons name="camera-outline" size={20} color={Colors.white} />
+              <Text style={styles.scannerTitle}>Scan Customer QR</Text>
+            </View>
             <TouchableOpacity style={styles.closeScanBtn} onPress={() => setShowScanner(false)}>
-              <Text style={styles.closeScanText}>✕ Close</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Ionicons name="close" size={16} color={Colors.white} />
+                <Text style={styles.closeScanText}>Close</Text>
+              </View>
             </TouchableOpacity>
           </View>
           <CameraView
@@ -617,16 +632,25 @@ export default function KitchenScreen({ navigation }) {
           <View style={styles.scannedModal}>
             <View style={[styles.scannedContent, { marginBottom: Math.max(insets.bottom, 16) }]}>
               <View style={styles.scannedHeader}>
-                <Text style={styles.scannedTitle}>📋 Order Details</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="clipboard-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.scannedTitle}>Order Details</Text>
+                </View>
                 <TouchableOpacity onPress={() => setScannedOrder(null)}>
-                  <Text style={styles.closeScanned}>✕</Text>
+                  <Ionicons name="close" size={20} color={Colors.subtext} />
                 </TouchableOpacity>
               </View>
               <View style={styles.scannedInfo}>
                 <Text style={styles.scannedBill}>Bill #{scannedOrder.order.bill_number}</Text>
-                <Text style={styles.scannedCustomer}>👤 {scannedOrder.order.customer_name}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="person-outline" size={15} color={Colors.dark} />
+                  <Text style={styles.scannedCustomer}>{scannedOrder.order.customer_name}</Text>
+                </View>
                 {!!scannedOrder.order.slot_name && (
-                  <Text style={styles.scannedSlot}>🕐 {scannedOrder.order.slot_name}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Ionicons name="time-outline" size={14} color={Colors.subtext} />
+                    <Text style={styles.scannedSlot}>{scannedOrder.order.slot_name}</Text>
+                  </View>
                 )}
                 {scannedOrder.order.order_type === 'preorder' && (
                   <View style={[styles.preorderBadge, { alignSelf: 'flex-start', marginBottom: 6 }]}>
@@ -652,11 +676,17 @@ export default function KitchenScreen({ navigation }) {
               </View>
               {scannedOrder.order.status !== 'completed' ? (
                 <TouchableOpacity style={styles.deliverBtn} onPress={() => markDelivered(scannedOrder.order)}>
-                  <Text style={styles.actionBtnText}>🚀 Mark as Delivered</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="checkmark-done-outline" size={16} color={Colors.white} />
+                    <Text style={styles.actionBtnText}>Mark as Delivered</Text>
+                  </View>
                 </TouchableOpacity>
               ) : (
                 <View style={styles.completedBox}>
-                  <Text style={styles.completedText}>✅ Already Delivered</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="checkmark-circle-outline" size={16} color={Colors.success} />
+                    <Text style={styles.completedText}>Already Delivered</Text>
+                  </View>
                 </View>
               )}
             </View>
@@ -670,18 +700,21 @@ export default function KitchenScreen({ navigation }) {
           <View style={styles.scannedModal}>
             <View style={[styles.scannedContent, { marginBottom: Math.max(insets.bottom, 16) }]}>
               <View style={styles.scannedHeader}>
-                <Text style={styles.scannedTitle}>🏢 Admin Order</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="business-outline" size={18} color={Colors.primary} />
+                  <Text style={styles.scannedTitle}>Admin Order</Text>
+                </View>
                 <TouchableOpacity onPress={() => setScannedAdminOrder(null)}>
-                  <Text style={styles.closeScanned}>✕</Text>
+                  <Ionicons name="close" size={20} color={Colors.subtext} />
                 </TouchableOpacity>
               </View>
               <View style={styles.scannedInfo}>
                 <Text style={styles.scannedBill}>Bill #{scannedAdminOrder.order.bill_number}</Text>
                 <Text style={styles.scannedCustomer}>
-                  🏢 {scannedAdminOrder.order.client_name} — 👤 {scannedAdminOrder.order.member_name}
+                  {scannedAdminOrder.order.client_name} — {scannedAdminOrder.order.member_name}
                 </Text>
                 <Text style={styles.scannedSlot}>
-                  📅 {scannedAdminOrder.order.order_date} · 🕐 {scannedAdminOrder.order.order_time}
+                  {scannedAdminOrder.order.order_date} · {scannedAdminOrder.order.order_time}
                 </Text>
                 <View
                   style={[
@@ -715,11 +748,17 @@ export default function KitchenScreen({ navigation }) {
                 <TouchableOpacity
                   style={styles.deliverBtn}
                   onPress={() => collectAdminOrder(scannedAdminOrder.order)}>
-                  <Text style={styles.actionBtnText}>✅ Mark Collected</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="checkmark-circle-outline" size={16} color={Colors.white} />
+                    <Text style={styles.actionBtnText}>Mark Collected</Text>
+                  </View>
                 </TouchableOpacity>
               ) : (
                 <View style={styles.completedBox}>
-                  <Text style={styles.completedText}>✅ Already Collected</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="checkmark-circle-outline" size={16} color={Colors.success} />
+                    <Text style={styles.completedText}>Already Collected</Text>
+                  </View>
                 </View>
               )}
             </View>

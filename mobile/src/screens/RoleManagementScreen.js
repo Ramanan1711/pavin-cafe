@@ -501,7 +501,10 @@ export default function RoleManagementScreen({ navigation }) {
                               </View>
                               {u.is_super_admin && (
                                 <View style={styles.superBadge}>
-                                  <Text style={styles.superBadgeText}>★ Super</Text>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                                    <Ionicons name="star" size={10} color="#92400e" />
+                                    <Text style={styles.superBadgeText}>Super</Text>
+                                  </View>
                                 </View>
                               )}
                               {isSelf && (

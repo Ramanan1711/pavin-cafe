@@ -71,7 +71,10 @@ export default function QuantityControlScreen({ navigation }) {
       subtitle="Daily Stock Limits & Restock">
 
       <View style={styles.infoBar}>
-        <Text style={styles.infoText}>💡 Set daily limits. Resets at midnight automatically.</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+          <Ionicons name="information-circle-outline" size={16} color={Colors.primary} />
+          <Text style={[styles.infoText, { flex: 1 }]}>Set daily limits. Resets at midnight automatically.</Text>
+        </View>
       </View>
 
       <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
@@ -109,7 +112,10 @@ export default function QuantityControlScreen({ navigation }) {
 
                 <View style={styles.cardActions}>
                   <TouchableOpacity style={styles.setBtn} onPress={() => openEdit(item)}>
-                    <Text style={styles.setBtnText}>⚙️ Set</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Ionicons name="settings-outline" size={13} color={Colors.white} />
+                      <Text style={styles.setBtnText}>Set</Text>
+                    </View>
                   </TouchableOpacity>
                   {item.is_unlimited === false && !!item.daily_quantity && (
                     <TouchableOpacity style={styles.restockBtn} onPress={() => setRestock({ item, qty: '' })}>
@@ -128,7 +134,10 @@ export default function QuantityControlScreen({ navigation }) {
       <Modal visible={!!editItem} animationType="slide" transparent>
         <View style={styles.modal}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>⚙️ {editItem?.name}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 6 }}>
+              <Ionicons name="settings-outline" size={18} color={Colors.primary} />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>{editItem?.name}</Text>
+            </View>
 
             <Text style={styles.label}>Select Type:</Text>
             <View style={styles.typeSelector}>
@@ -161,7 +170,10 @@ export default function QuantityControlScreen({ navigation }) {
                   value={dailyQty}
                   onChangeText={setDailyQty}
                 />
-                <Text style={styles.hint}>⏰ Resets automatically at midnight</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                  <Ionicons name="time-outline" size={13} color={Colors.subtext} />
+                  <Text style={styles.hint}>Resets automatically at midnight</Text>
+                </View>
               </View>
             )}
 

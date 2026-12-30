@@ -75,7 +75,7 @@ export default function OrdersScreen({ navigation }) {
       prev.forEach(old => {
         const updated = res.data.find(o => o.id === old.id);
         if (updated && old.status !== 'completed' && updated.status === 'completed') {
-          Alert.alert('✅ Order Delivered!', `Your order #${updated.bill_number} has been delivered!`);
+          Alert.alert('Order Delivered', `Your order #${updated.bill_number} has been delivered!`);
         }
       });
       prevOrdersRef.current = res.data;
@@ -179,10 +179,10 @@ export default function OrdersScreen({ navigation }) {
   };
 
   const statusEmoji = (s) => {
-    if (s === 'pending') return '⏳';
-    if (s === 'preparing') return '👨‍🍳';
-    if (s === 'ready') return '✅';
-    return '✔️';
+    if (s === 'pending') return <Ionicons name="hourglass-outline" size={14} color={Colors.warning} />;
+    if (s === 'preparing') return <Ionicons name="flame-outline" size={14} color={Colors.medium} />;
+    if (s === 'ready') return <Ionicons name="checkmark-circle-outline" size={14} color={Colors.success} />;
+    return <Ionicons name="checkmark-done-outline" size={14} color={Colors.success} />;
   };
 
   return (
@@ -199,7 +199,7 @@ export default function OrdersScreen({ navigation }) {
       <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
         {orders.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>🛍️</Text>
+            <Ionicons name="bag-outline" size={44} color={Colors.light} style={{ marginBottom: 10 }} />
             <Text style={styles.emptyText}>No orders yet</Text>
             <TouchableOpacity style={styles.orderNowBtn} onPress={() => navigation.navigate('Menu')}>
               <Text style={styles.orderNowText}>Order Now</Text>
@@ -212,7 +212,12 @@ export default function OrdersScreen({ navigation }) {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.billNo}>Bill #{order.bill_number}</Text>
                   <Text style={styles.date}>{new Date(order.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</Text>
-                  {!!order.slot_name && <Text style={styles.slotInfo}>🕐 {order.slot_name}</Text>}
+                  {!!order.slot_name && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Ionicons name="time-outline" size={13} color={Colors.subtext} />
+                      <Text style={styles.slotInfo}>{order.slot_name}</Text>
+                    </View>
+                  )}
                 </View>
                 <View style={[styles.statusBadge, { backgroundColor: statusColor(order.status) }]}>
                   <Text style={styles.statusText}>{statusEmoji(order.status)} {order.status}</Text>
@@ -235,7 +240,7 @@ export default function OrdersScreen({ navigation }) {
                     feedbackByOrder[order.id] ? (
                       <View style={styles.ratedBadge}>
                         <Text style={styles.ratedBadgeText}>
-                          {'⭐'.repeat(feedbackByOrder[order.id].rating)} Rated
+                          {`${feedbackByOrder[order.id].rating}/5 Rated`}
                         </Text>
                       </View>
                     ) : (
@@ -292,12 +297,15 @@ export default function OrdersScreen({ navigation }) {
       <Modal visible={!!ratingOrder} animationType="slide" transparent>
         <View style={styles.modal}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>⭐ Rate Your Order</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 10 }}>
+              <Ionicons name="star-outline" size={20} color="#f59e0b" />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>Rate Your Order</Text>
+            </View>
             <Text style={styles.modalSub}>Bill #{ratingOrder?.bill_number}</Text>
             <View style={styles.starRow}>
               {[1, 2, 3, 4, 5].map(star => (
                 <TouchableOpacity key={star} onPress={() => setRatingValue(star)} style={styles.starBtn}>
-                  <Text style={[styles.starIcon, { opacity: star <= ratingValue ? 1 : 0.25 }]}>⭐</Text>
+                  <Ionicons name={star <= ratingValue ? 'star' : 'star-outline'} size={30} color="#f59e0b" />
                 </TouchableOpacity>
               ))}
             </View>
@@ -333,7 +341,10 @@ export default function OrdersScreen({ navigation }) {
       <Modal visible={!!showQR} animationType="slide" transparent>
         <View style={styles.modal}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>📱 Order QR Code</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 10 }}>
+              <Ionicons name="qr-code-outline" size={20} color={Colors.primary} />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>Order QR Code</Text>
+            </View>
             <Text style={styles.modalSub}>Bill #{showQR?.bill_number}</Text>
             <Text style={styles.modalSub}>₹{showQR?.total_amount}</Text>
             <View style={styles.qrContainer}>

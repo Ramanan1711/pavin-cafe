@@ -182,7 +182,7 @@ export default function MenuScreen({ navigation, route }) {
         });
         order = res.data.order;
         if (res.data.paid_by_wallet) {
-          Alert.alert('Order Placed! 🎉', `Paid via wallet! Bill Number: ${order.bill_number}`);
+          Alert.alert('Order Placed', `Paid via wallet! Bill Number: ${order.bill_number}`);
           setCart([]);
           setShowCart(false);
           setSelectedSlot(null);
@@ -236,7 +236,7 @@ export default function MenuScreen({ navigation, route }) {
           razorpay_signature: result.razorpay_signature,
           order_id: order.id,
         });
-        Alert.alert('Order Placed! 🎉', `Bill Number: ${order.bill_number}`);
+        Alert.alert('Order Placed', `Bill Number: ${order.bill_number}`);
         setCart([]);
         setShowCart(false);
         setSelectedSlot(null);
@@ -253,7 +253,7 @@ export default function MenuScreen({ navigation, route }) {
           const check = await API.get(`/orders/${order.id}/details`);
           if (check.data?.order?.payment_status === 'paid') {
             // Actually went through despite the rejected promise.
-            Alert.alert('Order Placed! 🎉', `Bill Number: ${order.bill_number}`);
+            Alert.alert('Order Placed', `Bill Number: ${order.bill_number}`);
             setCart([]);
             setShowCart(false);
             setSelectedSlot(null);
@@ -286,7 +286,7 @@ export default function MenuScreen({ navigation, route }) {
   const categories = [...new Set(filteredByMeal.map(i => i.category))];
   const activeMealStatus = mealStatus[activeMeal.toLowerCase()];
   const mealLive = !!activeMealStatus?.is_live;
-  const emoji = { 'Quick Bites': '🍟', Lunch: '🍱', 'Egg Starter': '🥚', 'Chicken Starter': '🍗', 'Veg Starter': '🥦', 'Indian Breads': '🫓', Beverages: '🥤', Breakfast: '🌅', Snacks: '🍔', Desserts: '🍰' };
+  const catIcon = { 'Quick Bites': 'fast-food-outline', Lunch: 'restaurant-outline', 'Egg Starter': 'ellipse-outline', 'Chicken Starter': 'flame-outline', 'Veg Starter': 'leaf-outline', 'Indian Breads': 'layers-outline', Beverages: 'cafe-outline', Breakfast: 'sunny-outline', Snacks: 'fast-food-outline', Desserts: 'ice-cream-outline' };
 
   return (
     <View style={styles.container}>
@@ -416,13 +416,16 @@ export default function MenuScreen({ navigation, route }) {
         ) : (
           categories.map(cat => (
             <View key={cat} style={styles.section}>
-              <Text style={styles.catTitle}>{emoji[cat] || '🍽️'} {cat}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                <Ionicons name={catIcon[cat] || 'restaurant-outline'} size={17} color={Colors.primary} />
+                <Text style={[styles.catTitle, { marginBottom: 0 }]}>{cat}</Text>
+              </View>
               {filteredByMeal.filter(i => i.category === cat).map(item => (
                 <View
                   key={item.id}
                   style={[styles.card, isGuest && !item.is_available && styles.cardUnavailable]}
                 >
-                  <Text style={styles.cardEmoji}>{emoji[item.category] || '🍽️'}</Text>
+                  <Ionicons name={catIcon[item.category] || 'restaurant-outline'} size={24} color={Colors.primary} />
                   <View style={styles.cardInfo}>
                     <Text style={styles.itemName}>{item.name}</Text>
                     <Text style={styles.price}>₹{item.price}</Text>
@@ -472,7 +475,7 @@ export default function MenuScreen({ navigation, route }) {
             <View style={[styles.modalHeader, { paddingTop: insets.top + 16 }]}>
               <Text style={styles.modalTitle}>Your Cart</Text>
               <TouchableOpacity onPress={() => setShowCart(false)}>
-                <Text style={styles.closeBtn}>✕</Text>
+                <Ionicons name="close" size={22} color={Colors.subtext} />
               </TouchableOpacity>
             </View>
 
@@ -515,7 +518,7 @@ export default function MenuScreen({ navigation, route }) {
                       useWallet && walletAvailable >= total && styles.walletCheckboxActive,
                       walletAvailable < total && { opacity: 0.5 },
                     ]}>
-                      {useWallet && walletAvailable >= total ? <Text style={styles.walletCheck}>✓</Text> : null}
+                      {useWallet && walletAvailable >= total ? <Ionicons name="checkmark" size={14} color={Colors.white} /> : null}
                     </View>
                     <Text style={[styles.walletPayText, walletAvailable < total && { color: Colors.subtext }]}>
                       Pay with Wallet (₹{walletAvailable.toFixed(2)} available)
@@ -531,7 +534,10 @@ export default function MenuScreen({ navigation, route }) {
 
               {slots.length > 0 && (
                 <View style={styles.slotSection}>
-                  <Text style={styles.slotTitle}>🕐 Select Pickup Slot</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                    <Ionicons name="time-outline" size={16} color={Colors.primary} />
+                    <Text style={[styles.slotTitle, { marginBottom: 0 }]}>Select Pickup Slot</Text>
+                  </View>
                   <View style={styles.slotGrid}>
                     {slots.map(slot => (
                       <TouchableOpacity

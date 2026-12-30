@@ -255,9 +255,11 @@ export default function ProfileScreen({ navigation }) {
                         key={star}
                         style={styles.starBtn}
                         onPress={() => setFbRating(star)}>
-                        <Text style={[styles.starIcon, star <= fbRating && styles.starIconActive]}>
-                          ★
-                        </Text>
+                        <Ionicons
+                          name={star <= fbRating ? 'star' : 'star-outline'}
+                          size={26}
+                          color={star <= fbRating ? '#f59e0b' : Colors.light}
+                        />
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -297,7 +299,7 @@ export default function ProfileScreen({ navigation }) {
                         <View key={item.id} style={styles.historyCard}>
                           <View style={styles.historyHeader}>
                             <Text style={styles.historyStars}>
-                              {'★'.repeat(item.rating)}{'☆'.repeat(Math.max(0, 5 - item.rating))}
+                              {`${item.rating}/5`}
                             </Text>
                             <Text style={styles.historyDate}>
                               {new Date(item.created_at).toLocaleDateString('en-IN', {

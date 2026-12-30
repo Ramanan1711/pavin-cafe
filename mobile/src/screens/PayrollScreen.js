@@ -18,6 +18,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import QRCode from 'react-native-qrcode-svg';
 import * as Print from 'expo-print';
 import API from '../api';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../colors';
 import AdminShell from '../components/AdminShell';
 import AppIcon from '../components/AppIcon';
@@ -1178,7 +1179,7 @@ export default function PayrollScreen({ navigation }) {
                       <TextInput style={[styles.input, { flex: 1 }]} placeholder="Out (10:00)" value={b.break_out_time} onChangeText={(v) => updateBreakRow(idx, 'break_out_time', v)} />
                       <TextInput style={[styles.input, { flex: 1 }]} placeholder="In (10:20)" value={b.break_in_time} onChangeText={(v) => updateBreakRow(idx, 'break_in_time', v)} />
                       <TouchableOpacity onPress={() => removeBreakRow(idx)} style={styles.delIconBtn}>
-                        <Text style={{ color: '#b91c1c', fontWeight: '700' }}>✕</Text>
+                        <Ionicons name="close" size={18} color="#b91c1c" />
                       </TouchableOpacity>
                     </View>
                   ))}
@@ -1288,7 +1289,10 @@ export default function PayrollScreen({ navigation }) {
           <View style={[styles.camHeader, { paddingTop: insets.top + 12 }]}>
             <Text style={styles.camTitle}>Scan Staff ID ({SCAN_ACTIONS.find((a) => a.id === scanAction)?.label})</Text>
             <TouchableOpacity style={styles.camCloseBtn} onPress={() => setCameraOpen(false)}>
-              <Text style={styles.camCloseText}>✕ Close</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Ionicons name="close" size={16} color={Colors.white} />
+                <Text style={styles.camCloseText}>Close</Text>
+              </View>
             </TouchableOpacity>
           </View>
           <CameraView

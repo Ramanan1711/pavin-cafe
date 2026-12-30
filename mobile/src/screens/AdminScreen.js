@@ -326,14 +326,14 @@ export default function AdminScreen({ navigation }) {
               style={[styles.fbToggleBtn, fbType === 'order' && styles.fbToggleBtnActive]}
               onPress={() => setFbType('order')}>
               <Text style={[styles.fbToggleText, fbType === 'order' && styles.fbToggleTextActive]}>
-                🧾 Order Feedback
+                Order Feedback
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.fbToggleBtn, fbType === 'subsidy' && styles.fbToggleBtnActive]}
               onPress={() => setFbType('subsidy')}>
               <Text style={[styles.fbToggleText, fbType === 'subsidy' && styles.fbToggleTextActive]}>
-                ⭐ Subsidy Feedback
+                Subsidy Feedback
               </Text>
             </TouchableOpacity>
           </View>
@@ -345,7 +345,7 @@ export default function AdminScreen({ navigation }) {
                 style={[styles.catChip, fbRating === r && styles.catChipActive]}
                 onPress={() => setFbRating(r)}>
                 <Text style={[styles.catChipText, fbRating === r && styles.catChipTextActive]}>
-                  {r ? `${r} ★` : 'All Ratings'}
+                  {r ? `${r}/5` : 'All Ratings'}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -380,7 +380,10 @@ export default function AdminScreen({ navigation }) {
           ) : (
             <>
               <View style={styles.feedbackSummaryCard}>
-                <Text style={styles.feedbackAvg}>⭐ {feedbackSummary.averageRating.toFixed(1)}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                  <Ionicons name="star" size={20} color="#f59e0b" />
+                  <Text style={styles.feedbackAvg}>{feedbackSummary.averageRating.toFixed(1)}</Text>
+                </View>
                 <Text style={styles.feedbackTotal}>{feedbackSummary.totalCount} review{feedbackSummary.totalCount === 1 ? '' : 's'}</Text>
               </View>
               {[5, 4, 3, 2, 1].map((star) => {
@@ -388,7 +391,7 @@ export default function AdminScreen({ navigation }) {
                 const pct = feedbackSummary.totalCount ? (count / feedbackSummary.totalCount) * 100 : 0;
                 return (
                   <View key={star} style={styles.peakRow}>
-                    <Text style={styles.peakHour}>{star} ★</Text>
+                    <Text style={styles.peakHour}>{star}/5</Text>
                     <View style={styles.peakBarBg}>
                       <View style={[styles.peakBar, { width: `${pct}%` }]} />
                     </View>
@@ -416,7 +419,7 @@ export default function AdminScreen({ navigation }) {
                           <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
                         </TouchableOpacity>
                       )}
-                      <Text style={styles.feedbackStars}>{'⭐'.repeat(f.rating)}</Text>
+                      <Text style={styles.feedbackStars}>{`${f.rating}/5`}</Text>
                     </View>
                     <Text style={styles.customerName}>{f.customer_name}</Text>
                     {f.comment ? <Text style={styles.menuItemCat}>{f.comment}</Text> : null}
@@ -482,7 +485,7 @@ export default function AdminScreen({ navigation }) {
                 </View>
 
                 <View style={styles.fbRatingBox}>
-                  <Text style={styles.feedbackStars}>{'⭐'.repeat(selectedFeedback.rating)}</Text>
+                  <Text style={styles.feedbackStars}>{`${selectedFeedback.rating}/5`}</Text>
                   {selectedFeedback.comment ? (
                     <Text style={styles.fbCommentText}>“{selectedFeedback.comment}”</Text>
                   ) : null}
