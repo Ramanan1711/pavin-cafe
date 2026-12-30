@@ -22,6 +22,7 @@ import { Colors } from '../colors';
 import AdminShell from '../components/AdminShell';
 import AppIcon from '../components/AppIcon';
 import ActionMenuModal, { KebabButton } from '../components/ActionMenu';
+import { getUser, canAccessSubPage } from '../session';
 
 const DEPARTMENTS = [
   'Chef',
@@ -131,6 +132,19 @@ const otBadgeStyle = (status) => {
 export default function PayrollScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState('staff');
+  const [sessionUser, setSessionUser] = useState({ role: 'admin', is_super_admin: true });
+  const PAY_SUB_MAP = { staff: 'employees', attendance: 'attendance', advances: 'advances', monthly: 'salary' };
+  const canTab = (id) => canAccessSubPage(sessionUser, '/payroll', PAY_SUB_MAP[id] || id);
+  const canReviewOt = canAccessSubPage(sessionUser, '/payroll', 'ot');
+
+  useEffect(() => {
+    getUser().then((u) => {
+      if (!u?.id) return;
+      setSessionUser(u);
+      const first = TABS.find((t) => canAccessSubPage(u, '/payroll', PAY_SUB_MAP[t.id] || t.id));
+      if (first) setTab(first.id);
+    });
+  }, []);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -626,7 +640,7 @@ export default function PayrollScreen({ navigation }) {
 
         {/* ── Tab Bar ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll} contentContainerStyle={styles.tabRow}>
-          {TABS.map((t) => {
+          {TABS.filter((t) => canTab(t.id)).map((t) => {
             const active = tab === t.id;
             return (
               <TouchableOpacity
@@ -845,7 +859,7 @@ export default function PayrollScreen({ navigation }) {
                                 </View>
                               </View>
                               <View style={{ flexDirection: 'row', gap: 8 }}>
-                                {Number(row.ot_hours || 0) > 0 && (
+                                {canReviewOt && Number(row.ot_hours || 0) > 0 && (
                                   <TouchableOpacity style={styles.miniBtn} onPress={() => openOtReview(row)}>
                                     <Text style={styles.miniBtnText}>Review OT</Text>
                                   </TouchableOpacity>

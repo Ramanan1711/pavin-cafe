@@ -22,6 +22,7 @@ import { Colors } from '../colors';
 import { shareExcelSheets } from '../utils/excel';
 import AdminShell from '../components/AdminShell';
 import ActionMenuModal, { KebabButton } from '../components/ActionMenu';
+import { getUser, canAccessSubPage } from '../session';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL_MONTHS = [
@@ -114,6 +115,23 @@ export default function MealPlansAdminScreen({ navigation }) {
   const [floors, setFloors] = useState([]);
   const [floorsLoading, setFloorsLoading] = useState(false);
   const [floorForm, setFloorForm] = useState(null); // null | { id, name, sort_order }
+  const [sessionUser, setSessionUser] = useState({ role: 'admin', is_super_admin: true });
+  const canSub = (subId) => canAccessSubPage(sessionUser, '/meal-plans', subId);
+
+  useEffect(() => {
+    getUser().then((u) => {
+      if (!u?.id) return;
+      setSessionUser(u);
+      const map = [
+        { key: 'plans', sub: 'active' },
+        { key: 'reports', sub: 'reports' },
+        { key: 'floors', sub: 'floors' },
+        { key: 'wallets', sub: 'wallet' },
+      ];
+      const first = map.find((m) => canAccessSubPage(u, '/meal-plans', m.sub));
+      if (first) setTab(first.key);
+    });
+  }, []);
 
   // Wallets tab
   const [wallets, setWallets] = useState([]);
@@ -556,20 +574,20 @@ export default function MealPlansAdminScreen({ navigation }) {
       activeRoute="MealPlansAdmin"
       title="Meal Plans"
       subtitle="Plans, Floors, Wallets & Reports"
-      headerRight={(
+      headerRight={canSub('create') ? (
         <TouchableOpacity style={[styles.newPlanBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={openCreatePlan}>
           <Ionicons name="add" size={16} color={Colors.white} />
           <Text style={styles.newPlanBtnText}>Plan</Text>
         </TouchableOpacity>
-      )}>
+      ) : null}>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs} contentContainerStyle={{ flexGrow: 1 }}>
         {[
-          { key: 'plans', label: `Plans (${plans.length})` },
-          { key: 'reports', label: 'Reports' },
-          { key: 'floors', label: 'Floors' },
-          { key: 'wallets', label: 'Wallets' },
-        ].map((t) => (
+          { key: 'plans', sub: 'active', label: `Plans (${plans.length})` },
+          { key: 'reports', sub: 'reports', label: 'Reports' },
+          { key: 'floors', sub: 'floors', label: 'Floors' },
+          { key: 'wallets', sub: 'wallet', label: 'Wallets' },
+        ].filter((t) => canSub(t.sub)).map((t) => (
           <TouchableOpacity key={t.key} style={tab === t.key ? styles.activeTab : styles.tab} onPress={() => setTab(t.key)}>
             <Text style={tab === t.key ? styles.activeTabText : styles.tabText}>{t.label}</Text>
           </TouchableOpacity>

@@ -19,6 +19,7 @@ import { Colors } from '../colors';
 import AdminShell from '../components/AdminShell';
 import AppIcon from '../components/AppIcon';
 import ActionMenuModal, { KebabButton } from '../components/ActionMenu';
+import { getUser, canAccessSubPage } from '../session';
 
 const CATEGORIES = ['Meat', 'Grocery', 'Vegetables', 'Dairy', 'Spices', 'Beverages', 'Packaging', 'Other'];
 const UNITS = ['kg', 'g', 'L', 'ml', 'pcs', 'pkt', 'box', 'bag'];
@@ -97,6 +98,17 @@ const catBadgeColors = (cat) => {
 export default function InventoryScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState('stock');
+  const [sessionUser, setSessionUser] = useState({ role: 'admin', is_super_admin: true });
+  const canTab = (id) => canAccessSubPage(sessionUser, '/inventory', id);
+
+  useEffect(() => {
+    getUser().then((u) => {
+      if (!u?.id) return;
+      setSessionUser(u);
+      const first = TABS.find((t) => canAccessSubPage(u, '/inventory', t.id));
+      if (first) setTab(first.id);
+    });
+  }, []);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -454,7 +466,7 @@ export default function InventoryScreen({ navigation }) {
 
         {/* ── Tabs ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
-          {TABS.map((t) => {
+          {TABS.filter((t) => canTab(t.id)).map((t) => {
             const active = tab === t.id;
             return (
               <TouchableOpacity

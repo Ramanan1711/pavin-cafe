@@ -9,6 +9,7 @@ import API from '../api';
 import { Colors } from '../colors';
 import AdminShell from '../components/AdminShell';
 import ActionMenuModal, { KebabButton } from '../components/ActionMenu';
+import { getUser, canAccessSubPage } from '../session';
 
 const emptyItemForm = { id: null, name: '', description: '', price: '', category: '' };
 
@@ -17,6 +18,18 @@ export default function AdminScreen({ navigation }) {
   const [menuItems, setMenuItems] = useState([]);
   const [orders, setOrders] = useState([]);
   const [tab, setTab] = useState('menu');
+  const [sessionUser, setSessionUser] = useState({ role: 'admin', is_super_admin: true });
+  const canTab = (id) => canAccessSubPage(sessionUser, '/admin', id);
+
+  useEffect(() => {
+    getUser().then((u) => {
+      if (!u?.id) return;
+      setSessionUser(u);
+      const order = ['menu', 'orders', 'feedback'];
+      const firstAllowed = order.find((t) => canAccessSubPage(u, '/admin', t));
+      if (firstAllowed) setTab(firstAllowed);
+    });
+  }, []);
 
   // Menu search / category filter
   const [menuSearch, setMenuSearch] = useState('');
@@ -202,15 +215,21 @@ export default function AdminScreen({ navigation }) {
       subtitle="Menu, Orders & Feedback">
 
       <View style={styles.tabs}>
-        <TouchableOpacity style={tab === 'menu' ? styles.activeTab : styles.tab} onPress={() => setTab('menu')}>
-          <Text style={tab === 'menu' ? styles.activeTabText : styles.tabText}>Menu</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={tab === 'orders' ? styles.activeTab : styles.tab} onPress={() => setTab('orders')}>
-          <Text style={tab === 'orders' ? styles.activeTabText : styles.tabText}>Orders</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={tab === 'feedback' ? styles.activeTab : styles.tab} onPress={() => setTab('feedback')}>
-          <Text style={tab === 'feedback' ? styles.activeTabText : styles.tabText}>Feedback</Text>
-        </TouchableOpacity>
+        {canTab('menu') && (
+          <TouchableOpacity style={tab === 'menu' ? styles.activeTab : styles.tab} onPress={() => setTab('menu')}>
+            <Text style={tab === 'menu' ? styles.activeTabText : styles.tabText}>Menu</Text>
+          </TouchableOpacity>
+        )}
+        {canTab('orders') && (
+          <TouchableOpacity style={tab === 'orders' ? styles.activeTab : styles.tab} onPress={() => setTab('orders')}>
+            <Text style={tab === 'orders' ? styles.activeTabText : styles.tabText}>Orders</Text>
+          </TouchableOpacity>
+        )}
+        {canTab('feedback') && (
+          <TouchableOpacity style={tab === 'feedback' ? styles.activeTab : styles.tab} onPress={() => setTab('feedback')}>
+            <Text style={tab === 'feedback' ? styles.activeTabText : styles.tabText}>Feedback</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {tab === 'menu' && (

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,50 +8,64 @@ import {
   ScrollView,
   Image,
   StatusBar,
+  AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import API from '../api';
 import { Colors } from '../colors';
-import { clearSession, getUser, isSuperAdminUser } from '../session';
+import {
+  clearSession,
+  getUser,
+  getToken,
+  updateCachedUser,
+  isSuperAdminUser,
+  canAccessAdminPage,
+  firstAllowedAdminRoute,
+} from '../session';
 
 const NAV_SECTIONS = [
   {
     title: 'Overview & Orders',
     items: [
-      { route: 'Admin', label: 'Admin Dashboard', icon: 'grid-outline' },
-      { route: 'AdminOrders', label: 'Admin Orders', icon: 'briefcase-outline' },
-      { route: 'Billing', label: 'Counter Billing', icon: 'receipt-outline' },
-      { route: 'Reports', label: 'Reports & Analytics', icon: 'bar-chart-outline' },
+      { route: 'Admin', pagePath: '/admin', label: 'Admin Dashboard', icon: 'grid-outline' },
+      { route: 'AdminOrders', pagePath: '/admin-orders', label: 'Admin Orders', icon: 'briefcase-outline' },
+      { route: 'Billing', pagePath: '/billing', label: 'Counter Billing', icon: 'receipt-outline' },
+      { route: 'Reports', pagePath: '/admin:reports', label: 'Reports & Analytics', icon: 'bar-chart-outline' },
     ],
   },
   {
     title: 'Subsidy & Pre-orders',
     items: [
-      { route: 'MealPlansAdmin', label: 'Meal Plans', icon: 'restaurant-outline' },
-      { route: 'PreorderAdmin', label: 'Pre-order Groups', icon: 'cube-outline' },
-      { route: 'SlotManagement', label: 'Pickup Slots', icon: 'time-outline' },
+      { route: 'MealPlansAdmin', pagePath: '/meal-plans', label: 'Meal Plans', icon: 'restaurant-outline' },
+      { route: 'PreorderAdmin', pagePath: '/preorder-groups', label: 'Pre-order Groups', icon: 'cube-outline' },
+      { route: 'SlotManagement', pagePath: '/slots', label: 'Pickup Slots', icon: 'time-outline' },
     ],
   },
   {
     title: 'Operations',
     items: [
-      { route: 'Kitchen', label: 'Kitchen Display', icon: 'flame-outline' },
-      { route: 'MealPlanKitchen', label: 'Meal Plan Scan', icon: 'qr-code-outline' },
-      { route: 'TVDisplay', label: 'TV Status Board', icon: 'tv-outline' },
+      { route: 'Kitchen', pagePath: '/kitchen', label: 'Kitchen Display', icon: 'flame-outline' },
+      { route: 'MealPlanKitchen', pagePath: '/meal-plan-kitchen', label: 'Meal Plan Scan', icon: 'qr-code-outline' },
+      { route: 'TVDisplay', pagePath: '/tv', label: 'TV Status Board', icon: 'tv-outline' },
     ],
   },
   {
     title: 'Catalog & Users',
     items: [
-      { route: 'QuantityControl', label: 'Quantity Control', icon: 'layers-outline' },
-      { route: 'Customers', label: 'Customers', icon: 'people-outline' },
-      { route: 'AdminTickets', label: 'Support Tickets', icon: 'chatbubbles-outline' },
-      { route: 'RoleManagement', label: 'Role Management', icon: 'shield-checkmark-outline' },
-      { route: 'Inventory', label: 'Inventory', icon: 'clipboard-outline' },
-      { route: 'Payroll', label: 'Payroll', icon: 'wallet-outline' },
+      { route: 'QuantityControl', pagePath: '/quantity-control', label: 'Quantity Control', icon: 'layers-outline' },
+      { route: 'Customers', pagePath: '/customers', label: 'Customers', icon: 'people-outline' },
+      { route: 'AdminTickets', pagePath: '/admin-tickets', label: 'Support Tickets', icon: 'chatbubbles-outline' },
+      { route: 'RoleManagement', pagePath: '/roles', label: 'Role Management', icon: 'shield-checkmark-outline', superAdminOnly: true },
+      { route: 'Inventory', pagePath: '/inventory', label: 'Inventory', icon: 'clipboard-outline' },
+      { route: 'Payroll', pagePath: '/payroll', label: 'Payroll', icon: 'wallet-outline' },
     ],
   },
 ];
+
+const ROUTE_TO_PAGE = Object.fromEntries(
+  NAV_SECTIONS.flatMap((s) => s.items.map((i) => [i.route, i.pagePath]))
+);
 
 /**
  * Shared Sorgavasal Admin Header + Slide-over Sidebar Drawer.
@@ -68,18 +82,52 @@ export default function AdminShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [user, setUser] = useState({});
 
+  const lastMeSyncRef = useRef(0);
+
   useEffect(() => {
     getUser().then((u) => setUser(u || {}));
   }, []);
 
+  // Live permission sync via GET /api/auth/me (throttled 15s) so revoked/granted
+  // pages apply immediately on mobile without requiring manual re-login.
+  useEffect(() => {
+    const syncPermissions = async () => {
+      const token = await getToken();
+      if (!token) return;
+      const now = Date.now();
+      if (now - lastMeSyncRef.current < 15000) return;
+      lastMeSyncRef.current = now;
+      try {
+        const res = await API.get('/auth/me');
+        const fresh = res.data;
+        if (!fresh || !fresh.id) return;
+        await updateCachedUser(fresh);
+        setUser(fresh);
+        if (fresh.role === 'admin' && !isSuperAdminUser(fresh)) {
+          const currentPage = ROUTE_TO_PAGE[activeRoute];
+          if (currentPage && !canAccessAdminPage(fresh, currentPage)) {
+            navigation.replace(firstAllowedAdminRoute(fresh));
+          }
+        }
+      } catch {}
+    };
+    syncPermissions();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') syncPermissions();
+    });
+    return () => sub.remove();
+  }, [activeRoute, navigation]);
+
   const isSuperAdmin = isSuperAdminUser(user);
   const visibleSections = isSuperAdmin
     ? NAV_SECTIONS
-    : [{
-        title: 'Orders',
-        items: [{ route: 'AdminOrders', label: 'Admin Orders', icon: 'briefcase-outline' }],
-      }];
-  const homeRoute = isSuperAdmin ? 'Admin' : 'AdminOrders';
+    : NAV_SECTIONS
+        .map((sec) => ({
+          ...sec,
+          items: sec.items.filter((it) => !it.superAdminOnly && canAccessAdminPage(user, it.pagePath)),
+        }))
+        .filter((sec) => sec.items.length > 0);
+  const homeRoute = firstAllowedAdminRoute(user);
 
   const go = (route) => {
     setDrawerOpen(false);

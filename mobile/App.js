@@ -43,9 +43,9 @@ import MealPlanScreen from './src/screens/MealPlanScreen';
 import Toast from 'react-native-toast-message';
 
 const SuperAdminOnly = (Screen) => withRoleGate(Screen, ['admin'], { superAdminOnly: true });
-const AdminOrderOnly = (Screen) => withRoleGate(Screen, ['admin']);
-const StaffOnly = (Screen) => withRoleGate(Screen, ['admin', 'kitchen'], { allowRegularAdmin: false });
-const TvOnly = (Screen) => withRoleGate(Screen, ['admin', 'tv', 'kitchen'], { allowRegularAdmin: false });
+const AdminPage = (Screen, requiredPage) => withRoleGate(Screen, ['admin'], { requiredPage });
+const StaffOnly = (Screen, requiredPage = null) => withRoleGate(Screen, ['admin', 'kitchen'], { allowRegularAdmin: false, requiredPage });
+const TvOnly = (Screen) => withRoleGate(Screen, ['admin', 'tv', 'kitchen'], { allowRegularAdmin: false, requiredPage: '/tv' });
 const CustomerOnly = (Screen) => withRoleGate(Screen, ['customer'], { allowRegularAdmin: false });
 
 const Stack = createNativeStackNavigator();
@@ -146,25 +146,25 @@ export default function App() {
             <Stack.Screen name="Menu" component={CustomerOnly(MenuScreen)} />
             <Stack.Screen name="Orders" component={CustomerOnly(OrdersScreen)} />
             <Stack.Screen name="Profile" component={CustomerOnly(ProfileScreen)} />
-            <Stack.Screen name="Kitchen" component={StaffOnly(KitchenScreen)} />
-            <Stack.Screen name="MealPlanKitchen" component={StaffOnly(MealPlanKitchenScreen)} />
-            <Stack.Screen name="Admin" component={SuperAdminOnly(AdminScreen)} />
-            <Stack.Screen name="AdminOrders" component={AdminOrderOnly(AdminOrdersScreen)} />
-            <Stack.Screen name="MealPlansAdmin" component={SuperAdminOnly(MealPlansAdminScreen)} />
-            <Stack.Screen name="Billing" component={SuperAdminOnly(BillingScreen)} />
-            <Stack.Screen name="SlotManagement" component={SuperAdminOnly(SlotManagementScreen)} />
-            <Stack.Screen name="Reports" component={SuperAdminOnly(ReportsScreen)} />
+            <Stack.Screen name="Kitchen" component={StaffOnly(KitchenScreen, '/kitchen')} />
+            <Stack.Screen name="MealPlanKitchen" component={StaffOnly(MealPlanKitchenScreen, '/meal-plan-kitchen')} />
+            <Stack.Screen name="Admin" component={AdminPage(AdminScreen, '/admin')} />
+            <Stack.Screen name="AdminOrders" component={AdminPage(AdminOrdersScreen, '/admin-orders')} />
+            <Stack.Screen name="MealPlansAdmin" component={AdminPage(MealPlansAdminScreen, '/meal-plans')} />
+            <Stack.Screen name="Billing" component={AdminPage(BillingScreen, '/billing')} />
+            <Stack.Screen name="SlotManagement" component={AdminPage(SlotManagementScreen, '/slots')} />
+            <Stack.Screen name="Reports" component={AdminPage(ReportsScreen, '/admin:reports')} />
             <Stack.Screen name="Preorder" component={CustomerOnly(PreorderScreen)} />
-            <Stack.Screen name="Customers" component={SuperAdminOnly(CustomersScreen)} />
-            <Stack.Screen name="PreorderAdmin" component={SuperAdminOnly(PreorderAdminScreen)} />
-            <Stack.Screen name="QuantityControl" component={SuperAdminOnly(QuantityControlScreen)} />
+            <Stack.Screen name="Customers" component={AdminPage(CustomersScreen, '/customers')} />
+            <Stack.Screen name="PreorderAdmin" component={AdminPage(PreorderAdminScreen, '/preorder-groups')} />
+            <Stack.Screen name="QuantityControl" component={AdminPage(QuantityControlScreen, '/quantity-control')} />
             <Stack.Screen name="TVDisplay" component={TvOnly(TVDisplayScreen)} />
             <Stack.Screen name="MealPlan" component={CustomerOnly(MealPlanScreen)} />
             <Stack.Screen name="SupportTickets" component={CustomerOnly(SupportTicketsScreen)} />
-            <Stack.Screen name="AdminTickets" component={SuperAdminOnly(AdminTicketsScreen)} />
+            <Stack.Screen name="AdminTickets" component={AdminPage(AdminTicketsScreen, '/admin-tickets')} />
             <Stack.Screen name="RoleManagement" component={SuperAdminOnly(RoleManagementScreen)} />
-            <Stack.Screen name="Inventory" component={SuperAdminOnly(InventoryScreen)} />
-            <Stack.Screen name="Payroll" component={SuperAdminOnly(PayrollScreen)} />
+            <Stack.Screen name="Inventory" component={AdminPage(InventoryScreen, '/inventory')} />
+            <Stack.Screen name="Payroll" component={AdminPage(PayrollScreen, '/payroll')} />
             <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
           </Stack.Navigator>
         </NavigationContainer>
