@@ -190,7 +190,7 @@ export default function MealPlanKitchenScreen({ navigation }) {
                     { backgroundColor: result.type === 'warning' ? Colors.warning : Colors.error },
                   ]}>
                   <Text style={styles.resultBadgeText}>
-                    {result.type === 'warning' ? '⚠️ Already Collected' : '❌ Error'}
+                    {result.type === 'warning' ? 'Already Collected' : 'Error'}
                   </Text>
                 </View>
                 <Text style={styles.resultMessage}>{result.message}</Text>
@@ -208,7 +208,7 @@ export default function MealPlanKitchenScreen({ navigation }) {
               style={[styles.hidPill, hidFocused ? styles.hidPillReady : styles.hidPillIdle]}
               onPress={() => hidInputRef.current?.focus()}>
               <Text style={[styles.hidPillText, { color: hidFocused ? '#4caf50' : '#ff9800' }]}>
-                {hidFocused ? '🔍 USB / BT Scanner Ready' : '⌨️ Tap to arm USB / BT Scanner'}
+                {hidFocused ? 'USB / BT Scanner Ready' : 'Tap to arm USB / BT Scanner'}
               </Text>
               <TextInput
                 ref={hidInputRef}
@@ -244,7 +244,10 @@ export default function MealPlanKitchenScreen({ navigation }) {
               <Text style={styles.scannerTitle}>Scan Meal QR</Text>
             </View>
             <TouchableOpacity style={styles.closeScanBtn} onPress={() => setShowCamera(false)}>
-              <Text style={styles.closeScanText}>✕ Close</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Ionicons name="close" size={16} color={Colors.white} />
+                <Text style={styles.closeScanText}>Close</Text>
+              </View>
             </TouchableOpacity>
           </View>
           <CameraView

@@ -123,7 +123,7 @@ export default function AdminOrdersScreen({ navigation }) {
         notes: notes.trim(),
         items: selectedItems.map((i) => ({ menu_item_id: i.id, quantity: i.quantity })),
       });
-      Alert.alert('Order Created ✅', `Bill #${res.data.order.bill_number} created!`);
+      Alert.alert('Order Created', `Bill #${res.data.order.bill_number} created!`);
       setQrOrder({ ...res.data.order, items: res.data.items });
       setClientName('');
       setMemberName('');
@@ -387,7 +387,10 @@ export default function AdminOrdersScreen({ navigation }) {
       <Modal visible={!!qrOrder} animationType="slide" transparent onRequestClose={() => setQrOrder(null)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>📱 Admin Order QR</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <Ionicons name="qr-code-outline" size={20} color={Colors.primary} />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>Admin Order QR</Text>
+            </View>
             {!!qrOrder && (
               <>
                 <Text style={styles.modalSub}>Bill #{qrOrder.bill_number}</Text>

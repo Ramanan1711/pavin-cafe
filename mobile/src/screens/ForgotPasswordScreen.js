@@ -90,7 +90,10 @@ export default function ForgotPasswordScreen({ navigation }) {
       tagline="Enter your registered email to receive a 6-digit verification code.">
       {error ? (
         <View style={authStyles.errorBox}>
-          <Text style={authStyles.errorText}>⚠️ {error}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="warning-outline" size={16} color={Colors.error} />
+            <Text style={authStyles.errorText}>{error}</Text>
+          </View>
         </View>
       ) : null}
 

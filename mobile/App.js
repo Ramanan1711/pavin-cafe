@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   useFonts,
   PlusJakartaSans_400Regular,
@@ -73,7 +74,7 @@ class ErrorBoundary extends React.Component {
       return (
         <SafeAreaView style={styles.errorContainer}>
           <View style={styles.errorCard}>
-            <Text style={styles.errorIcon}>😕</Text>
+            <Ionicons name="alert-circle-outline" size={48} color={Colors.error} style={{ marginBottom: 12 }} />
             <Text style={styles.errorTitle}>Something went wrong</Text>
             <Text style={styles.errorMessage}>
               The app ran into an unexpected problem. Please try again, or restart the app.

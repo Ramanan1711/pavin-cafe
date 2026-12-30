@@ -455,7 +455,7 @@ export default function MealPlansAdminScreen({ navigation }) {
         amount: num,
         reason: adjustModal.reason.trim(),
       });
-      Alert.alert('Updated ✅', `New balance: ₹${Number(res.data.balance).toFixed(2)}`);
+      Alert.alert('Updated', `New balance: ₹${Number(res.data.balance).toFixed(2)}`);
       setWallets((prev) =>
         prev.map((w) => (w.user_id === adjustModal.user_id ? { ...w, balance: res.data.balance } : w))
       );
@@ -606,10 +606,14 @@ export default function MealPlansAdminScreen({ navigation }) {
               <View key={p.id} style={styles.card}>
                 <View style={styles.planTop}>
                   <View style={{ flex: 1, paddingRight: 10 }}>
-                    <Text style={styles.planName}>
-                      {p.meal_type === 'dinner' ? '🌙 ' : '🌞 '}
-                      {p.name}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Ionicons
+                        name={p.meal_type === 'dinner' ? 'moon-outline' : 'sunny-outline'}
+                        size={16}
+                        color={p.meal_type === 'dinner' ? Colors.medium : Colors.primary}
+                      />
+                      <Text style={styles.planName}>{p.name}</Text>
+                    </View>
                     <Text style={styles.planMeta}>
                       {fmtDate(p.start_date)} → {fmtDate(p.end_date)} · {p.total_days} days
                     </Text>
@@ -700,11 +704,13 @@ export default function MealPlansAdminScreen({ navigation }) {
             ) : (
               <>
                 <View style={styles.exportRow}>
-                  <TouchableOpacity style={[styles.pdfBtn, { flex: 1, marginBottom: 0 }]} onPress={shareReportPdf}>
-                    <Text style={styles.pdfBtnText}>📄 Export PDF</Text>
+                  <TouchableOpacity style={[styles.pdfBtn, { flex: 1, marginBottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]} onPress={shareReportPdf}>
+                    <Ionicons name="document-text-outline" size={16} color={Colors.white} />
+                    <Text style={styles.pdfBtnText}>Export PDF</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.excelBtn, { flex: 1 }]} onPress={shareReportExcel}>
-                    <Text style={styles.pdfBtnText}>📊 Export Excel</Text>
+                  <TouchableOpacity style={[styles.excelBtn, { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]} onPress={shareReportExcel}>
+                    <Ionicons name="stats-chart-outline" size={16} color={Colors.white} />
+                    <Text style={styles.pdfBtnText}>Export Excel</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -831,7 +837,10 @@ export default function MealPlansAdminScreen({ navigation }) {
                         reason: '',
                       })
                     }>
-                    <Text style={styles.smallBtnText}>💳 Adjust Wallet</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Ionicons name="card-outline" size={14} color={Colors.white} />
+                      <Text style={styles.smallBtnText}>Adjust Wallet</Text>
+                    </View>
                   </TouchableOpacity>
                 </View>
               ))
@@ -854,9 +863,16 @@ export default function MealPlansAdminScreen({ navigation }) {
                     key={mt}
                     style={[styles.subTabBtn, planForm.meal_type === mt && styles.subTabBtnActive]}
                     onPress={() => setPlanForm((f) => ({ ...f, meal_type: mt }))}>
-                    <Text style={[styles.subTabText, planForm.meal_type === mt && styles.subTabTextActive]}>
-                      {mt === 'dinner' ? '🌙 Dinner' : '🌞 Lunch'}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+                      <Ionicons
+                        name={mt === 'dinner' ? 'moon-outline' : 'sunny-outline'}
+                        size={14}
+                        color={planForm.meal_type === mt ? Colors.white : Colors.subtext}
+                      />
+                      <Text style={[styles.subTabText, planForm.meal_type === mt && styles.subTabTextActive]}>
+                        {mt === 'dinner' ? 'Dinner' : 'Lunch'}
+                      </Text>
+                    </View>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -943,7 +959,10 @@ export default function MealPlansAdminScreen({ navigation }) {
       <Modal visible={!!subsModalPlan} animationType="slide" transparent onRequestClose={() => setSubsModalPlan(null)}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={styles.modalTitle}>👥 {subsModalPlan?.name}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+              <Ionicons name="people-outline" size={20} color={Colors.primary} />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>{subsModalPlan?.name}</Text>
+            </View>
             <ScrollView style={{ maxHeight: 420 }}>
               {subsLoading ? (
                 <ActivityIndicator color={Colors.primary} style={{ marginVertical: 20 }} />
@@ -957,7 +976,10 @@ export default function MealPlansAdminScreen({ navigation }) {
                     <TouchableOpacity
                       style={[styles.smallBtn, { marginTop: 6, alignSelf: 'flex-start' }]}
                       onPress={() => openManageDays(sub)}>
-                      <Text style={styles.smallBtnText}>📅 Manage Days</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Ionicons name="calendar-outline" size={14} color={Colors.white} />
+                        <Text style={styles.smallBtnText}>Manage Days</Text>
+                      </View>
                     </TouchableOpacity>
                   </View>
                 ))
@@ -974,7 +996,10 @@ export default function MealPlansAdminScreen({ navigation }) {
       <Modal visible={!!manageDaysSub} animationType="slide" transparent onRequestClose={() => setManageDaysSub(null)}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={styles.modalTitle}>📅 {manageDaysSub?.subscriber_name}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+              <Ionicons name="calendar-outline" size={20} color={Colors.primary} />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>{manageDaysSub?.subscriber_name}</Text>
+            </View>
             <ScrollView style={{ maxHeight: 420 }}>
               {daysLoading ? (
                 <ActivityIndicator color={Colors.primary} style={{ marginVertical: 20 }} />
@@ -1031,7 +1056,10 @@ export default function MealPlansAdminScreen({ navigation }) {
       <Modal visible={!!adjustModal} animationType="slide" transparent onRequestClose={() => setAdjustModal(null)}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
-            <Text style={styles.modalTitle}>💳 Adjust Wallet — {adjustModal?.name}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <Ionicons name="card-outline" size={20} color={Colors.primary} />
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>Adjust Wallet — {adjustModal?.name}</Text>
+            </View>
             <Text style={styles.planMeta}>Current Balance: ₹{Number(adjustModal?.balance || 0).toFixed(2)}</Text>
             <View style={[styles.subTabsRow, { marginTop: 10 }]}>
               {['add', 'set'].map((mode) => (

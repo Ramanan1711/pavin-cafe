@@ -88,7 +88,10 @@ export default function SignupScreen({ navigation }) {
 
           {error ? (
             <View style={authStyles.errorBox}>
-              <Text style={authStyles.errorText}>⚠️ {error}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="warning-outline" size={16} color={Colors.error} />
+                <Text style={authStyles.errorText}>{error}</Text>
+              </View>
             </View>
           ) : null}
 
@@ -160,7 +163,10 @@ export default function SignupScreen({ navigation }) {
 
           {error ? (
             <View style={authStyles.errorBox}>
-              <Text style={authStyles.errorText}>⚠️ {error}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="warning-outline" size={16} color={Colors.error} />
+                <Text style={authStyles.errorText}>{error}</Text>
+              </View>
             </View>
           ) : null}
 

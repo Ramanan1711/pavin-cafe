@@ -49,7 +49,7 @@ export default function CustomersScreen({ navigation }) {
       </View>
 
       <View style={styles.searchBar}>
-        <Text style={styles.searchIcon}>🔍</Text>
+        <Ionicons name="search-outline" size={17} color={Colors.subtext} style={styles.searchIcon} />
         <TextInput
           style={styles.searchInput}
           placeholder="Search by name, email or phone..."

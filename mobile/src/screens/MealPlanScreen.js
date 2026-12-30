@@ -89,8 +89,9 @@ const SectionCard = ({ children, style }) => (
   <View style={[styles.card, style]}>{children}</View>
 );
 
-const Badge = ({ text, color }) => (
-  <View style={[styles.badge, { backgroundColor: color + '22', borderColor: color }]}>
+const Badge = ({ text, color, icon }) => (
+  <View style={[styles.badge, { backgroundColor: color + '22', borderColor: color, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+    {!!icon && <Ionicons name={icon} size={12} color={color} />}
     <Text style={[styles.badgeText, { color }]}>{text}</Text>
   </View>
 );
@@ -231,7 +232,7 @@ export default function MealPlanScreen({ navigation }) {
             razorpay_order_id: paymentData.razorpay_order_id,
             razorpay_signature: paymentData.razorpay_signature,
           });
-          Alert.alert('Success! 🎉', 'You have successfully subscribed to the meal plan.');
+          Alert.alert('Success', 'You have successfully subscribed to the meal plan.');
         } catch (payErr) {
           // There's no cancel endpoint for meal-plan subscriptions — a
           // stale pending one is auto-cleaned up by the backend the next
@@ -250,7 +251,7 @@ export default function MealPlanScreen({ navigation }) {
           return;
         }
       } else {
-        Alert.alert('Success! 🎉', 'You have successfully subscribed to the meal plan.');
+        Alert.alert('Success', 'You have successfully subscribed to the meal plan.');
       }
 
       setShowSubscribeModal(false);
@@ -313,7 +314,8 @@ export default function MealPlanScreen({ navigation }) {
             <View style={styles.planTitleRow}>
               <Text style={styles.planName}>{plan.name}</Text>
               <Badge
-                text={isDinner ? '🌙 Dinner' : '🌞 Lunch'}
+                icon={isDinner ? 'moon-outline' : 'sunny-outline'}
+                text={isDinner ? 'Dinner' : 'Lunch'}
                 color={isDinner ? Colors.medium : Colors.primary}
               />
             </View>
@@ -329,37 +331,49 @@ export default function MealPlanScreen({ navigation }) {
         {plan.description ? <Text style={styles.planDesc}>{plan.description}</Text> : null}
         <View style={styles.planMeta}>
           {!!plan.start_date && (
-            <Text style={styles.planMetaText}>📅 {fmtDate(plan.start_date)} → {fmtDate(plan.end_date)}</Text>
+            <View style={styles.inlineIconRow}>
+              <Ionicons name="calendar-outline" size={14} color={Colors.subtext} />
+              <Text style={styles.planMetaText}>{fmtDate(plan.start_date)} → {fmtDate(plan.end_date)}</Text>
+            </View>
           )}
           {!!deadline && (
-            <Text style={styles.planDeadlineText}>⏳ Subscribe by: {deadline}</Text>
+            <View style={styles.inlineIconRow}>
+              <Ionicons name="hourglass-outline" size={14} color={Colors.warning} />
+              <Text style={styles.planDeadlineText}>Subscribe by: {deadline}</Text>
+            </View>
           )}
         </View>
         <TouchableOpacity
-          style={[styles.subscribeBtn, alreadySubscribed && styles.subscribeBtnDisabled]}
+          style={[styles.subscribeBtn, styles.inlineIconCenter, alreadySubscribed && styles.subscribeBtnDisabled]}
           onPress={() => (!alreadySubscribed ? openSubscribeModal(plan) : null)}
           disabled={alreadySubscribed}
         >
-          <Text style={styles.subscribeBtnText}>{alreadySubscribed ? 'Subscribed ✅' : 'Subscribe Now'}</Text>
+          {alreadySubscribed && <Ionicons name="checkmark-circle-outline" size={17} color={Colors.white} />}
+          <Text style={styles.subscribeBtnText}>{alreadySubscribed ? 'Subscribed' : 'Subscribe Now'}</Text>
         </TouchableOpacity>
       </SectionCard>
     );
   };
 
   const renderMealDayCard = (m, isTomorrow) => {
-    const typeLabel = m.meal_type === 'dinner' ? '🌙 Dinner' : '🌞 Lunch';
+    const isDinner = m.meal_type === 'dinner';
+    const typeIcon = isDinner ? 'moon-outline' : 'sunny-outline';
+    const typeLabel = isDinner ? 'Dinner' : 'Lunch';
     const whenTitle = isTomorrow ? ' Tomorrow' : '';
-    const mealWord = m.meal_type === 'dinner' ? 'Dinner' : 'Meal';
+    const mealWord = isDinner ? 'Dinner' : 'Meal';
 
     if (m.status === 'pending' && m.can_opt_out) {
       const cutoffText = m.cutoff_label || fmtCutoffLabel(m.cutoff_time) || 'the cutoff time';
       const penaltyAmt = Number(m.penalty_amount || 0);
       return (
         <View key={m.id} style={[styles.mealSubCard, styles.mealCardPending]}>
-          <Text style={[styles.mealCardHeading, { color: Colors.warning }]}>
-            {typeLabel}{whenTitle} — Opt out by {cutoffText}
-          </Text>
-          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+          <View style={styles.inlineIconRow}>
+            <Ionicons name={typeIcon} size={15} color={Colors.warning} />
+            <Text style={[styles.mealCardHeading, { color: Colors.warning, marginBottom: 0 }]}>
+              {typeLabel}{whenTitle} — Opt out by {cutoffText}
+            </Text>
+          </View>
+          <Text style={[styles.todayMealName, { marginTop: 6 }]}>{m.plan_name}</Text>
           <Text style={styles.mealCardDate}>{fmtDate(m.date)}</Text>
           {penaltyAmt > 0 && (
             <View style={styles.penaltyStrip}>
@@ -369,10 +383,11 @@ export default function MealPlanScreen({ navigation }) {
             </View>
           )}
           <TouchableOpacity
-            style={styles.optOutBtn}
+            style={[styles.optOutBtn, styles.inlineIconCenter]}
             onPress={() => handleOptOut(m.id, isTomorrow, m.meal_type)}>
+            <Ionicons name="play-skip-forward-outline" size={15} color={Colors.warning} />
             <Text style={styles.optOutBtnText}>
-              {`⏭️ Opt Out ${isTomorrow ? "Tomorrow's" : "Today's"} ${mealWord} (No Deduction)`}
+              {`Opt Out ${isTomorrow ? "Tomorrow's" : "Today's"} ${mealWord} (No Deduction)`}
             </Text>
           </TouchableOpacity>
         </View>
@@ -384,10 +399,13 @@ export default function MealPlanScreen({ navigation }) {
       const nsTotal = Number(m.no_show_total ?? todayMeal?.no_show_total ?? 0);
       return (
         <View key={m.id} style={[styles.mealSubCard, styles.mealCardError]}>
-          <Text style={[styles.mealCardHeading, { color: Colors.error }]}>
-            {typeLabel} — ⚠️ Insufficient Wallet Balance
-          </Text>
-          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+          <View style={styles.inlineIconRow}>
+            <Ionicons name="warning-outline" size={15} color={Colors.error} />
+            <Text style={[styles.mealCardHeading, { color: Colors.error, marginBottom: 0 }]}>
+              {typeLabel} — Insufficient Wallet Balance
+            </Text>
+          </View>
+          <Text style={[styles.todayMealName, { marginTop: 6 }]}>{m.plan_name}</Text>
           <Text style={styles.mealCardDate}>
             Wallet: {fmt(m.wallet_balance ?? 0)} · Meal price: {fmt(m.meal_price ?? 0)}
           </Text>
@@ -414,9 +432,12 @@ export default function MealPlanScreen({ navigation }) {
       const qrValue = JSON.stringify({ token: m.qr_token, date: m.date });
       return (
         <View key={m.id} style={[styles.mealSubCard, styles.mealCardConfirmed]}>
-          <Text style={[styles.mealCardHeading, { color: Colors.success }]}>
-            {typeLabel} — ✅ Confirmed — Show QR to collect
-          </Text>
+          <View style={styles.inlineIconRow}>
+            <Ionicons name="checkmark-circle-outline" size={15} color={Colors.success} />
+            <Text style={[styles.mealCardHeading, { color: Colors.success, marginBottom: 0 }]}>
+              {typeLabel} — Confirmed — Show QR to collect
+            </Text>
+          </View>
           <View style={styles.qrContainer}>
             <View style={styles.qrBox}>
               <QRCode value={qrValue} size={185} color={Colors.dark} backgroundColor="#ffffff" />
@@ -431,10 +452,13 @@ export default function MealPlanScreen({ navigation }) {
     if ((m.status === 'pending' && !m.can_opt_out) || (isTomorrow && m.status === 'confirmed')) {
       return (
         <View key={m.id} style={[styles.mealSubCard, styles.mealCardConfirmed]}>
-          <Text style={[styles.mealCardHeading, { color: Colors.success }]}>
-            {typeLabel}{whenTitle} — ✅ {isTomorrow ? 'Confirmed' : "Today's meal confirmed"}
-          </Text>
-          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+          <View style={styles.inlineIconRow}>
+            <Ionicons name="checkmark-circle-outline" size={15} color={Colors.success} />
+            <Text style={[styles.mealCardHeading, { color: Colors.success, marginBottom: 0 }]}>
+              {typeLabel}{whenTitle} — {isTomorrow ? 'Confirmed' : "Today's meal confirmed"}
+            </Text>
+          </View>
+          <Text style={[styles.todayMealName, { marginTop: 6 }]}>{m.plan_name}</Text>
           <Text style={styles.mealCardDate}>{fmtDate(m.date)}</Text>
         </View>
       );
@@ -443,10 +467,13 @@ export default function MealPlanScreen({ navigation }) {
     if (m.status === 'collected') {
       return (
         <View key={m.id} style={[styles.mealSubCard, styles.mealCardConfirmed]}>
-          <Text style={[styles.mealCardHeading, { color: Colors.success }]}>
-            {typeLabel} — ✅ Collected
-          </Text>
-          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+          <View style={styles.inlineIconRow}>
+            <Ionicons name="checkmark-circle-outline" size={15} color={Colors.success} />
+            <Text style={[styles.mealCardHeading, { color: Colors.success, marginBottom: 0 }]}>
+              {typeLabel} — Collected
+            </Text>
+          </View>
+          <Text style={[styles.todayMealName, { marginTop: 6 }]}>{m.plan_name}</Text>
         </View>
       );
     }
@@ -454,10 +481,13 @@ export default function MealPlanScreen({ navigation }) {
     if (m.status === 'no_show') {
       return (
         <View key={m.id} style={[styles.mealSubCard, styles.mealCardError]}>
-          <Text style={[styles.mealCardHeading, { color: Colors.error }]}>
-            {typeLabel} — ❌ Missed
-          </Text>
-          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+          <View style={styles.inlineIconRow}>
+            <Ionicons name="close-circle-outline" size={15} color={Colors.error} />
+            <Text style={[styles.mealCardHeading, { color: Colors.error, marginBottom: 0 }]}>
+              {typeLabel} — Missed
+            </Text>
+          </View>
+          <Text style={[styles.todayMealName, { marginTop: 6 }]}>{m.plan_name}</Text>
         </View>
       );
     }
@@ -465,10 +495,13 @@ export default function MealPlanScreen({ navigation }) {
     if (m.status === 'opted_out') {
       return (
         <View key={m.id} style={[styles.mealSubCard, styles.mealCardOptedOut]}>
-          <Text style={[styles.mealCardHeading, { color: Colors.subtext }]}>
-            {typeLabel}{whenTitle} — ⏭️ Opted out
-          </Text>
-          <Text style={styles.todayMealName}>{m.plan_name}</Text>
+          <View style={styles.inlineIconRow}>
+            <Ionicons name="play-skip-forward-outline" size={15} color={Colors.subtext} />
+            <Text style={[styles.mealCardHeading, { color: Colors.subtext, marginBottom: 0 }]}>
+              {typeLabel}{whenTitle} — Opted out
+            </Text>
+          </View>
+          <Text style={[styles.todayMealName, { marginTop: 6 }]}>{m.plan_name}</Text>
         </View>
       );
     }
@@ -584,9 +617,10 @@ export default function MealPlanScreen({ navigation }) {
               {fmt(wallet?.available_balance || 0)} available for a new plan — the rest is reserved for your other active plan's remaining days
             </Text>
           )}
-          <View style={styles.walletNotice}>
-            <Text style={styles.walletNoticeText}>
-              ℹ️ Wallet recharge is disabled. To enroll in a monthly meal plan and generate your daily QR code, please subscribe under Available.
+          <View style={[styles.walletNotice, styles.inlineIconRow, { alignItems: 'flex-start' }]}>
+            <Ionicons name="information-circle-outline" size={16} color={Colors.primary} style={{ marginTop: 1 }} />
+            <Text style={[styles.walletNoticeText, { flex: 1, textAlign: 'left' }]}>
+              Wallet recharge is disabled. To enroll in a monthly meal plan and generate your daily QR code, please subscribe under Available.
             </Text>
           </View>
         </SectionCard>
@@ -664,7 +698,7 @@ export default function MealPlanScreen({ navigation }) {
           <View>
             {availablePlans.length === 0 ? (
               <SectionCard style={styles.emptyCard}>
-                <Text style={styles.emptyIcon}>🍱</Text>
+                <Ionicons name="fast-food-outline" size={44} color={Colors.light} style={{ marginBottom: 12 }} />
                 <Text style={styles.emptyTitle}>No Plans Available</Text>
                 <Text style={styles.emptyText}>Check back later for meal plan options.</Text>
               </SectionCard>
@@ -680,7 +714,7 @@ export default function MealPlanScreen({ navigation }) {
             {renderTodayCard()}
             {mySubscriptions.length === 0 ? (
               <SectionCard style={styles.emptyCard}>
-                <Text style={styles.emptyIcon}>📋</Text>
+                <Ionicons name="clipboard-outline" size={44} color={Colors.light} style={{ marginBottom: 12 }} />
                 <Text style={styles.emptyTitle}>No Subscriptions</Text>
                 <Text style={styles.emptyText}>Subscribe to a meal plan to get started.</Text>
                 <TouchableOpacity style={styles.subscribeBtn} onPress={() => setTab('plans')}>
@@ -1175,6 +1209,9 @@ const styles = StyleSheet.create({
   daysSubtitle: { fontSize: 13, color: Colors.subtext, marginBottom: 14, marginTop: -10 },
   dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.border },
   dayDate: { fontSize: 14, color: Colors.dark },
+
+  inlineIconRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  inlineIconCenter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
 
   // No-Show Penalty Awareness
   lowWalletBanner: {
