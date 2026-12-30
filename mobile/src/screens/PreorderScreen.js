@@ -228,14 +228,6 @@ export default function PreorderScreen({ navigation }) {
             <AppIcon name="wave" size={13} color={Colors.pale} />
           </View>
         </View>
-        <View style={styles.headerRight}>
-          <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Menu')}>
-            <Ionicons name="restaurant-outline" size={20} color={Colors.white} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Orders')}>
-            <Ionicons name="receipt-outline" size={20} color={Colors.white} />
-          </TouchableOpacity>
-        </View>
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 150 }} showsVerticalScrollIndicator={false}>

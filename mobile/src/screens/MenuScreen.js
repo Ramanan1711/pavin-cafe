@@ -305,17 +305,9 @@ export default function MenuScreen({ navigation, route }) {
               <Text style={styles.loginPillText}>Login</Text>
             </TouchableOpacity>
           ) : (
-            <>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Orders')}>
-                <Ionicons name="receipt-outline" size={20} color={Colors.white} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Profile')}>
-                <Ionicons name="person-outline" size={20} color={Colors.white} />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.iconBtn} onPress={logout}>
-                <Ionicons name="log-out-outline" size={20} color={Colors.white} />
-              </TouchableOpacity>
-            </>
+            <TouchableOpacity style={styles.iconBtn} onPress={logout}>
+              <Ionicons name="log-out-outline" size={20} color={Colors.white} />
+            </TouchableOpacity>
           )}
         </View>
       </View>
