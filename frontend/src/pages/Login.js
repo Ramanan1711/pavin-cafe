@@ -38,7 +38,7 @@ export default function Login() {
       if (u.role === 'admin') navigate(isSuperAdmin ? '/admin' : '/admin-orders');
       else if (u.role === 'kitchen') navigate('/kitchen');
       else if (u.role === 'tv') navigate('/tv');
-      else navigate('/menu');
+      else navigate('/home');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Login failed');
     } finally {

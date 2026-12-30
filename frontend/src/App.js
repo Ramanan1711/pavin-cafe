@@ -27,6 +27,7 @@ import SupportTickets from './pages/SupportTickets';
 import AdminTickets from './pages/AdminTickets';
 import Inventory from './pages/Inventory';
 import Payroll from './pages/Payroll';
+import CustomerHome from './pages/CustomerHome';
 import {
   isSuperAdminUser,
   canAccessAdminPage,
@@ -65,7 +66,7 @@ function roleHomePath(user) {
   if (user?.role === 'admin') return firstAllowedAdminPath(user);
   if (user?.role === 'kitchen') return '/kitchen';
   if (user?.role === 'tv') return '/tv';
-  return '/menu';
+  return '/home';
 }
 
 const RootRedirect = () => {
@@ -136,6 +137,7 @@ function App() {
         <Route path="/" element={<RootRedirect />} />
         <Route path="/login" element={<LoginRoute />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/home" element={<PrivateRoute><CustomerHome /></PrivateRoute>} />
         <Route path="/menu" element={<MenuRoute><Menu /></MenuRoute>} />
         <Route path="/orders" element={<PrivateRoute><Orders /></PrivateRoute>} />
         <Route path="/kitchen" element={<PrivateRoute path="/kitchen"><Kitchen /></PrivateRoute>} />

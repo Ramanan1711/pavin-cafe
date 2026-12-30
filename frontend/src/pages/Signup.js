@@ -57,7 +57,7 @@ export default function Signup() {
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('user', JSON.stringify(res.data.user));
       toast.success('Account created!');
-      navigate('/menu');
+      navigate('/home');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Signup failed');
     }
