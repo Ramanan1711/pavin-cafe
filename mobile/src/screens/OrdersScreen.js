@@ -10,6 +10,7 @@ import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
 import API from '../api';
 import { Colors } from '../colors';
+import CustomerBottomNav from '../components/CustomerBottomNav';
 import { clearSession } from '../session';
 
 export default function OrdersScreen({ navigation }) {
@@ -195,7 +196,7 @@ export default function OrdersScreen({ navigation }) {
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
         {orders.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyIcon}>🛍️</Text>
@@ -347,6 +348,8 @@ export default function OrdersScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+
+      <CustomerBottomNav navigation={navigation} activeRoute="Orders" />
     </View>
   );
 }

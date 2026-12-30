@@ -11,6 +11,7 @@ import { getUser } from '../session';
 import API from '../api';
 import { Colors } from '../colors';
 import AppIcon from '../components/AppIcon';
+import CustomerBottomNav from '../components/CustomerBottomNav';
 
 export default function PreorderScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -237,7 +238,7 @@ export default function PreorderScreen({ navigation }) {
         </View>
       </View>
 
-      <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 150 }} showsVerticalScrollIndicator={false}>
         {groups.length === 0 ? (
           <View style={styles.empty}>
             <View style={{ marginBottom: 10 }}>
@@ -297,7 +298,7 @@ export default function PreorderScreen({ navigation }) {
 
       {totalItems > 0 && (
         <TouchableOpacity
-          style={[styles.cartBar, { bottom: insets.bottom + 16 }]}
+          style={[styles.cartBar, { bottom: insets.bottom + 88 }]}
           onPress={() => setShowCart(true)}>
           <Text style={styles.cartCount}>{totalItems} items</Text>
           <Text style={styles.cartLabel}>View Cart & Select Slot</Text>
@@ -380,6 +381,8 @@ export default function PreorderScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+
+      <CustomerBottomNav navigation={navigation} activeRoute="Preorder" />
     </View>
   );
 }

@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { openRazorpayCheckout } from '../razorpay';
 import API from '../api';
 import { Colors } from '../colors';
+import CustomerBottomNav from '../components/CustomerBottomNav';
 
 const { width } = Dimensions.get('window');
 
@@ -832,6 +833,8 @@ export default function MealPlanScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+
+      <CustomerBottomNav navigation={navigation} activeRoute="MealPlan" />
     </SafeAreaView>
   );
 }
@@ -871,7 +874,7 @@ const styles = StyleSheet.create({
 
   // Scroll
   scroll: { flex: 1 },
-  scrollContent: { padding: 16, paddingBottom: 32 },
+  scrollContent: { padding: 16, paddingBottom: 110 },
 
   // Cards
   card: {

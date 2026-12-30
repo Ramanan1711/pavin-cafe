@@ -17,6 +17,7 @@ import API from '../api';
 import { Colors } from '../colors';
 import { getUser, clearSession } from '../session';
 import AppIcon from '../components/AppIcon';
+import CustomerBottomNav from '../components/CustomerBottomNav';
 
 export default function ProfileScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -119,7 +120,7 @@ export default function ProfileScreen({ navigation }) {
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
         <View style={styles.identityCard}>
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>{initial}</Text>
@@ -320,6 +321,8 @@ export default function ProfileScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+
+      <CustomerBottomNav navigation={navigation} activeRoute="Profile" />
     </View>
   );
 }

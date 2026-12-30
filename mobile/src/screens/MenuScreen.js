@@ -11,6 +11,7 @@ import { getUser, clearSession } from '../session';
 import API from '../api';
 import { Colors } from '../colors';
 import AppIcon from '../components/AppIcon';
+import CustomerBottomNav from '../components/CustomerBottomNav';
 
 // Breakfast and Dinner are their own meal group; every other category
 // (Lunch, Chinese, Starters, Beverages, Snacks, ...) belongs to the Lunch tab.
@@ -463,7 +464,7 @@ export default function MenuScreen({ navigation, route }) {
 
       {totalItems > 0 && !isGuest && (
         <TouchableOpacity
-          style={[styles.cartBar, { bottom: insets.bottom + 16 }]}
+          style={[styles.cartBar, { bottom: insets.bottom + 88 }]}
           onPress={() => setShowCart(true)}>
           <Text style={styles.cartCount}>{totalItems} items</Text>
           <Text style={styles.cartLabel}>View Cart</Text>
@@ -572,6 +573,8 @@ export default function MenuScreen({ navigation, route }) {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <CustomerBottomNav navigation={navigation} activeRoute="Menu" isGuest={isGuest} />
     </View>
   );
 }
