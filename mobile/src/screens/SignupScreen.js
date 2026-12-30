@@ -69,7 +69,7 @@ export default function SignupScreen({ navigation }) {
         otp,
       });
       await setSession(res.data.token, res.data.user);
-      navigation.replace('Menu');
+      navigation.replace('CustomerHome');
     } catch (err) {
       setError(err.response?.data?.message || 'Signup failed');
     }

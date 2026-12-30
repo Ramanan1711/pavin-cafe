@@ -56,6 +56,18 @@ const fmtWindowDeadline = (isoValue) => {
   });
 };
 
+const fmtCutoffLabel = (value) => {
+  if (!value) return '';
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(value).trim());
+  if (!m) return String(value);
+  const h = Number(m[1]);
+  const mm = m[2];
+  if (Number.isNaN(h) || h < 0 || h > 23) return String(value);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${mm} ${suffix}`;
+};
+
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
 const TabBar = ({ tabs, active, onPress }) => (
@@ -106,6 +118,7 @@ export default function MealPlanScreen({ navigation }) {
   const [subForm, setSubForm] = useState({ name: '', email: '', phone: '', pisId: '', phase: '', floor: '' });
   const [floors, setFloors] = useState([]);
   const [useWallet, setUseWallet] = useState(false);
+  const [acceptedPenalty, setAcceptedPenalty] = useState(false);
   const [subscribing, setSubscribing] = useState(false);
   const [showFloorPicker, setShowFloorPicker] = useState(false);
 
@@ -158,6 +171,7 @@ export default function MealPlanScreen({ navigation }) {
     setSelectedPlan(plan);
     setSubForm({ name: '', email: '', phone: '', pisId: '', phase: '', floor: '' });
     setUseWallet(false);
+    setAcceptedPenalty(false);
     await fetchFloors();
     setShowSubscribeModal(true);
   };
@@ -178,6 +192,12 @@ export default function MealPlanScreen({ navigation }) {
     if (!pisId.trim()) return Alert.alert('Required', 'Please enter your PIS ID.');
     if (!phase) return Alert.alert('Required', 'Please select Phase 1 or Phase 2.');
     if (!floor) return Alert.alert('Required', 'Please select a floor.');
+    if (!acceptedPenalty) {
+      return Alert.alert(
+        'Acknowledgement Required',
+        'Please acknowledge the no-show penalty policy before proceeding.'
+      );
+    }
 
     setSubscribing(true);
     try {
@@ -332,13 +352,22 @@ export default function MealPlanScreen({ navigation }) {
     const mealWord = m.meal_type === 'dinner' ? 'Dinner' : 'Meal';
 
     if (m.status === 'pending' && m.can_opt_out) {
+      const cutoffText = m.cutoff_label || fmtCutoffLabel(m.cutoff_time) || 'the cutoff time';
+      const penaltyAmt = Number(m.penalty_amount || 0);
       return (
         <View key={m.id} style={[styles.mealSubCard, styles.mealCardPending]}>
           <Text style={[styles.mealCardHeading, { color: Colors.warning }]}>
-            {typeLabel}{whenTitle} — Opt out by {m.cutoff_label || m.cutoff_time || 'cutoff'}
+            {typeLabel}{whenTitle} — Opt out by {cutoffText}
           </Text>
           <Text style={styles.todayMealName}>{m.plan_name}</Text>
           <Text style={styles.mealCardDate}>{fmtDate(m.date)}</Text>
+          {penaltyAmt > 0 && (
+            <View style={styles.penaltyStrip}>
+              <Text style={styles.penaltyStripText}>
+                Not eating {isTomorrow ? 'tomorrow' : 'today'}? Opt out before {cutoffText} — missing this meal deducts {fmt(penaltyAmt)}.
+              </Text>
+            </View>
+          )}
           <TouchableOpacity
             style={styles.optOutBtn}
             onPress={() => handleOptOut(m.id, isTomorrow, m.meal_type)}>
@@ -351,6 +380,8 @@ export default function MealPlanScreen({ navigation }) {
     }
 
     if (!isTomorrow && (m.insufficient_balance || (m.status === 'confirmed' && !m.qr_token))) {
+      const nsCount = Number(m.no_show_count ?? todayMeal?.no_show_count ?? 0);
+      const nsTotal = Number(m.no_show_total ?? todayMeal?.no_show_total ?? 0);
       return (
         <View key={m.id} style={[styles.mealSubCard, styles.mealCardError]}>
           <Text style={[styles.mealCardHeading, { color: Colors.error }]}>
@@ -360,9 +391,21 @@ export default function MealPlanScreen({ navigation }) {
           <Text style={styles.mealCardDate}>
             Wallet: {fmt(m.wallet_balance ?? 0)} · Meal price: {fmt(m.meal_price ?? 0)}
           </Text>
-          <TouchableOpacity style={styles.viewPlansMiniBtn} onPress={() => setTab('plans')}>
-            <Text style={styles.viewPlansMiniBtnText}>📋 View Available Plans</Text>
-          </TouchableOpacity>
+          {nsCount > 0 && (
+            <View style={styles.noShowHintBox}>
+              <Text style={styles.noShowHintText}>
+                Includes {nsCount} no-show {nsCount === 1 ? 'penalty' : 'penalties'} = −{fmt(nsTotal)}
+              </Text>
+            </View>
+          )}
+          <View style={styles.dangerActionsRow}>
+            <TouchableOpacity style={[styles.viewPlansMiniBtn, { flex: 1 }]} onPress={() => setTab('plans')}>
+              <Text style={styles.viewPlansMiniBtnText}>View Plans</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.walletHistoryBtn, { flex: 1 }]} onPress={() => setTab('wallet')}>
+              <Text style={styles.walletHistoryBtnText}>View Wallet History</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       );
     }
@@ -441,8 +484,21 @@ export default function MealPlanScreen({ navigation }) {
     const tomorrowList = todayMeal.tomorrow_meals || (todayMeal.tomorrow ? [todayMeal.tomorrow] : []);
     if (todayList.length === 0 && tomorrowList.length === 0) return null;
 
+    const allMeals = [...todayList, ...tomorrowList];
+    const lowWalletMeal = allMeals.find(
+      (item) => Number(item?.penalty_amount || 0) > 0 && Number(item?.wallet_balance ?? 0) < Number(item.penalty_amount)
+    );
+
     return (
       <SectionCard style={styles.todayCard}>
+        {!!lowWalletMeal && (
+          <View style={styles.lowWalletBanner}>
+            <Ionicons name="warning-outline" size={18} color="#92400e" style={{ marginTop: 1 }} />
+            <Text style={styles.lowWalletBannerText}>
+              Balance {fmt(lowWalletMeal.wallet_balance ?? 0)} is below the {fmt(lowWalletMeal.penalty_amount)} no-show penalty for {lowWalletMeal.plan_name}.
+            </Text>
+          </View>
+        )}
         <View style={styles.todayHeader}>
           <Text style={styles.todayTitle}>Today's Meal</Text>
         </View>
@@ -747,10 +803,26 @@ export default function MealPlanScreen({ navigation }) {
                 </View>
               </SectionCard>
 
+              {/* Mandatory No-Show Penalty Acknowledgement */}
+              {!!selectedPlan && (
+                <TouchableOpacity
+                  style={[styles.penaltyAckBox, acceptedPenalty && styles.penaltyAckBoxChecked]}
+                  onPress={() => setAcceptedPenalty((v) => !v)}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.penaltyAckCheck, acceptedPenalty && styles.penaltyAckCheckActive]}>
+                    {acceptedPenalty && <Text style={styles.checkmark}>✓</Text>}
+                  </View>
+                  <Text style={[styles.penaltyAckText, acceptedPenalty && styles.penaltyAckTextChecked]}>
+                    {`I understand that if I don't opt out before the cutoff time (${selectedPlan.cutoff_label || fmtCutoffLabel(selectedPlan.cutoff_time) || 'the plan cutoff'}), a ${fmt(selectedPlan.penalty_amount || 0)} no-show penalty will be deducted from my wallet.`}
+                  </Text>
+                </TouchableOpacity>
+              )}
+
               <TouchableOpacity
-                style={[styles.subscribeBtn, subscribing && { opacity: 0.6 }]}
+                style={[styles.subscribeBtn, (subscribing || !acceptedPenalty) && { opacity: 0.55 }]}
                 onPress={handleSubscribe}
-                disabled={subscribing}
+                disabled={subscribing || !acceptedPenalty}
               >
                 {subscribing ? (
                   <ActivityIndicator color="#fff" size="small" />
@@ -1103,4 +1175,112 @@ const styles = StyleSheet.create({
   daysSubtitle: { fontSize: 13, color: Colors.subtext, marginBottom: 14, marginTop: -10 },
   dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.border },
   dayDate: { fontSize: 14, color: Colors.dark },
+
+  // No-Show Penalty Awareness
+  lowWalletBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 11,
+    marginBottom: 12,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#f59e0b',
+    backgroundColor: '#fffbeb',
+  },
+  lowWalletBannerText: {
+    flex: 1,
+    color: '#92400e',
+    fontSize: 12.5,
+    fontWeight: '600',
+    lineHeight: 18,
+  },
+  penaltyStrip: {
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    backgroundColor: '#fef9c3',
+  },
+  penaltyStripText: {
+    color: '#854d0e',
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 17,
+    textAlign: 'center',
+  },
+  noShowHintBox: {
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: 'rgba(185, 28, 28, 0.08)',
+  },
+  noShowHintText: {
+    color: '#991b1b',
+    fontSize: 12.5,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  dangerActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  walletHistoryBtn: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#dc2626',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  walletHistoryBtnText: {
+    color: '#b91c1c',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  penaltyAckBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 14,
+    marginBottom: 8,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#f59e0b',
+    backgroundColor: '#fffbeb',
+  },
+  penaltyAckBoxChecked: {
+    borderColor: '#15803d',
+    backgroundColor: '#f0fdf4',
+  },
+  penaltyAckCheck: {
+    width: 21,
+    height: 21,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#d97706',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  penaltyAckCheckActive: {
+    backgroundColor: '#15803d',
+    borderColor: '#15803d',
+  },
+  penaltyAckText: {
+    flex: 1,
+    fontSize: 12.5,
+    color: '#78350f',
+    fontWeight: '600',
+    lineHeight: 18,
+  },
+  penaltyAckTextChecked: {
+    color: '#14532d',
+  },
 });

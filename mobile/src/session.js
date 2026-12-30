@@ -204,7 +204,7 @@ export function firstAllowedAdminRoute(user) {
   return PATH_TO_ROUTE[firstPath] || 'AdminOrders';
 }
 
-const HOME_ROUTE = { admin: 'Admin', kitchen: 'Kitchen', tv: 'TVDisplay', customer: 'Menu' };
+const HOME_ROUTE = { admin: 'Admin', kitchen: 'Kitchen', tv: 'TVDisplay', customer: 'CustomerHome' };
 
 // Where a user should land based on their role (and super-admin / allowed_pages status).
 export function homeRouteFor(userOrRole) {

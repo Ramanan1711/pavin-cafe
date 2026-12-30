@@ -40,6 +40,7 @@ import PrivacyPolicyScreen from './src/screens/PrivacyPolicyScreen';
 import { Colors } from './src/colors';
 import withRoleGate from './src/roleGate';
 import MealPlanScreen from './src/screens/MealPlanScreen';
+import CustomerHomeScreen from './src/screens/CustomerHomeScreen';
 import Toast from 'react-native-toast-message';
 
 const SuperAdminOnly = (Screen) => withRoleGate(Screen, ['admin'], { superAdminOnly: true });
@@ -143,6 +144,7 @@ export default function App() {
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Signup" component={SignupScreen} />
             <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+            <Stack.Screen name="CustomerHome" component={CustomerOnly(CustomerHomeScreen)} />
             <Stack.Screen name="Menu" component={CustomerOnly(MenuScreen)} />
             <Stack.Screen name="Orders" component={CustomerOnly(OrdersScreen)} />
             <Stack.Screen name="Profile" component={CustomerOnly(ProfileScreen)} />
