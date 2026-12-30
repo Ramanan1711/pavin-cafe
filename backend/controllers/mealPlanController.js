@@ -833,7 +833,10 @@ exports.getAvailablePlans = async (req, res) => {
        ORDER BY mp.start_date ASC`,
       [userId]
     );
-    res.json(result.rows);
+    res.json(result.rows.map((r) => ({
+      ...r,
+      cutoff_label: formatCutoff12h(r.cutoff_time),
+    })));
   } catch (err) {
     console.error('getAvailablePlans error:', err.message);
     res.status(500).json({ message: 'Could not load available meal plans' });
@@ -1343,28 +1346,41 @@ exports.getTodayMeal = async (req, res) => {
     const today = todayIST();
     const tomorrow = addDaysIST(today, 1);
 
-    const result = await pool.query(
-      `SELECT d.id, d.date::text AS date, d.status, d.qr_token,
-              d.subscription_id, mp.name AS plan_name, mp.meal_type,
-              mp.cutoff_time::text AS cutoff_time,
-              mp.customer_price_per_day,
-              COALESCE(w.balance, 0) AS wallet_balance
-       FROM meal_plan_days d
-       JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
-       JOIN meal_plans mp ON mp.id = d.meal_plan_id
-       LEFT JOIN meal_plan_wallet w ON w.user_id = d.user_id
-       WHERE d.user_id = $1
-         AND d.date IN ($2::date, $3::date)
-         AND s.payment_status = 'paid'
-         AND s.status = 'active'
-       ORDER BY d.date ASC, mp.meal_type DESC`,
-      [userId, today, tomorrow]
-    );
+    const [result, penaltyRes] = await Promise.all([
+      pool.query(
+        `SELECT d.id, d.date::text AS date, d.status, d.qr_token,
+                d.subscription_id, mp.name AS plan_name, mp.meal_type,
+                mp.cutoff_time::text AS cutoff_time,
+                mp.penalty_amount,
+                mp.customer_price_per_day,
+                COALESCE(w.balance, 0) AS wallet_balance
+         FROM meal_plan_days d
+         JOIN meal_plan_subscriptions s ON s.id = d.subscription_id
+         JOIN meal_plans mp ON mp.id = d.meal_plan_id
+         LEFT JOIN meal_plan_wallet w ON w.user_id = d.user_id
+         WHERE d.user_id = $1
+           AND d.date IN ($2::date, $3::date)
+           AND s.payment_status = 'paid'
+           AND s.status = 'active'
+         ORDER BY d.date ASC, mp.meal_type DESC`,
+        [userId, today, tomorrow]
+      ),
+      pool.query(
+        `SELECT COUNT(*)::int AS no_show_count,
+                COALESCE(SUM(ABS(amount)), 0)::numeric(12,2) AS no_show_total
+         FROM meal_plan_wallet_transactions
+         WHERE user_id = $1 AND type = 'debit_penalty'`,
+        [userId]
+      ),
+    ]);
 
+    const noShowCount = Number(penaltyRes.rows[0]?.no_show_count || 0);
+    const noShowTotal = Number(penaltyRes.rows[0]?.no_show_total || 0);
     const nowHHMM = nowHHMM_IST();
     const shape = (row) => {
       if (!row) return null;
       const mealPrice = Number(row.customer_price_per_day);
+      const penaltyAmount = Number(row.penalty_amount || 0);
       const walletBalance = Number(row.wallet_balance || 0);
       const hasSufficientBalance = walletBalance >= mealPrice;
       const allowQr = row.status === 'collected' || (row.status === 'confirmed' && hasSufficientBalance);
@@ -1379,6 +1395,10 @@ exports.getTodayMeal = async (req, res) => {
         subscription_id: row.subscription_id,
         cutoff_time: cutoffHHMM,
         cutoff_label: formatCutoff12h(cutoffHHMM),
+        penalty_amount: penaltyAmount,
+        low_wallet_for_penalty: penaltyAmount > 0 && walletBalance < penaltyAmount,
+        no_show_count: noShowCount,
+        no_show_total: noShowTotal,
         meal_price: mealPrice,
         wallet_balance: walletBalance,
         insufficient_balance: !hasSufficientBalance,
@@ -1397,6 +1417,8 @@ exports.getTodayMeal = async (req, res) => {
       tomorrow: tomorrowMeals[0] || null,
       today_meals: todayMeals,
       tomorrow_meals: tomorrowMeals,
+      no_show_count: noShowCount,
+      no_show_total: noShowTotal,
     });
   } catch (err) {
     console.error('getTodayMeal error:', err.message);

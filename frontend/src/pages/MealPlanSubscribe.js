@@ -45,6 +45,7 @@ export default function MealPlanSubscribe() {
   });
   const [subscribing, setSubscribing] = useState(false);
   const [useWallet, setUseWallet] = useState(false);
+  const [acceptedPenalty, setAcceptedPenalty] = useState(false);
   const [floors, setFloors] = useState([]);
 
   const [mySubs, setMySubs] = useState([]);
@@ -110,6 +111,7 @@ export default function MealPlanSubscribe() {
       name: false, email: false, phone: false, phase: false, pis_id: false, floor: false,
     });
     setUseWallet(false);
+    setAcceptedPenalty(false);
     loadWallet();
   };
 
@@ -121,7 +123,21 @@ export default function MealPlanSubscribe() {
   const walletToUse = useWallet ? maxWalletUse : 0;
   const payNow = Number(Math.max(0, totalCost + walletDebt - walletToUse).toFixed(2));
 
+  const fmtCutoffLabel = (planOrMeal) => {
+    if (planOrMeal?.cutoff_label) return planOrMeal.cutoff_label;
+    const raw = String(planOrMeal?.cutoff_time || '').trim();
+    const m = raw.match(/^(\d{2}):(\d{2})/);
+    if (!m) return 'the cutoff time';
+    const h = Number(m[1]);
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${m[2]} ${h >= 12 ? 'PM' : 'AM'}`;
+  };
+
   const doSubscribe = async () => {
+    if (!acceptedPenalty) {
+      toast.error('Please accept the no-show penalty policy before continuing');
+      return;
+    }
     const { name, email, phone, phase, pis_id, floor } = employeeForm;
     const phoneValid = /^\d{10}$/.test(phone.trim());
     setFormErrors({
@@ -284,6 +300,25 @@ export default function MealPlanSubscribe() {
                 <h2 className="mps-section-title">Today's &amp; Tomorrow's Meals</h2>
 
                 {(() => {
+                  const allUpcoming = [
+                    ...(todayMeal.today_meals || (todayMeal.today ? [todayMeal.today] : [])),
+                    ...(todayMeal.tomorrow_meals || (todayMeal.tomorrow ? [todayMeal.tomorrow] : [])),
+                  ];
+                  const lowPenaltyMeal = allUpcoming.find(
+                    (m) => m && Number(m.penalty_amount || 0) > 0 && Number(m.wallet_balance || 0) < Number(m.penalty_amount || 0)
+                  );
+                  if (!lowPenaltyMeal) return null;
+                  return (
+                    <div className="mps-low-wallet-banner">
+                      <AppIcon name="alert" size={16} color="#92400e" style={{ flexShrink: 0 }} />
+                      <span>
+                        <strong>Low Wallet Warning:</strong> Your balance (₹{Number(lowPenaltyMeal.wallet_balance || 0).toFixed(2)}) is below the <strong>₹{Number(lowPenaltyMeal.penalty_amount).toFixed(0)}</strong> no-show penalty for {lowPenaltyMeal.plan_name}. Recharge or opt out before {fmtCutoffLabel(lowPenaltyMeal)} to avoid a negative balance.
+                      </span>
+                    </div>
+                  );
+                })()}
+
+                {(() => {
                   const list = todayMeal.today_meals || (todayMeal.today ? [todayMeal.today] : []);
                   if (list.length === 0) return <p className="mps-no-meal">No meal scheduled today</p>;
                   return list.map((m) => {
@@ -291,12 +326,22 @@ export default function MealPlanSubscribe() {
                       ? <AppIcon name="moon" size={15} style={{ marginRight: 6 }} />
                       : <AppIcon name="sun" size={15} style={{ marginRight: 6 }} />;
                     const typeText = m.meal_type === 'dinner' ? 'Dinner' : 'Lunch';
+                    const cutoffText = fmtCutoffLabel(m);
+                    const penaltyAmt = Number(m.penalty_amount || 0);
+                    const noShowCount = Number(m.no_show_count ?? todayMeal.no_show_count ?? 0);
+                    const noShowTotal = Number(m.no_show_total ?? todayMeal.no_show_total ?? 0);
                     if (m.status === 'pending' && m.can_opt_out) {
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-pending">
-                          <p className="mps-meal-heading">{typeIcon}{typeText} — Opt out by {m.cutoff_label || m.cutoff_time || 'cutoff'}</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} — Opt out by {cutoffText}</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                           <p className="mps-meal-date">{fmtDate(m.date)}</p>
+                          {penaltyAmt > 0 && (
+                            <p className="mps-penalty-strip">
+                              <AppIcon name="alert" size={13} color="#b45309" style={{ marginRight: 5, flexShrink: 0 }} />
+                              Not eating today? Opt out before {cutoffText} — missing this meal deducts <strong>₹{penaltyAmt.toFixed(0)}</strong>.
+                            </p>
+                          )}
                           <button
                             type="button"
                             className="mps-opt-out-btn"
@@ -318,9 +363,19 @@ export default function MealPlanSubscribe() {
                             <p className="mps-meal-date">
                               Wallet: ₹{Number(m.wallet_balance ?? 0).toFixed(2)} · Meal price: ₹{Number(m.meal_price ?? 0).toFixed(0)}
                             </p>
-                            <button type="button" className="mps-opt-out-btn" onClick={() => setTab('available')}>
-                              <AppIcon name="clipboard" size={14} style={{ marginRight: 6 }} />View Available Plans
-                            </button>
+                            {noShowCount > 0 && (
+                              <p className="mps-noshow-hint">
+                                Includes {noShowCount} no-show {noShowCount === 1 ? 'penalty' : 'penalties'} = −₹{noShowTotal.toFixed(0)}
+                              </p>
+                            )}
+                            <div className="mps-danger-actions">
+                              <button type="button" className="mps-opt-out-btn" onClick={() => setTab('wallet')}>
+                                <AppIcon name="receipt" size={14} style={{ marginRight: 6 }} />View Wallet History
+                              </button>
+                              <button type="button" className="mps-secondary-link-btn" onClick={() => setTab('available')}>
+                                View Available Plans
+                              </button>
+                            </div>
                           </div>
                         );
                       }
@@ -341,9 +396,19 @@ export default function MealPlanSubscribe() {
                             <p className="mps-meal-date">
                               Wallet: ₹{Number(m.wallet_balance ?? 0).toFixed(2)} · Meal price: ₹{Number(m.meal_price ?? 0).toFixed(0)}
                             </p>
-                            <button type="button" className="mps-opt-out-btn" onClick={() => setTab('available')}>
-                              <AppIcon name="clipboard" size={14} style={{ marginRight: 6 }} />View Available Plans
-                            </button>
+                            {noShowCount > 0 && (
+                              <p className="mps-noshow-hint">
+                                Includes {noShowCount} no-show {noShowCount === 1 ? 'penalty' : 'penalties'} = −₹{noShowTotal.toFixed(0)}
+                              </p>
+                            )}
+                            <div className="mps-danger-actions">
+                              <button type="button" className="mps-opt-out-btn" onClick={() => setTab('wallet')}>
+                                <AppIcon name="receipt" size={14} style={{ marginRight: 6 }} />View Wallet History
+                              </button>
+                              <button type="button" className="mps-secondary-link-btn" onClick={() => setTab('available')}>
+                                View Available Plans
+                              </button>
+                            </div>
                           </div>
                         );
                       }
@@ -395,11 +460,19 @@ export default function MealPlanSubscribe() {
                       : <AppIcon name="sun" size={15} style={{ marginRight: 6 }} />;
                     const typeText = m.meal_type === 'dinner' ? 'Dinner' : 'Lunch';
                     if (m.status === 'pending' && m.can_opt_out) {
+                      const cutoffText = fmtCutoffLabel(m);
+                      const penaltyAmt = Number(m.penalty_amount || 0);
                       return (
                         <div key={m.id} className="mps-meal-card mps-meal-pending">
-                          <p className="mps-meal-heading">{typeIcon}{typeText} Tomorrow — Opt out by {m.cutoff_label || m.cutoff_time || 'cutoff'}</p>
+                          <p className="mps-meal-heading">{typeIcon}{typeText} Tomorrow — Opt out by {cutoffText}</p>
                           <p className="mps-meal-plan">{m.plan_name}</p>
                           <p className="mps-meal-date">{fmtDate(m.date)}</p>
+                          {penaltyAmt > 0 && (
+                            <p className="mps-penalty-strip">
+                              <AppIcon name="alert" size={13} color="#b45309" style={{ marginRight: 5, flexShrink: 0 }} />
+                              Not eating tomorrow? Opt out before {cutoffText} — missing this meal deducts <strong>₹{penaltyAmt.toFixed(0)}</strong>.
+                            </p>
+                          )}
                           <button
                             type="button"
                             className="mps-opt-out-btn"
@@ -620,9 +693,26 @@ export default function MealPlanSubscribe() {
               <div className="mps-breakdown-row mps-breakdown-total"><span>Pay now</span><span>₹{payNow.toFixed(2)}</span></div>
             </div>
 
+            <label className={`mps-penalty-ack ${acceptedPenalty ? 'is-checked' : ''}`}>
+              <input
+                type="checkbox"
+                checked={acceptedPenalty}
+                onChange={(e) => setAcceptedPenalty(e.target.checked)}
+              />
+              <span>
+                I understand that if I don&apos;t opt out before <strong>{fmtCutoffLabel(subscribeFor)}</strong>, a <strong>₹{Number(subscribeFor.penalty_amount || 0).toFixed(0)}</strong> no-show penalty will be deducted from my wallet.
+              </span>
+            </label>
+
             <div className="mps-modal-actions">
               <button type="button" className="mps-cancel-btn" onClick={() => setSubscribeFor(null)} disabled={subscribing}>Cancel</button>
-              <button type="button" className="mps-pay-btn" onClick={doSubscribe} disabled={subscribing}>
+              <button
+                type="button"
+                className="mps-pay-btn"
+                onClick={doSubscribe}
+                disabled={subscribing || !acceptedPenalty}
+                style={!acceptedPenalty ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+              >
                 {subscribing ? 'Processing...' : (payNow === 0 ? 'Activate with Wallet' : 'Proceed to Payment')}
               </button>
             </div>
