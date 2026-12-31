@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { openRazorpayCheckout } from '../razorpay';
+import { openRazorpayCheckout, formatRazorpayError } from '../razorpay';
 import Toast from 'react-native-toast-message';
 import { getUser } from '../session';
 import API from '../api';
@@ -196,10 +196,8 @@ export default function PreorderScreen({ navigation }) {
           }
           await API.post(`/orders/${order.id}/cancel`);
         } catch (_) {}
-        Alert.alert(
-          'Payment Failed',
-          err.response?.data?.message || err.description || 'Payment was not completed.'
-        );
+        const { title, message } = formatRazorpayError(err, 'Payment was not completed. Please try again.');
+        Alert.alert(title, message);
       }
     } finally {
       setOrdering(false);

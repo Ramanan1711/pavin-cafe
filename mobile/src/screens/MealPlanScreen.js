@@ -17,7 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 import { Ionicons } from '@expo/vector-icons';
-import { openRazorpayCheckout } from '../razorpay';
+import { openRazorpayCheckout, formatRazorpayError } from '../razorpay';
 import API from '../api';
 import { Colors } from '../colors';
 import CustomerBottomNav from '../components/CustomerBottomNav';
@@ -241,11 +241,14 @@ export default function MealPlanScreen({ navigation }) {
           // payment (same delay web's MealPlanSubscribe.js uses), then
           // just refresh and let the customer know.
           await new Promise((resolve) => setTimeout(resolve, 3000));
-          if (payErr.code !== 2) {
-            Alert.alert('Payment Failed', payErr.description || 'Payment could not be completed.');
-          } else {
-            Alert.alert('Payment Cancelled', 'You can try subscribing again.');
-          }
+          const { cancelled, title, message } = formatRazorpayError(
+            payErr,
+            'Payment could not be completed. Please try again.'
+          );
+          Alert.alert(
+            title,
+            cancelled ? 'You cancelled the payment. You can try subscribing again.' : message
+          );
           await fetchAll();
           setSubscribing(false);
           return;

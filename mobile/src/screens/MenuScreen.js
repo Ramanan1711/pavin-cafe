@@ -6,7 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { openRazorpayCheckout } from '../razorpay';
+import { openRazorpayCheckout, formatRazorpayError } from '../razorpay';
 import { getUser, clearSession } from '../session';
 import API from '../api';
 import { Colors } from '../colors';
@@ -262,10 +262,8 @@ export default function MenuScreen({ navigation, route }) {
           }
           await API.post(`/orders/${order.id}/cancel`);
         } catch (_) {}
-        Alert.alert(
-          'Payment Failed',
-          err.response?.data?.message || err.description || 'Payment was not completed.'
-        );
+        const { title, message } = formatRazorpayError(err, 'Payment was not completed. Please try again.');
+        Alert.alert(title, message);
       }
     } finally {
       setOrdering(false);
