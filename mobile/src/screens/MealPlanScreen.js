@@ -112,6 +112,8 @@ export default function MealPlanScreen({ navigation }) {
 
   // Wallet tab
   const [wallet, setWallet] = useState(null);
+  const [rechargeAmount, setRechargeAmount] = useState('');
+  const [recharging, setRecharging] = useState(false);
 
   // Subscribe modal
   const [showSubscribeModal, setShowSubscribeModal] = useState(false);
@@ -263,6 +265,58 @@ export default function MealPlanScreen({ navigation }) {
       Alert.alert('Error', err.response?.data?.message || 'Could not subscribe. Please try again.');
     } finally {
       setSubscribing(false);
+    }
+  };
+
+  // ── wallet recharge ────────────────────────────────────────────────────────
+
+  const handleRecharge = async () => {
+    const amt = Number(rechargeAmount);
+    if (!Number.isFinite(amt) || amt < 1) {
+      return Alert.alert('Invalid Amount', 'Please enter a valid amount (minimum ₹1).');
+    }
+    if (amt > 50000) {
+      return Alert.alert('Limit Exceeded', 'Maximum recharge is ₹50,000 per transaction.');
+    }
+
+    setRecharging(true);
+    try {
+      const res = await API.post('/meal-plans/my-wallet/recharge', { amount: amt });
+      const { razorpay_order_id, amount, currency, key_id } = res.data;
+      const options = {
+        description: `Wallet Recharge (₹${amt.toFixed(2)})`,
+        currency: currency || 'INR',
+        key: key_id,
+        amount,
+        order_id: razorpay_order_id,
+        name: 'Pavin Cafeteria',
+        prefill: {},
+        theme: { color: Colors.primary },
+      };
+      try {
+        const paymentData = await openRazorpayCheckout(options);
+        await API.post('/meal-plans/my-wallet/verify-recharge', {
+          razorpay_order_id: paymentData.razorpay_order_id,
+          razorpay_payment_id: paymentData.razorpay_payment_id,
+          razorpay_signature: paymentData.razorpay_signature,
+        });
+        Alert.alert('Success', `₹${amt.toFixed(2)} added to your wallet!`);
+        setRechargeAmount('');
+        await fetchAll();
+      } catch (payErr) {
+        const { cancelled, title, message } = formatRazorpayError(
+          payErr,
+          'Wallet recharge could not be completed. Please try again.'
+        );
+        Alert.alert(
+          title,
+          cancelled ? 'Wallet recharge was cancelled. No money was deducted.' : message
+        );
+      }
+    } catch (err) {
+      Alert.alert('Error', err.response?.data?.message || 'Could not start wallet recharge.');
+    } finally {
+      setRecharging(false);
     }
   };
 
@@ -620,10 +674,55 @@ export default function MealPlanScreen({ navigation }) {
               {fmt(wallet?.available_balance || 0)} available for a new plan — the rest is reserved for your other active plan's remaining days
             </Text>
           )}
-          <View style={[styles.walletNotice, styles.inlineIconRow, { alignItems: 'flex-start' }]}>
-            <Ionicons name="information-circle-outline" size={16} color={Colors.primary} style={{ marginTop: 1 }} />
-            <Text style={[styles.walletNoticeText, { flex: 1, textAlign: 'left' }]}>
-              Wallet recharge is disabled. To enroll in a monthly meal plan and generate your daily QR code, please subscribe under Available.
+        </SectionCard>
+
+        {/* Add Money to Wallet Card */}
+        <SectionCard style={styles.rechargeCard}>
+          <Text style={styles.rechargeTitle}>Add Money to Wallet</Text>
+          <Text style={styles.rechargeSub}>Instant top-up via Razorpay (₹1 – ₹50,000)</Text>
+          <View style={styles.rechargePresetRow}>
+            {[100, 200, 500, 1000].map((preset) => {
+              const active = Number(rechargeAmount) === preset;
+              return (
+                <TouchableOpacity
+                  key={preset}
+                  style={[styles.rechargeChip, active && styles.rechargeChipActive]}
+                  onPress={() => setRechargeAmount(String(preset))}
+                  disabled={recharging}
+                >
+                  <Text style={[styles.rechargeChipText, active && styles.rechargeChipTextActive]}>
+                    +₹{preset}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <View style={styles.rechargeInputRow}>
+            <TextInput
+              style={styles.rechargeInput}
+              placeholder="Enter amount (₹)"
+              placeholderTextColor={Colors.light}
+              keyboardType="numeric"
+              value={rechargeAmount}
+              onChangeText={(v) => setRechargeAmount(v.replace(/[^0-9.]/g, ''))}
+              editable={!recharging}
+            />
+            <TouchableOpacity
+              style={[styles.rechargeBtn, (recharging || !rechargeAmount) && { opacity: 0.55 }]}
+              onPress={handleRecharge}
+              disabled={recharging || !rechargeAmount}
+            >
+              {recharging ? (
+                <ActivityIndicator color={Colors.white} size="small" />
+              ) : (
+                <Text style={styles.rechargeBtnText}>Add Money</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+          <View style={[styles.inlineIconRow, { alignItems: 'flex-start', marginTop: 10 }]}>
+            <Ionicons name="information-circle-outline" size={15} color={Colors.subtext} style={{ marginTop: 1 }} />
+            <Text style={styles.rechargeNote}>
+              Added funds automatically clear any negative balance first, and your remaining active plan days stay reserved when subscribing to a new plan.
             </Text>
           </View>
         </SectionCard>
@@ -725,7 +824,17 @@ export default function MealPlanScreen({ navigation }) {
                 </TouchableOpacity>
               </SectionCard>
             ) : (
-              mySubscriptions.map(renderSubscriptionCard)
+              <>
+                <Text style={styles.sectionTitle}>Subscribed Plans</Text>
+                <View style={styles.sharedWalletDisclaimer}>
+                  <Ionicons name="information-circle-outline" size={16} color={Colors.primary} style={{ marginTop: 1 }} />
+                  <Text style={styles.sharedWalletDisclaimerText}>
+                    <Text style={{ fontWeight: '700', color: Colors.dark }}>Shared Wallet Policy: </Text>
+                    If no-show penalties exceed the amount reserved for your current active plan, the extra amount will be deducted from your shared wallet balance (including funds paid for any upcoming subscribed meal plan). Opt out before your plan's cutoff time to avoid deductions.
+                  </Text>
+                </View>
+                {mySubscriptions.map(renderSubscriptionCard)}
+              </>
             )}
           </View>
         )}
@@ -1322,5 +1431,104 @@ const styles = StyleSheet.create({
   },
   penaltyAckTextChecked: {
     color: '#14532d',
+  },
+
+  // Wallet Recharge Card
+  rechargeCard: {
+    borderWidth: 1.5,
+    borderColor: '#cde3e7',
+  },
+  rechargeTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.dark,
+  },
+  rechargeSub: {
+    fontSize: 12.5,
+    color: Colors.subtext,
+    marginTop: 2,
+    marginBottom: 12,
+  },
+  rechargePresetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  rechargeChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#c5e2e7',
+    backgroundColor: Colors.surface,
+  },
+  rechargeChipActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  rechargeChipText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  rechargeChipTextActive: {
+    color: Colors.white,
+  },
+  rechargeInputRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+  },
+  rechargeInput: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: Colors.dark,
+    backgroundColor: Colors.surface,
+  },
+  rechargeBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 104,
+  },
+  rechargeBtnText: {
+    color: Colors.white,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  rechargeNote: {
+    flex: 1,
+    fontSize: 12,
+    color: Colors.subtext,
+    lineHeight: 17,
+  },
+
+  // Shared Wallet Policy Disclaimer (My Plans)
+  sharedWalletDisclaimer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    marginBottom: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc',
+  },
+  sharedWalletDisclaimerText: {
+    flex: 1,
+    fontSize: 12.5,
+    color: '#334155',
+    lineHeight: 18,
   },
 });
