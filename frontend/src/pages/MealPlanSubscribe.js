@@ -46,6 +46,8 @@ export default function MealPlanSubscribe() {
   const [subscribing, setSubscribing] = useState(false);
   const [useWallet, setUseWallet] = useState(false);
   const [acceptedPenalty, setAcceptedPenalty] = useState(false);
+  const [rechargeAmount, setRechargeAmount] = useState('');
+  const [recharging, setRecharging] = useState(false);
   const [floors, setFloors] = useState([]);
 
   const [mySubs, setMySubs] = useState([]);
@@ -215,6 +217,64 @@ export default function MealPlanSubscribe() {
       toast.error(err.response?.data?.message || 'Could not subscribe');
     } finally {
       setSubscribing(false);
+    }
+  };
+
+  const doRecharge = async () => {
+    const amt = Number(rechargeAmount);
+    if (!Number.isFinite(amt) || amt < 1) {
+      return toast.error('Enter a valid amount (minimum ₹1)');
+    }
+    if (amt > 50000) {
+      return toast.error('Maximum recharge is ₹50,000 per transaction');
+    }
+    if (!window.Razorpay) {
+      return toast.error('Payment gateway not loaded. Please refresh and try again.');
+    }
+    setRecharging(true);
+    try {
+      const res = await API.post('/meal-plans/my-wallet/recharge', { amount: amt });
+      const { razorpay_order_id, amount, currency, key_id } = res.data;
+      const options = {
+        key: key_id,
+        amount,
+        currency,
+        name: 'Pavin Cafeteria',
+        description: `Wallet Recharge (₹${amt.toFixed(2)})`,
+        order_id: razorpay_order_id,
+        handler: async (response) => {
+          try {
+            await API.post('/meal-plans/my-wallet/verify-recharge', {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            toast.success(`₹${amt.toFixed(2)} added to your wallet!`);
+            setRechargeAmount('');
+            loadWallet();
+            loadTodayMeal();
+            loadAvailable();
+          } catch (err) {
+            toast.error(err.response?.data?.message || 'Payment received but wallet verification failed. Contact support.');
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            toast.error('Wallet recharge cancelled.');
+          },
+        },
+        prefill: { name: user.name, email: user.email },
+        theme: { color: '#154d55' },
+      };
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', () => {
+        toast.error('Wallet recharge failed. Please try again.');
+      });
+      rzp.open();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not start wallet recharge');
+    } finally {
+      setRecharging(false);
     }
   };
 
@@ -509,6 +569,14 @@ export default function MealPlanSubscribe() {
             )}
 
             <h2 className="mps-section-title">Subscribed Plans</h2>
+            {mySubs.length > 0 && (
+              <div className="mps-shared-wallet-disclaimer">
+                <AppIcon name="info" size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  <strong>Shared Wallet Policy:</strong> If no-show penalties exceed the amount reserved for your current active plan, the extra amount will be deducted from your shared wallet balance (including funds paid for any upcoming subscribed meal plan). Opt out before your plan&apos;s cutoff time to avoid deductions.
+                </span>
+              </div>
+            )}
             {subsLoading ? <p className="mps-loading-text">Loading your plans...</p> : (
               mySubs.length === 0 ? (
                 <div className="mps-empty">You haven't subscribed to any meal plans yet.</div>
@@ -558,9 +626,49 @@ export default function MealPlanSubscribe() {
               )}
             </div>
 
-            <div className="mps-notice-card">
-              <AppIcon name="info" size={14} style={{ marginRight: 6 }} />
-              Wallet recharge is disabled. To enroll in a monthly meal plan and generate your daily QR code, please subscribe under <strong>Available Plans</strong>.
+            <div className="mps-recharge-card">
+              <div className="mps-recharge-head">
+                <h3 className="mps-recharge-title">Add Money to Wallet</h3>
+                <span className="mps-recharge-sub">Instant top-up via Razorpay (₹1 – ₹50,000)</span>
+              </div>
+              <div className="mps-recharge-presets">
+                {[100, 200, 500, 1000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`mps-recharge-chip ${Number(rechargeAmount) === preset ? 'is-active' : ''}`}
+                    onClick={() => setRechargeAmount(String(preset))}
+                    disabled={recharging}
+                  >
+                    +₹{preset}
+                  </button>
+                ))}
+              </div>
+              <div className="mps-recharge-row">
+                <input
+                  type="number"
+                  min="1"
+                  max="50000"
+                  step="1"
+                  className="mps-recharge-input"
+                  placeholder="Enter amount (₹)"
+                  value={rechargeAmount}
+                  onChange={(e) => setRechargeAmount(e.target.value)}
+                  disabled={recharging}
+                />
+                <button
+                  type="button"
+                  className="mps-recharge-btn"
+                  onClick={doRecharge}
+                  disabled={recharging || !rechargeAmount}
+                >
+                  {recharging ? 'Processing…' : 'Add Money'}
+                </button>
+              </div>
+              <p className="mps-recharge-note">
+                <AppIcon name="info" size={13} style={{ marginRight: 5 }} />
+                Added funds automatically clear any negative balance first, and your remaining active plan days stay reserved when subscribing to a new plan.
+              </p>
             </div>
 
             <h2 className="mps-section-title">Transaction History</h2>
